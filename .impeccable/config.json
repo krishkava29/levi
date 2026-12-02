@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/*.html"
+        ],
+        "createdAt": "2026-12-02T04:14:52.445Z",
+        "reason": "Claude: .band sections have 96px padding-block (declared on .band and section); detector misreads inner .wrap as flush"
+      }
+    ]
+  }
+}

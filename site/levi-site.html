@@ -15,7 +15,8 @@
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
-body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+html{background:#0f161d}
+body{background:#0f161d;color:#e6edf3;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
 a{color:var(--blue)}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
@@ -66,21 +67,21 @@ p{margin:0}
 .board{display:grid}
 .brow{display:grid;grid-template-columns:minmax(0,1fr) 7.5rem 4.2rem;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line-soft)}
 .brow:last-child{border-bottom:0}
-.brow.head{font-family:var(--mono);font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding-block:10px}
+.brow.head{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding-block:10px}
 .co b{display:block;font-weight:600;font-size:.95rem}
 .co span{font-size:.78rem;color:var(--muted)}
 .rev{font-family:var(--mono);font-size:.82rem;font-variant-numeric:tabular-nums;text-align:right}
-.rev small{display:block;color:var(--faint);font-size:.68rem}
+.rev small{display:block;color:var(--faint);font-size:.75rem}
 .alpha{display:grid;gap:4px;justify-items:end;font-family:var(--mono);font-size:.9rem;color:var(--amber)}
 .alpha i{display:block;width:100%;height:4px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
 .alpha i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--amber)}
-.chip{display:inline-block;font-family:var(--mono);font-size:.66rem;padding:1px 6px;border-radius:4px;background:var(--blue-soft);color:var(--blue);margin-left:6px;vertical-align:1px}
-.panel-foot{padding:10px 16px;font-size:.72rem;color:var(--faint);border-top:1px solid var(--line-soft)}
+.chip{display:inline-block;font-family:var(--mono);font-size:.72rem;padding:1px 6px;border-radius:4px;background:var(--blue-soft);color:var(--blue);margin-left:6px;vertical-align:1px}
+.panel-foot{padding:10px 16px;font-size:.8rem;color:var(--faint);border-top:1px solid var(--line-soft)}
 @media (max-width:480px){.brow{grid-template-columns:minmax(0,1fr) 3.6rem}.rev{display:none}}
 
 /* sections */
 section{padding-block:96px}
-.band{background:var(--bg-2);border-block:1px solid var(--line-soft)}
+.band{padding-block:96px;background:var(--bg-2);border-block:1px solid var(--line-soft)}
 .sec-head{display:grid;gap:14px;margin-bottom:44px;max-width:720px}
 .grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px}
 .problem{display:grid;gap:10px;align-content:start;padding-top:18px;border-top:2px solid var(--line)}
@@ -95,7 +96,7 @@ section{padding-block:96px}
 .signals{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .sig{padding:24px;border-right:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);display:grid;gap:8px;align-content:start;min-width:0}
 .sig h3{display:flex;align-items:baseline;gap:8px}
-.sig h3 span{font-family:var(--mono);font-size:.7rem;font-weight:400;color:var(--faint)}
+.sig h3 span{font-family:var(--mono);font-size:.74rem;font-weight:400;color:var(--faint)}
 .sig ul{margin:0;padding-left:1.05rem;color:var(--muted);font-size:.92rem;display:grid;gap:3px}
 .sig.key{background:color-mix(in srgb,var(--amber) 6%,transparent)}
 .sig.key h3{color:var(--amber)}
@@ -115,12 +116,12 @@ section{padding-block:96px}
 .score{display:flex;gap:18px}
 .score div{display:grid;justify-items:end}
 .score b{font-family:var(--mono);font-size:1.7rem;font-weight:500;color:var(--amber);line-height:1}
-.score small{font-family:var(--mono);font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
-.d-label{font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin-bottom:8px}
+.score small{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.d-label{font-family:var(--mono);font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin-bottom:8px}
 .rev-big{font-family:var(--display);font-size:2rem;font-weight:800}
 .rev-big span{font-family:var(--body);font-size:.9rem;font-weight:500;color:var(--muted)}
 .tbl{width:100%;border-collapse:collapse;font-size:.86rem}
-.tbl th{font-family:var(--mono);font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);text-align:left;font-weight:400;padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
+.tbl th{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);text-align:left;font-weight:400;padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
 .tbl td{padding:9px 8px 9px 0;border-bottom:1px solid var(--line-soft);vertical-align:top}
 .tbl td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tbl-wrap{overflow-x:auto}
@@ -128,7 +129,7 @@ section{padding-block:96px}
 .flag{font-size:.8rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
 .flag.good{border-color:color-mix(in srgb,var(--good) 40%,transparent);color:var(--good)}
 .flag.warn{border-color:color-mix(in srgb,var(--amber) 40%,transparent);color:var(--amber)}
-.d-note{font-size:.78rem;color:var(--faint)}
+.d-note{font-size:.82rem;color:var(--faint)}
 
 /* trust */
 .trust{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:28px}
@@ -139,13 +140,13 @@ section{padding-block:96px}
 .plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:20px;align-items:stretch}
 .plan{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px;display:grid;grid-template-rows:auto auto 1fr auto;gap:16px}
 .plan.featured{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber) inset}
-.plan .tag{font-family:var(--mono);font-size:.7rem;letter-spacing:.08em;text-transform:uppercase;color:var(--amber)}
+.plan .tag{font-family:var(--mono);font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--amber)}
 .plan .price{font-family:var(--display);font-size:1.6rem;font-weight:800}
 .plan .price span{font-family:var(--body);font-size:.9rem;font-weight:500;color:var(--muted)}
 .plan ul{margin:0;padding:0;list-style:none;display:grid;gap:9px;font-size:.93rem;color:var(--muted)}
 .plan li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px}
 .plan li::before{content:"";width:8px;height:8px;margin-top:8px;border-radius:2px;background:var(--amber)}
-.soon{font-family:var(--mono);font-size:.66rem;color:var(--blue);background:var(--blue-soft);padding:1px 6px;border-radius:4px;margin-left:4px;white-space:nowrap}
+.soon{font-family:var(--mono);font-size:.72rem;color:var(--blue);background:var(--blue-soft);padding:1px 6px;border-radius:4px;margin-left:4px;white-space:nowrap}
 
 /* faq */
 .faq{display:grid;gap:10px;max-width:820px}
@@ -190,9 +191,8 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 <section class="hero">
   <div class="wrap">
     <div class="hero-copy">
-      <div class="eyebrow">AI sourcing agent for private equity</div>
       <h1>Find the company <em>before</em> the banker does.</h1>
-      <p class="lede">Levi finds founder-owned businesses by their momentum: customers who love them, people talking about them, Google and ChatGPT recommending them, and teams hiring to keep up. It flags them months before they clear anyone's EBITDA screen.</p>
+      <p class="lede">Levi is an AI sourcing agent for private equity. It finds founder-owned businesses by their momentum: customers who love them, people talking about them, Google and ChatGPT recommending them, and teams hiring to keep up. It flags them months before they clear anyone's EBITDA screen.</p>
       <div class="ctas"><a class="btn btn-primary" href="#demo">Request a demo</a><a class="btn btn-ghost" href="#dossier">See a sample dossier</a></div>
       <div class="proof"><span><b>40</b> signals in 8 groups</span><span><b>Every</b> number sourced</span><span>Runs on your <b>Codex</b> plan</span></div>
     </div>
@@ -215,7 +215,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section class="band" aria-labelledby="problem-h">
   <div class="wrap">
-    <div class="sec-head"><div class="eyebrow">Why Levi exists</div><h2 id="problem-h">Every fund runs the same screen. That's the problem.</h2>
+    <div class="sec-head"><h2 id="problem-h">Every fund runs the same screen. That's the problem.</h2>
     <p class="lede">"$3–10M EBITDA, founder-owned, our sectors." By the time a company passes that filter, everyone else's filter has found it too.</p></div>
     <div class="grid-3">
       <div class="problem"><span class="k">Late</span><h3>Financial screens see the past</h3><p class="muted">EBITDA shows up in databases a year or more after the growth that produced it. The best entry point has already passed.</p></div>
@@ -227,7 +227,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section id="how" aria-labelledby="how-h">
   <div class="wrap">
-    <div class="sec-head"><div class="eyebrow">How it works</div><h2 id="how-h">Tell Levi your thesis. It brings back a ranked, sourced target list.</h2></div>
+    <div class="sec-head"><h2 id="how-h">Tell Levi your thesis. It brings back a ranked, sourced target list.</h2></div>
     <div class="steps">
       <div class="step"><span class="n">Step 1</span><h3>Describe what you want</h3><p>Pick a thesis or type one in plain English.</p><code>levi run "dental groups in the Southeast"</code></div>
       <div class="step"><span class="n">Step 2</span><h3>Levi searches widely</h3><p>It searches the web from several angles: growth lists, viral brands, review leaders, quiet operators with no press. It also asks AI assistants who they recommend.</p></div>
@@ -239,7 +239,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section id="signals" class="band" aria-labelledby="sig-h">
   <div class="wrap">
-    <div class="sec-head"><div class="eyebrow">What Levi reads</div><h2 id="sig-h">40 signals that show up before the financials do</h2>
+    <div class="sec-head"><h2 id="sig-h">40 signals that show up before the financials do</h2>
     <p class="lede">Each signal is scored 0 to 1 and weighted by thesis. Levi Alpha then discounts any company other investors already know about.</p></div>
     <div class="signals">
       <div class="sig"><h3>Customer love <span>3</span></h3><ul><li>Rating, weighted by review count</li><li>Review velocity and acceleration</li><li>Repeat-customer language</li></ul></div>
@@ -257,7 +257,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 <section id="dossier" aria-labelledby="dos-h">
   <div class="wrap split">
     <div>
-      <div class="sec-head" style="margin-bottom:24px"><div class="eyebrow">Every company, a dossier</div><h2 id="dos-h">Financials you can defend in IC</h2>
+      <div class="sec-head" style="margin-bottom:24px"><h2 id="dos-h">Financials you can defend in IC</h2>
       <p class="lede">Private companies don't publish statements. Levi doesn't pretend they do. It shows its working.</p></div>
       <div class="bullets">
         <div class="bullet"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="2" y="2" width="18" height="18" rx="5" fill="#3a2617"/><path d="M6.5 11.5l3 3 6-7" stroke="#f0954a" stroke-width="2" fill="none" stroke-linecap="round"/></svg><p><b>Revenue from several methods.</b> On-record figures, Inc. 5000, franchise filings, units × average sales, headcount. Each one gets a range and a confidence.</p></div>
@@ -297,7 +297,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section class="band" aria-labelledby="trust-h">
   <div class="wrap">
-    <div class="sec-head"><div class="eyebrow">Built for a deal team</div><h2 id="trust-h">Your AI plan, your data, your pipeline</h2></div>
+    <div class="sec-head"><h2 id="trust-h">Your AI plan, your data, your pipeline</h2></div>
     <div class="trust">
       <div><h3>Runs on the plan you already pay for</h3><p>Levi works through your team's Codex (ChatGPT) sign-in, or your own OpenAI or Anthropic key. No second AI bill.</p></div>
       <div><h3>Frugal by design</h3><p>Free data first, AI only for the shortlist, cached answers and a hard call budget per run. You see exactly what each run used.</p></div>
@@ -309,7 +309,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section id="plans" aria-labelledby="plans-h">
   <div class="wrap">
-    <div class="sec-head"><div class="eyebrow">Plans</div><h2 id="plans-h">Start with a pilot on your own thesis</h2>
+    <div class="sec-head"><h2 id="plans-h">Start with a pilot on your own thesis</h2>
     <p class="lede">We run Levi on a thesis you choose and hand over the scored list. Keep it, whatever you decide.</p></div>
     <div class="plans">
       <div class="plan">
@@ -336,7 +336,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section id="faq" class="band" aria-labelledby="faq-h">
   <div class="wrap">
-    <div class="sec-head"><div class="eyebrow">FAQ</div><h2 id="faq-h">Questions partners ask</h2></div>
+    <div class="sec-head"><h2 id="faq-h">Questions partners ask</h2></div>
     <div class="faq">
       <details><summary>Where do the financials come from?</summary><p>Public sources only: founder interviews and press, Inc. 5000 listings, franchise disclosure documents, growth rankings, headcount and unit counts. Levi blends them into a range with a confidence score and links every source. Real statements come later, under NDA. Levi's job is to get you to that conversation first.</p></details>
       <details><summary>How is this different from PitchBook or Grata?</summary><p>Databases are strongest once a company has raised money, filed or been covered. Levi looks for the earlier signals: customer reviews, social and search momentum, AI recommendations, hiring and unit growth. It also ranks companies down when other investors already know them. Most teams use Levi alongside their existing data.</p></details>
@@ -350,7 +350,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section id="demo" aria-labelledby="demo-h">
   <div class="wrap demo">
-    <div class="sec-head"><div class="eyebrow">Request a demo</div><h2 id="demo-h">See Levi run on your thesis</h2>
+    <div class="sec-head"><h2 id="demo-h">See Levi run on your thesis</h2>
     <p class="lede">Tell us what you're hunting for. In the demo we run Levi live on it and walk through the first targets.</p></div>
     <form id="demo-form" novalidate>
       <div class="row2">
