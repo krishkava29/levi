@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-12-02T04:14:52.445Z",
         "reason": "Claude: .band sections have 96px padding-block (declared on .band and section); detector misreads inner .wrap as flush"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "site/levi-site.html"
+        ],
+        "createdAt": "2026-12-08T15:53:05.892Z",
+        "reason": "Claude: wrapper-less fragment scanned on an assumed white ground; the same page as site/index.html scans 0 issues"
       }
     ]
   }
