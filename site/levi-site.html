@@ -4,7 +4,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: a deal desk at night. Dark slate ground, amber for Levi's signal, cool blue for data. Sticky nav, hero with a live-looking product panel, then alternating explain / proof bands, pricing, FAQ, demo form. */
+/* Layout: a deal desk at night. Dark slate ground, amber for Levi's signal, cool blue for data. Sticky nav, a full-screen name over a moving grainy gradient, then the product panel, then alternating explain / proof bands, pricing, FAQ, demo form. */
 :root{
   --bg:#0f161d; --bg-2:#131d26; --surface:#17222c; --line:#26343f; --line-soft:#1e2a34;
   --ink:#e6edf3; --muted:#a3b2bf; --faint:#8798a8;
@@ -46,15 +46,32 @@ p{margin:0}
 .nav .btn{padding:9px 16px}
 @media (max-width:820px){.nav nav{display:none}.nav .btn{margin-left:auto}}
 
-/* hero */
-.hero{padding-block:72px 88px;background:radial-gradient(70% 60% at 85% 20%,color-mix(in srgb,var(--amber) 9%,transparent),transparent 70%)}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:56px;align-items:center}
-.hero-copy{display:grid;gap:24px}
-.hero h1 em{font-style:normal;color:var(--amber)}
+/* intro: the name alone, over a slow grainy gradient */
+.intro{position:relative;overflow:hidden;isolation:isolate;min-height:calc(100svh - 64px);display:grid;place-items:center;text-align:center;background:#0b1117;padding-block:80px}
+.intro .glow{position:absolute;z-index:-3;border-radius:50%;filter:blur(90px);will-change:transform}
+.intro .g1{width:62vmax;height:62vmax;left:-18vmax;top:-22vmax;background:radial-gradient(circle,#f0954a 0%,rgba(240,149,74,0) 68%);opacity:.75;animation:drift1 22s ease-in-out infinite alternate}
+.intro .g2{width:58vmax;height:58vmax;right:-20vmax;bottom:-26vmax;background:radial-gradient(circle,#4f8db5 0%,rgba(79,141,181,0) 68%);opacity:.85;animation:drift2 26s ease-in-out infinite alternate}
+.intro .g3{width:44vmax;height:44vmax;left:30vw;top:24vh;background:radial-gradient(circle,#b4532a 0%,rgba(180,83,42,0) 66%);opacity:.55;animation:drift3 19s ease-in-out infinite alternate}
+.intro .g4{width:40vmax;height:40vmax;left:-8vmax;bottom:-18vmax;background:radial-gradient(circle,#1f5a5e 0%,rgba(31,90,94,0) 66%);opacity:.9;animation:drift2 30s ease-in-out infinite alternate-reverse}
+@keyframes drift1{0%{transform:translate(0,0) scale(1)}50%{transform:translate(22vw,14vh) scale(1.18)}100%{transform:translate(8vw,30vh) scale(.92)}}
+@keyframes drift2{0%{transform:translate(0,0) scale(1)}50%{transform:translate(-24vw,-12vh) scale(1.12)}100%{transform:translate(-10vw,-28vh) scale(.95)}}
+@keyframes drift3{0%{transform:translate(0,0) scale(.9)}50%{transform:translate(-18vw,12vh) scale(1.2)}100%{transform:translate(14vw,-14vh) scale(1)}}
+/* a soft dark centre keeps the name readable over the brightest colours */
+.intro::before{content:"";position:absolute;inset:0;z-index:-2;background:radial-gradient(60% 50% at 50% 52%,rgba(11,17,23,.55),rgba(11,17,23,0) 75%)}
+.intro::after{content:"";position:absolute;inset:-60px;z-index:-1;pointer-events:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.1 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");background-size:240px 240px;opacity:.26;mix-blend-mode:overlay;animation:grain .9s steps(5) infinite}
+@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-22px,14px)}40%{transform:translate(18px,-26px)}60%{transform:translate(-12px,30px)}80%{transform:translate(28px,8px)}100%{transform:translate(0,0)}}
+.intro-copy{display:grid;gap:clamp(12px,2vw,24px);justify-items:center}
+.intro h1{font-size:clamp(7rem,24vw,20rem);line-height:.85;letter-spacing:-.06em;font-weight:800;color:#f5f7f9;text-shadow:0 2px 40px rgba(11,17,23,.35)}
+.intro .tagline{font-size:clamp(1.15rem,2.4vw,1.8rem);font-weight:500;color:#eef2f5;max-width:34ch;text-wrap:balance;text-shadow:0 1px 18px rgba(11,17,23,.6)}
+@media (prefers-reduced-motion:reduce){.intro .glow,.intro::after{animation:none!important}}
+
+/* board: what Levi does, beside a sample of its output */
+.board-sec .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:56px;align-items:center}
+.board-copy{display:grid;gap:24px}
 .ctas{display:flex;flex-wrap:wrap;gap:12px}
 .proof{display:flex;flex-wrap:wrap;gap:8px 22px;font-family:var(--mono);font-size:.82rem;color:var(--faint)}
 .proof b{color:var(--ink);font-weight:500}
-@media (max-width:960px){.hero .wrap{grid-template-columns:1fr}}
+@media (max-width:960px){.board-sec .wrap{grid-template-columns:1fr}}
 
 /* product panel */
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);min-width:0}
@@ -188,11 +205,19 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 </header>
 
 <main id="top">
-<section class="hero">
+<section class="intro" aria-label="Levi">
+  <span class="glow g1" aria-hidden="true"></span><span class="glow g2" aria-hidden="true"></span><span class="glow g3" aria-hidden="true"></span><span class="glow g4" aria-hidden="true"></span>
+  <div class="wrap intro-copy">
+    <h1>Levi</h1>
+    <p class="tagline">Find the company before the banker does.</p>
+  </div>
+</section>
+
+<section class="board-sec" aria-labelledby="board-h">
   <div class="wrap">
-    <div class="hero-copy">
-      <h1>Find the company <em>before</em> the banker does.</h1>
-      <p class="lede">Levi is an AI sourcing agent for private equity. It finds founder-owned businesses by their momentum: customers who love them, people talking about them, Google and ChatGPT recommending them, and teams hiring to keep up. It flags them months before they clear anyone's EBITDA screen.</p>
+    <div class="board-copy">
+      <h2 id="board-h">An AI sourcing agent for private equity.</h2>
+      <p class="lede">It finds founder-owned businesses by their momentum: customers who love them, people talking about them, Google and ChatGPT recommending them, and teams hiring to keep up. It flags them months before they clear anyone's EBITDA screen.</p>
       <div class="ctas"><a class="btn btn-primary" href="#demo">Request a demo</a><a class="btn btn-ghost" href="#dossier">See a sample dossier</a></div>
       <div class="proof"><span><b>40</b> signals in 8 groups</span><span><b>Every</b> number sourced</span><span>Runs on your <b>Codex</b> plan</span></div>
     </div>
