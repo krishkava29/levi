@@ -75,8 +75,9 @@ main,header,footer{position:relative;z-index:1}
 .label{font-family:var(--font-body);font-weight:500;font-size:.8rem;letter-spacing:.04em;color:var(--text-label)}
 
 /* nav */
-.nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:100;background:rgba(255,255,255,.06);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border-bottom:1px solid rgba(255,255,255,.08);box-shadow:0 1px 0 rgba(255,255,255,.06) inset}
-.nav .wrap{display:flex;align-items:center;gap:28px;padding-block:14px}
+.nav{position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;z-index:100;width:min(1120px,calc(100% - 24px));background:rgba(255,255,255,.08);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border:1px solid var(--glass-border);border-radius:var(--radius-pill);box-shadow:var(--glass-specular),var(--glass-shadow);transform:translate(-50%,-160%);opacity:0;pointer-events:none;transition:transform .55s var(--spring),opacity .3s ease}
+.nav.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+.nav .wrap{display:flex;align-items:center;gap:28px;max-width:none;padding:8px 8px 8px 20px}
 .brand{display:flex;align-items:center;gap:10px;font-family:var(--font-head);font-weight:800;font-size:1.4rem;color:var(--text-primary);text-decoration:none;letter-spacing:-.02em}
 .mark{width:30px;height:30px;flex:none}
 .nav nav{display:flex;gap:24px;margin-left:auto;font-size:.95rem}
@@ -94,11 +95,17 @@ main,header,footer{position:relative;z-index:1}
 .nav .btn{padding:.6rem 1.3rem}
 
 /* intro: the name alone over the ember scene */
-.intro{position:relative;min-height:calc(100svh - 64px);display:grid;place-items:center;text-align:center;padding-block:80px}
-.intro::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(48% 30% at 50% 58%,rgba(16,13,10,.55),rgba(16,13,10,0) 85%)}
-.intro-copy{display:grid;gap:clamp(12px,2vw,24px);justify-items:center}
-.intro h1{font-size:clamp(7rem,24vw,20rem);line-height:.85;letter-spacing:-.05em;font-weight:800;text-shadow:0 2px 40px rgba(16,13,10,.4)}
-.intro .tagline{font-size:clamp(1.15rem,2.4vw,1.8rem);font-weight:500;color:var(--text-primary);max-width:34ch;text-wrap:balance;text-shadow:0 1px 2px rgba(16,13,10,.6),0 2px 24px rgba(16,13,10,.75)}
+.intro{position:relative;overflow:hidden;min-height:100svh;display:grid;place-items:center;text-align:center;padding-block:48px}
+.intro::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(60% 40% at 50% 50%,rgba(16,13,10,.35),rgba(16,13,10,0) 85%)}
+.intro .intro-copy{display:grid;gap:clamp(16px,3vw,36px);justify-items:center;width:100%;max-width:none;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+.wordmark{margin:0;width:min(94vw,1400px,calc((100svh - 260px) * 2.6));line-height:0}
+.wordmark svg{width:100%;height:auto;overflow:visible;filter:drop-shadow(0 30px 60px rgba(0,0,0,.35))}
+.wordmark text{font-family:var(--font-head);font-weight:800}
+.wordmark .sheen{transform-box:fill-box;animation:sheen 7s cubic-bezier(.45,0,.2,1) infinite}
+@keyframes sheen{0%{transform:translateX(-120%) skewX(-18deg)}55%,100%{transform:translateX(520%) skewX(-18deg)}}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.intro .tagline{font-size:clamp(1.05rem,2.2vw,1.6rem);font-weight:500;color:var(--text-primary);text-wrap:balance;max-width:min(92vw,40ch);padding:.75rem 1.8rem;border-radius:var(--radius-pill);background:var(--glass-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--glass-specular),var(--glass-shadow)}
+section[id]{scroll-margin-top:96px}
 
 /* sections */
 section{padding-block:100px}
@@ -237,12 +244,14 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   html{scroll-behavior:auto}
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
   .blob,.grain{animation:none}
+  .wordmark .sheen{animation:none;opacity:0}
+  .nav{transition:none}
   .reveal{opacity:1;transform:none}}
 </style>
 
 <div class="bg-scene" aria-hidden="true"><span class="blob blob-1"></span><span class="blob blob-2"></span><span class="blob blob-3"></span><span class="veil"></span><span class="grain"></span></div>
 
-<header class="nav">
+<header class="nav" id="site-nav" inert>
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Levi home">
       <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#f0954a"/><rect x="3.5" y="3.5" width="25" height="25" rx="6" fill="#a8693a"/><circle cx="16" cy="16" r="9" fill="none" stroke="#0f161d" stroke-width="1.6" opacity=".6"/><path d="M16 16 L16 6 A10 10 0 0 1 24.7 11 Z" fill="#0f161d" opacity=".55"/><circle cx="16" cy="16" r="2" fill="#0f161d"/></svg>
@@ -258,7 +267,26 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 <main id="top">
 <section class="intro" aria-label="Levi">
   <div class="wrap intro-copy">
-    <h1>Levi</h1>
+    <h1 class="wordmark"><span class="sr-only">Levi</span><svg viewBox="0 0 1000 390" aria-hidden="true">
+      <defs>
+        <linearGradient id="lg-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".5" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity=".28"/></linearGradient>
+        <linearGradient id="lg-sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+        <filter id="lg-glass" x="-5%" y="-10%" width="110%" height="125%" color-interpolation-filters="sRGB">
+          <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="b"/>
+          <feSpecularLighting in="b" surfaceScale="7" specularConstant="1" specularExponent="26" lighting-color="#fff" result="s"><feDistantLight azimuth="235" elevation="50"/></feSpecularLighting>
+          <feComposite in="s" in2="SourceAlpha" operator="in" result="si"/>
+          <feColorMatrix in="si" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 .6 0" result="shine"/>
+          <feMorphology in="SourceAlpha" operator="erode" radius="2.5" result="er"/>
+          <feComposite in="SourceAlpha" in2="er" operator="out" result="edge"/>
+          <feFlood flood-color="#fff" flood-opacity=".7"/>
+          <feComposite in2="edge" operator="in" result="rim"/>
+          <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="shine"/><feMergeNode in="rim"/></feMerge>
+        </filter>
+        <clipPath id="lg-clip"><text x="500" y="320" text-anchor="middle" font-size="380">Levi</text></clipPath>
+      </defs>
+      <g filter="url(#lg-glass)"><text class="lg-word" x="500" y="320" text-anchor="middle" font-size="380" fill="url(#lg-fill)">Levi</text></g>
+      <g clip-path="url(#lg-clip)"><rect class="sheen" x="150" y="0" width="140" height="390" fill="url(#lg-sheen)"/></g>
+    </svg></h1>
     <p class="tagline">Find the company before the banker does.</p>
   </div>
 </section>
@@ -499,6 +527,30 @@ const CONTACT_EMAIL = "";
     if (en.isIntersecting) { en.target.classList.add("visible"); io.unobserve(en.target); }
   }), { threshold: 0.12 });
   els.forEach((e, i) => { e.style.transitionDelay = (i % 4) * 0.08 + "s"; io.observe(e); });
+})();
+// floating nav: hidden over the hero, slides in once the hero is scrolled past
+(function () {
+  const nav = document.getElementById("site-nav"), hero = document.querySelector(".intro");
+  const set = (on) => { nav.classList.toggle("show", on); nav.inert = !on; };
+  if (!("IntersectionObserver" in window)) { set(true); return; }
+  new IntersectionObserver(([e]) => set(!e.isIntersecting || e.intersectionRatio < 0.2), { threshold: [0, 0.2, 0.5, 1] }).observe(hero);
+})();
+// fit the glass wordmark to the screen width, whatever font the visitor's browser ends up using
+(function () {
+  const svg = document.querySelector(".wordmark svg"); if (!svg) return;
+  const word = svg.querySelector(".lg-word"), sheen = svg.querySelector(".sheen");
+  const fit = () => {
+    try {
+      const b = word.getBBox(); if (!b.width) return;
+      // "Levi" has no descenders: crop to the ink, baseline (y=320) up to the i-dot (~0.8 em)
+      const fs = 380, base = 320, inkTop = base - fs * 0.8, inkH = fs * 0.8, pad = fs * 0.04;
+      svg.setAttribute("viewBox", (b.x - pad) + " " + (inkTop - pad) + " " + (b.width + pad * 2) + " " + (inkH + pad * 2));
+      sheen.setAttribute("x", b.x); sheen.setAttribute("y", inkTop - pad);
+      sheen.setAttribute("width", b.width * 0.2); sheen.setAttribute("height", inkH + pad * 2);
+    } catch (_) {}
+  };
+  fit();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 })();
 </script>
 
