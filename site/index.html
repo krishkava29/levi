@@ -10,195 +10,237 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="Levi is an AI sourcing agent for private equity. It finds founder-owned companies by their momentum, months before they pass an EBITDA screen.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: a deal desk at night. Dark slate ground, amber for Levi's signal, cool blue for data. Sticky nav, a full-screen name over a moving grainy gradient, then the product panel, then alternating explain / proof bands, pricing, FAQ, demo form. */
+/* Layout: Liquid Glass, Ember & Slate. One fixed, slowly floating ember background behind the whole page; every panel is white-neutral frosted glass that borrows its colour from the blobs behind it. Full-screen name intro, then glass sections. */
 :root{
-  --bg:#0f161d; --bg-2:#131d26; --surface:#17222c; --line:#26343f; --line-soft:#1e2a34;
-  --ink:#e6edf3; --muted:#a3b2bf; --faint:#8798a8;
-  --amber:#f0954a; --amber-ink:#1b1209; --amber-soft:#3a2617; --blue:#7fb6d8; --blue-soft:#1b2e3b; --good:#5cc98f;
-  --display:"Archivo",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  --bg-primary:#100d0a; --bg-secondary:#1c1510;
+  --glass-bg:rgba(255,255,255,.08); --glass-bg-hover:rgba(255,255,255,.13);
+  --glass-border:rgba(255,255,255,.12); --glass-border-hover:rgba(255,255,255,.22);
+  --glass-blur:blur(20px) saturate(180%);
+  --glass-specular:0 1px 0 0 rgba(255,255,255,.20) inset;
+  --glass-shadow:0 12px 40px rgba(0,0,0,.35); --glass-shadow-hover:0 20px 60px rgba(0,0,0,.50);
+  --accent-primary:#f59e0b; --accent-secondary:#c2410c; --on-accent:#1c1206;
+  --blob-1:#f59e0b; --blob-2:#c2410c; --blob-3:#78350f;
+  --text-primary:rgba(255,248,240,.95); --text-secondary:rgba(255,238,218,.78); --text-muted:rgba(255,220,180,.35);
+  --text-label:rgba(255,232,205,.68); /* small functional labels: muted per guide, lifted to stay legible */
+  --good:#86efac;
+  --radius-sm:10px; --radius-md:16px; --radius-lg:20px; --radius-xl:28px; --radius-pill:999px;
+  --font-head:"Outfit",system-ui,sans-serif; --font-body:"DM Sans",system-ui,sans-serif; --font-mono:"IBM Plex Mono",ui-monospace,monospace;
+  --spring:cubic-bezier(.34,1.56,.64,1);
   color-scheme:dark;
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
-html{background:#0f161d}
-body{background:#0f161d;color:#e6edf3;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
-body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
-a{color:var(--blue)}
-a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
-.wrap{max-width:1160px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
-h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.015em}
-h1{font-size:clamp(2.5rem,6vw,4.4rem);font-weight:800;line-height:1.02}
-h2{font-size:clamp(1.9rem,3.6vw,2.7rem);font-weight:800;line-height:1.08}
-h3{font-size:1.15rem;font-weight:700;line-height:1.25}
+html{scroll-behavior:smooth;background:var(--bg-primary)}
+body{background:linear-gradient(180deg,var(--bg-primary),var(--bg-secondary));color:var(--text-primary);font-family:var(--font-body);font-size:16px;line-height:1.75;-webkit-font-smoothing:antialiased;min-height:100vh}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:110;background:var(--bg-primary)}
+a{color:var(--accent-primary)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent-primary);outline-offset:3px}
+.wrap{max-width:1200px;margin:0 auto;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--font-head);margin:0;text-wrap:balance;color:var(--text-primary)}
+h2{font-size:clamp(1.8rem,3vw,3rem);font-weight:700;letter-spacing:-.01em;line-height:1.1}
+h3{font-size:1.3rem;font-weight:600;line-height:1.3}
 p{margin:0}
-.eyebrow{font-family:var(--mono);font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--amber)}
-.lede{font-size:1.2rem;color:var(--muted);max-width:60ch}
-.muted{color:var(--muted)}
-.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.lede{font-size:1.12rem;color:var(--text-secondary);max-width:60ch}
+.muted{color:var(--text-secondary)}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+main,header,footer{position:relative;z-index:1}
+
+/* background scene: three ember blobs, transform-only float, plus film grain */
+.bg-scene{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;background:radial-gradient(120% 90% at 50% 0%,var(--bg-secondary),var(--bg-primary) 70%)}
+.blob{position:absolute;border-radius:50%;filter:blur(90px);will-change:transform;animation:blob-float 10s ease-in-out infinite}
+.blob-1{width:min(820px,95vw);height:min(820px,95vw);background:var(--blob-1);top:-220px;left:-200px;opacity:.46}
+.blob-2{width:min(620px,80vw);height:min(620px,80vw);background:var(--blob-2);bottom:-160px;right:-160px;opacity:.6;animation-delay:-4s;animation-duration:12s}
+.blob-3{width:min(480px,70vw);height:min(480px,70vw);background:var(--blob-3);top:38%;left:40%;opacity:.75;animation-delay:-7s;animation-duration:9s}
+@keyframes blob-float{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(14vw,-10vh) scale(1.12)}66%{transform:translate(-10vw,12vh) scale(.92)}}
+.veil{position:absolute;inset:0;background:rgba(16,13,10,.22)}
+.grain{position:absolute;inset:-60px;opacity:.34;mix-blend-mode:overlay;background-size:200px 200px;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  animation:grain .9s steps(5) infinite}
+@keyframes grain{0%,100%{transform:translate(0,0)}20%{transform:translate(-22px,14px)}40%{transform:translate(18px,-26px)}60%{transform:translate(-12px,30px)}80%{transform:translate(28px,8px)}}
+
+/* glass surfaces */
+.glass,.panel,.step,.sig,.dossier,.plan,.faq details,form,.done,.problem,.trust>div{
+  background:var(--glass-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  border:1px solid var(--glass-border);border-radius:var(--radius-lg);box-shadow:var(--glass-specular),var(--glass-shadow);
+  position:relative;overflow:hidden}
+.lift{transition:background .25s ease,border-color .25s ease,box-shadow .25s ease,transform .25s var(--spring);will-change:transform}
+.lift:hover{background:var(--glass-bg-hover);border-color:var(--glass-border-hover);box-shadow:var(--glass-specular),var(--glass-shadow-hover);transform:translateY(-4px)}
+.lift::after{content:"";position:absolute;top:0;left:0;width:50%;height:100%;z-index:1;pointer-events:none;background:linear-gradient(to right,rgba(255,255,255,0),rgba(255,255,255,.07),rgba(255,255,255,0));transform:skewX(-18deg) translateX(-200%);transition:transform .65s ease}
+.lift:hover::after{transform:skewX(-18deg) translateX(500%)}
+/* premium edge: light catches the top-left corner only */
+.premium{border-color:transparent}
+.premium::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.34),rgba(255,255,255,.08) 40%,rgba(255,255,255,0));
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:destination-out;mask-composite:exclude}
+.label{font-family:var(--font-body);font-weight:500;font-size:.8rem;letter-spacing:.04em;color:var(--text-label)}
 
 /* nav */
-.nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line-soft)}
+.nav{position:sticky;top:env(safe-area-inset-top,0px);z-index:100;background:rgba(255,255,255,.06);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border-bottom:1px solid rgba(255,255,255,.08);box-shadow:0 1px 0 rgba(255,255,255,.06) inset}
 .nav .wrap{display:flex;align-items:center;gap:28px;padding-block:14px}
-.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:800;font-size:1.35rem;color:var(--ink);text-decoration:none}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-head);font-weight:800;font-size:1.4rem;color:var(--text-primary);text-decoration:none;letter-spacing:-.02em}
 .mark{width:30px;height:30px;flex:none}
-.nav nav{display:flex;gap:22px;margin-left:auto;font-size:.93rem}
-.nav nav a{color:var(--muted);text-decoration:none}
-.nav nav a:hover{color:var(--ink)}
-.btn{display:inline-flex;align-items:center;gap:8px;font:600 .95rem var(--body);border-radius:10px;padding:12px 20px;text-decoration:none;cursor:pointer;border:1px solid transparent;transition:transform .15s ease,background .15s ease}
-.btn:hover{transform:translateY(-1px)}
-.btn-primary{background:var(--amber);color:var(--amber-ink)}
-.btn-ghost{background:transparent;color:var(--ink);border-color:var(--line)}
-.nav .btn{padding:9px 16px}
+.nav nav{display:flex;gap:24px;margin-left:auto;font-size:.95rem}
+.nav nav a{color:var(--text-secondary);text-decoration:none;transition:color .2s ease}
+.nav nav a:hover{color:var(--text-primary)}
 @media (max-width:820px){.nav nav{display:none}.nav .btn{margin-left:auto}}
 
-/* intro: the name alone, over a slow grainy gradient */
-.intro{position:relative;overflow:hidden;isolation:isolate;min-height:calc(100svh - 64px);display:grid;place-items:center;text-align:center;background:#0b1117;padding-block:80px}
-.intro .glow{position:absolute;z-index:-3;border-radius:50%;filter:blur(70px) saturate(1.35);will-change:transform}
-.intro .g1{width:60vmax;height:60vmax;left:-14vmax;top:-20vmax;background:radial-gradient(circle,#ff8a2b 0%,rgba(255,138,43,.55) 35%,rgba(255,138,43,0) 70%);animation:drift1 11s ease-in-out infinite alternate,hue 14s ease-in-out infinite alternate}
-.intro .g2{width:58vmax;height:58vmax;right:-16vmax;bottom:-22vmax;background:radial-gradient(circle,#2f8cff 0%,rgba(47,140,255,.55) 35%,rgba(47,140,255,0) 70%);animation:drift2 13s ease-in-out infinite alternate,hue 17s ease-in-out infinite alternate-reverse}
-.intro .g3{width:46vmax;height:46vmax;left:28vw;top:20vh;background:radial-gradient(circle,#ff4d3a 0%,rgba(255,77,58,.5) 35%,rgba(255,77,58,0) 70%);animation:drift3 9s ease-in-out infinite alternate}
-.intro .g4{width:44vmax;height:44vmax;left:-10vmax;bottom:-16vmax;background:radial-gradient(circle,#00c2b2 0%,rgba(0,194,178,.5) 35%,rgba(0,194,178,0) 70%);animation:drift2 12s ease-in-out infinite alternate-reverse}
-@keyframes drift1{0%{transform:translate(0,0) scale(1)}33%{transform:translate(30vw,12vh) scale(1.25)}66%{transform:translate(10vw,34vh) scale(.9)}100%{transform:translate(40vw,22vh) scale(1.1)}}
-@keyframes drift2{0%{transform:translate(0,0) scale(1)}33%{transform:translate(-32vw,-10vh) scale(1.2)}66%{transform:translate(-12vw,-34vh) scale(.92)}100%{transform:translate(-38vw,-20vh) scale(1.08)}}
-@keyframes drift3{0%{transform:translate(0,0) scale(.9)}33%{transform:translate(-26vw,14vh) scale(1.25)}66%{transform:translate(18vw,-18vh) scale(1)}100%{transform:translate(-8vw,-6vh) scale(1.15)}}
-@keyframes hue{0%{filter:blur(70px) saturate(1.35) hue-rotate(0deg)}100%{filter:blur(70px) saturate(1.35) hue-rotate(-28deg)}}
-/* a soft dark centre keeps the name readable over the brightest colours */
-.intro::before{content:"";position:absolute;inset:0;z-index:-2;background:radial-gradient(48% 30% at 50% 60%,rgba(11,17,23,.72),rgba(11,17,23,0) 85%)}
-.intro::after{content:"";position:absolute;inset:-60px;z-index:-1;pointer-events:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1.6 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");background-size:200px 200px;opacity:.42;mix-blend-mode:overlay;animation:grain .9s steps(5) infinite}
-@keyframes grain{0%{transform:translate(0,0)}20%{transform:translate(-22px,14px)}40%{transform:translate(18px,-26px)}60%{transform:translate(-12px,30px)}80%{transform:translate(28px,8px)}100%{transform:translate(0,0)}}
-.intro-copy{display:grid;gap:clamp(12px,2vw,24px);justify-items:center}
-.intro h1{font-size:clamp(7rem,24vw,20rem);line-height:.85;letter-spacing:-.06em;font-weight:800;color:#f5f7f9;text-shadow:0 2px 40px rgba(11,17,23,.45)}
-.intro .tagline{font-size:clamp(1.15rem,2.4vw,1.8rem);font-weight:500;color:#f5f7f9;font-weight:600;max-width:34ch;text-wrap:balance;text-shadow:0 1px 2px rgba(11,17,23,.6),0 2px 24px rgba(11,17,23,.75)}
-@media (prefers-reduced-motion:reduce){.intro .g1,.intro .g2,.intro .g3,.intro .g4{animation-duration:24s}.intro::after{animation:none}}
+/* buttons: solid primary, glass secondary, both pills */
+.btn{display:inline-flex;align-items:center;gap:8px;font:600 .95rem var(--font-body);border-radius:var(--radius-pill);padding:.8rem 1.8rem;text-decoration:none;cursor:pointer;border:1px solid transparent;transition:transform .18s var(--spring),filter .18s ease,background .2s ease,border-color .2s ease}
+.btn-primary{background:var(--accent-primary);color:var(--on-accent);box-shadow:0 4px 20px rgba(0,0,0,.25)}
+.btn-primary:hover{transform:translateY(-2px);filter:brightness(1.1)}
+.btn-ghost{background:var(--glass-bg);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-color:var(--glass-border);color:var(--text-primary);box-shadow:var(--glass-specular)}
+.btn-ghost:hover{background:var(--glass-bg-hover);border-color:var(--glass-border-hover);transform:translateY(-2px)}
+.btn:active{transform:translateY(1px) scale(.97);transition-duration:.08s}
+.nav .btn{padding:.6rem 1.3rem}
 
-/* board: what Levi does, beside a sample of its output */
+/* intro: the name alone over the ember scene */
+.intro{position:relative;min-height:calc(100svh - 64px);display:grid;place-items:center;text-align:center;padding-block:80px}
+.intro::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(48% 30% at 50% 58%,rgba(16,13,10,.55),rgba(16,13,10,0) 85%)}
+.intro-copy{display:grid;gap:clamp(12px,2vw,24px);justify-items:center}
+.intro h1{font-size:clamp(7rem,24vw,20rem);line-height:.85;letter-spacing:-.05em;font-weight:800;text-shadow:0 2px 40px rgba(16,13,10,.4)}
+.intro .tagline{font-size:clamp(1.15rem,2.4vw,1.8rem);font-weight:500;color:var(--text-primary);max-width:34ch;text-wrap:balance;text-shadow:0 1px 2px rgba(16,13,10,.6),0 2px 24px rgba(16,13,10,.75)}
+
+/* sections */
+section{padding-block:100px}
+.sec-head{display:grid;gap:14px;margin-bottom:44px;max-width:740px}
+.grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.75rem}
+.problem,.trust>div{padding:2rem;display:grid;gap:10px;align-content:start}
+.problem .k{font-family:var(--font-mono);font-size:.82rem;font-weight:500;color:var(--text-primary)}
+
+/* board */
 .board-sec .wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:56px;align-items:center}
 .board-copy{display:grid;gap:24px}
 .ctas{display:flex;flex-wrap:wrap;gap:12px}
-.proof{display:flex;flex-wrap:wrap;gap:8px 22px;font-family:var(--mono);font-size:.82rem;color:var(--faint)}
-.proof b{color:var(--ink);font-weight:500}
+.proof{display:flex;flex-wrap:wrap;gap:8px 22px;font-size:.88rem;color:var(--text-label)}
+.proof b{color:var(--text-primary);font-weight:600}
 @media (max-width:960px){.board-sec .wrap{grid-template-columns:1fr}}
-
-/* product panel */
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);min-width:0}
-.panel-top{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:.78rem;color:var(--muted)}
-.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+.panel{border-radius:var(--radius-xl);min-width:0}
+.panel-top{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--glass-border);font-family:var(--font-mono);font-size:.8rem;color:var(--text-secondary)}
+.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.18)}
 .panel-top .live{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--good)}
 .panel-top .live::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--good)}
-.cmd{padding:14px 16px;font-family:var(--mono);font-size:.84rem;color:var(--muted);border-bottom:1px solid var(--line-soft);overflow-x:auto;white-space:nowrap}
-.cmd span{color:var(--amber)}
+.cmd{padding:14px 20px;font-family:var(--font-mono);font-size:.84rem;color:var(--text-secondary);border-bottom:1px solid rgba(255,255,255,.07);overflow-x:auto;white-space:nowrap}
+.cmd span{color:var(--text-primary)}
 .board{display:grid}
-.brow{display:grid;grid-template-columns:minmax(0,1fr) 7.5rem 4.2rem;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line-soft)}
+.brow{display:grid;grid-template-columns:minmax(0,1fr) 7.5rem 4.2rem;gap:12px;align-items:center;padding:12px 20px;border-bottom:1px solid rgba(255,255,255,.07)}
 .brow:last-child{border-bottom:0}
-.brow.head{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding-block:10px}
+.brow.head{font-size:.78rem;font-weight:500;color:var(--text-label);padding-block:10px}
 .co b{display:block;font-weight:600;font-size:.95rem}
-.co span{font-size:.78rem;color:var(--muted)}
-.rev{font-family:var(--mono);font-size:.82rem;font-variant-numeric:tabular-nums;text-align:right}
-.rev small{display:block;color:var(--faint);font-size:.75rem}
-.alpha{display:grid;gap:4px;justify-items:end;font-family:var(--mono);font-size:.9rem;color:var(--amber)}
-.alpha i{display:block;width:100%;height:4px;border-radius:2px;background:var(--line);position:relative;overflow:hidden}
-.alpha i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--amber)}
-.chip{display:inline-block;font-family:var(--mono);font-size:.72rem;padding:1px 6px;border-radius:4px;background:var(--blue-soft);color:var(--blue);margin-left:6px;vertical-align:1px}
-.panel-foot{padding:10px 16px;font-size:.8rem;color:var(--faint);border-top:1px solid var(--line-soft)}
+.co span{font-size:.82rem;color:var(--text-secondary)}
+.rev{font-family:var(--font-mono);font-size:.82rem;font-variant-numeric:tabular-nums;text-align:right}
+.rev small{display:block;color:var(--text-label);font-size:.75rem}
+.alpha{display:grid;gap:4px;justify-items:end;font-family:var(--font-mono);font-size:.9rem;font-weight:500;color:var(--text-primary)}
+.alpha i{display:block;width:100%;height:4px;border-radius:2px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
+.alpha i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--accent-primary)}
+.chip{display:inline-block;font-size:.72rem;font-weight:500;padding:1px 9px;border-radius:var(--radius-pill);background:rgba(255,255,255,.08);border:1px solid var(--glass-border);color:var(--text-secondary);margin-left:6px;vertical-align:2px}
+.panel-foot{padding:12px 20px;font-size:.8rem;color:var(--text-label);border-top:1px solid rgba(255,255,255,.07)}
 @media (max-width:480px){.brow{grid-template-columns:minmax(0,1fr) 3.6rem}.rev{display:none}}
 
-/* sections */
-section{padding-block:96px}
-.band{padding-block:96px;background:var(--bg-2);border-block:1px solid var(--line-soft)}
-.sec-head{display:grid;gap:14px;margin-bottom:44px;max-width:720px}
-.grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px}
-.problem{display:grid;gap:10px;align-content:start;padding-top:18px;border-top:2px solid var(--line)}
-.problem .k{font-family:var(--mono);font-size:.78rem;color:var(--amber)}
+/* steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1.5rem}
+.step{padding:2rem;display:grid;gap:10px;align-content:start;min-width:0}
+.step .n{font-family:var(--font-mono);font-size:.82rem;font-weight:500;color:var(--text-primary)}
+.step code{font-family:var(--font-mono);font-size:.78rem;color:var(--text-primary);background:rgba(255,255,255,.08);border:1px solid var(--glass-border);padding:3px 10px;border-radius:var(--radius-pill);overflow-wrap:anywhere;justify-self:start}
+.step p{color:var(--text-secondary);font-size:.95rem}
 
-.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px;counter-reset:s}
-.step{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:24px;display:grid;gap:10px;align-content:start;min-width:0}
-.step .n{font-family:var(--mono);font-size:.8rem;color:var(--amber)}
-.step code{font-family:var(--mono);font-size:.78rem;color:var(--blue);background:var(--blue-soft);padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
-.step p{color:var(--muted);font-size:.95rem}
-
-.signals{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.sig{padding:24px;border-right:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);display:grid;gap:8px;align-content:start;min-width:0}
-.sig h3{display:flex;align-items:baseline;gap:8px}
-.sig h3 span{font-family:var(--mono);font-size:.74rem;font-weight:400;color:var(--faint)}
-.sig ul{margin:0;padding-left:1.05rem;color:var(--muted);font-size:.92rem;display:grid;gap:3px}
-.sig.key{background:color-mix(in srgb,var(--amber) 6%,transparent)}
-.sig.key h3{color:var(--amber)}
+/* signals */
+.signals{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1.5rem}
+.sig{padding:2rem;display:grid;gap:10px;align-content:start;min-width:0}
+.sig h3{display:flex;align-items:baseline;gap:10px;font-size:1.15rem}
+.sig h3 span{font-family:var(--font-mono);font-size:.78rem;font-weight:400;color:var(--text-label)}
+.sig ul{margin:0;padding-left:1.05rem;color:var(--text-secondary);font-size:.93rem;display:grid;gap:3px}
+.sig.key h3{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px;text-decoration-color:var(--accent-primary)}
 
 /* dossier */
 .split{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:56px;align-items:start}
 @media (max-width:960px){.split{grid-template-columns:1fr}}
 .bullets{display:grid;gap:18px;margin-top:8px}
-.bullet{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px}
-.bullet svg{width:22px;height:22px;margin-top:3px}
-.bullet p{color:var(--muted);font-size:.96rem}
-.bullet b{color:var(--ink);font-weight:600}
-.dossier{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px;display:grid;gap:22px;min-width:0}
+.bullet{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px}
+.bullet svg{width:22px;height:22px;margin-top:4px;fill:none;stroke:var(--text-primary);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bullet p{color:var(--text-secondary);font-size:.97rem}
+.bullet b{color:var(--text-primary);font-weight:600}
+.dossier{border-radius:var(--radius-xl);padding:2.25rem;display:grid;gap:22px;min-width:0}
 .d-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:start}
-.d-head h3{font-size:1.5rem}
-.d-head .sub{font-size:.85rem;color:var(--muted)}
+.d-head h3{font-size:1.6rem;font-weight:700}
+.d-head .sub{font-size:.88rem;color:var(--text-secondary)}
 .score{display:flex;gap:18px}
 .score div{display:grid;justify-items:end}
-.score b{font-family:var(--mono);font-size:1.7rem;font-weight:500;color:var(--amber);line-height:1}
-.score small{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
-.d-label{font-family:var(--mono);font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin-bottom:8px}
-.rev-big{font-family:var(--display);font-size:2rem;font-weight:800}
-.rev-big span{font-family:var(--body);font-size:.9rem;font-weight:500;color:var(--muted)}
-.tbl{width:100%;border-collapse:collapse;font-size:.86rem}
-.tbl th{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);text-align:left;font-weight:400;padding:6px 8px 6px 0;border-bottom:1px solid var(--line)}
-.tbl td{padding:9px 8px 9px 0;border-bottom:1px solid var(--line-soft);vertical-align:top}
-.tbl td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.score b{font-family:var(--font-mono);font-size:1.7rem;font-weight:500;color:var(--text-primary);line-height:1}
+.score small{font-size:.75rem;font-weight:500;color:var(--text-label)}
+.d-label{font-size:.8rem;font-weight:500;color:var(--text-label);margin-bottom:6px}
+.rev-big{font-family:var(--font-head);font-size:2.1rem;font-weight:800}
+.rev-big span{font-family:var(--font-body);font-size:.9rem;font-weight:500;color:var(--text-secondary)}
+.tbl{width:100%;border-collapse:collapse;font-size:.88rem}
+.tbl th{font-size:.78rem;font-weight:500;color:var(--text-label);text-align:left;padding:6px 8px 8px 0;border-bottom:1px solid var(--glass-border)}
+.tbl td{padding:10px 8px 10px 0;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:top;color:var(--text-secondary)}
+.tbl td.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--text-primary)}
 .tbl-wrap{overflow-x:auto}
 .flags{display:flex;flex-wrap:wrap;gap:8px}
-.flag{font-size:.8rem;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
-.flag.good{border-color:color-mix(in srgb,var(--good) 40%,transparent);color:var(--good)}
-.flag.warn{border-color:color-mix(in srgb,var(--amber) 40%,transparent);color:var(--amber)}
-.d-note{font-size:.82rem;color:var(--faint)}
+.flag{font-size:.8rem;font-weight:500;padding:4px 12px;border-radius:var(--radius-pill);background:rgba(255,255,255,.08);border:1px solid var(--glass-border);color:var(--text-secondary)}
+.flag.good{color:var(--good)}
+.flag.warn{color:#fde68a}
+.d-note{font-size:.84rem;color:var(--text-label)}
 
 /* trust */
-.trust{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:28px}
-.trust div{display:grid;gap:8px;align-content:start}
-.trust p{color:var(--muted);font-size:.95rem}
+.trust{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1.5rem}
+.trust p{color:var(--text-secondary);font-size:.95rem}
 
 /* plans */
-.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:20px;align-items:stretch}
-.plan{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px;display:grid;grid-template-rows:auto auto 1fr auto;gap:16px}
-.plan.featured{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber) inset}
-.plan .tag{font-family:var(--mono);font-size:.74rem;letter-spacing:.08em;text-transform:uppercase;color:var(--amber)}
-.plan .price{font-family:var(--display);font-size:1.6rem;font-weight:800}
-.plan .price span{font-family:var(--body);font-size:.9rem;font-weight:500;color:var(--muted)}
-.plan ul{margin:0;padding:0;list-style:none;display:grid;gap:9px;font-size:.93rem;color:var(--muted)}
-.plan li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px}
-.plan li::before{content:"";width:8px;height:8px;margin-top:8px;border-radius:2px;background:var(--amber)}
-.soon{font-family:var(--mono);font-size:.72rem;color:var(--blue);background:var(--blue-soft);padding:1px 6px;border-radius:4px;margin-left:4px;white-space:nowrap}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1.75rem;align-items:stretch}
+.plan{padding:2.25rem;display:grid;grid-template-rows:auto auto 1fr auto;gap:16px;border-radius:var(--radius-xl)}
+.plan .tag{font-size:.85rem;font-weight:600;color:var(--text-primary);letter-spacing:.02em}
+.plan .price{font-family:var(--font-head);font-size:1.6rem;font-weight:700}
+.plan .price span{font-family:var(--font-body);font-size:.9rem;font-weight:500;color:var(--text-secondary)}
+.plan ul{margin:0;padding:0;list-style:none;display:grid;gap:10px;font-size:.94rem;color:var(--text-secondary)}
+.plan li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:8px}
+.plan li svg{width:16px;height:16px;margin-top:6px;fill:none;stroke:var(--text-primary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.plan .btn{justify-self:start}
+.soon{font-size:.72rem;font-weight:500;color:var(--text-secondary);background:rgba(255,255,255,.08);border:1px solid var(--glass-border);padding:0 8px;border-radius:var(--radius-pill);margin-left:4px;white-space:nowrap}
 
 /* faq */
-.faq{display:grid;gap:10px;max-width:820px}
-.faq details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:0 20px}
-.faq summary{cursor:pointer;list-style:none;padding:18px 0;font-weight:600;display:flex;justify-content:space-between;gap:16px}
+.faq{display:grid;gap:12px;max-width:840px}
+.faq details{padding:0 1.5rem;transition:background .2s ease,border-color .2s ease}
+.faq details[open]{background:var(--glass-bg-hover);border-color:var(--glass-border-hover)}
+.faq summary{cursor:pointer;list-style:none;padding:1.15rem 0;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:16px}
 .faq summary::-webkit-details-marker{display:none}
-.faq summary::after{content:"+";font-family:var(--mono);color:var(--amber)}
-.faq details[open] summary::after{content:"\2212"}
-.faq details p{padding-bottom:18px;color:var(--muted);max-width:70ch}
+.faq summary svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;transition:transform .25s var(--spring)}
+.faq details[open] summary svg{transform:rotate(45deg)}
+.faq details p{padding-bottom:1.25rem;color:var(--text-secondary);max-width:70ch}
 
 /* demo */
 .demo{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:56px;align-items:start}
 @media (max-width:960px){.demo{grid-template-columns:1fr}}
-form{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px;display:grid;gap:16px;min-width:0}
+form,.done{border-radius:var(--radius-xl);padding:2.25rem;display:grid;gap:16px;min-width:0}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
-label{display:grid;gap:6px;font-size:.85rem;color:var(--muted)}
-input,select,textarea{font:inherit;font-size:.95rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;width:100%}
-textarea{min-height:96px;resize:vertical}
-.form-msg{font-size:.9rem;color:var(--muted)}
-.done{display:grid;gap:12px}
-.done pre{margin:0;white-space:pre-wrap;font-family:var(--mono);font-size:.8rem;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px;color:var(--muted);max-height:240px;overflow:auto}
-.err{color:var(--amber);font-size:.85rem}
+label{display:grid;gap:6px;font-size:.85rem;font-weight:500;color:var(--text-label)}
+input,select,textarea{font:inherit;font-size:.95rem;line-height:1.4;color:var(--text-primary);background:rgba(255,255,255,.06);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--glass-border);border-radius:var(--radius-pill);padding:.75rem 1.25rem;width:100%;outline:none;transition:background .2s,border-color .2s,box-shadow .2s}
+select option{background:var(--bg-secondary);color:var(--text-primary)}
+textarea{border-radius:var(--radius-lg);min-height:104px;resize:vertical}
+input::placeholder,textarea::placeholder{color:var(--text-muted)}
+input:focus,select:focus,textarea:focus{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.30);box-shadow:0 0 0 3px rgba(255,255,255,.06),var(--glass-specular)}
+.form-msg{font-size:.9rem;color:var(--text-secondary)}
+.done pre{margin:0;white-space:pre-wrap;font-family:var(--font-mono);font-size:.8rem;background:rgba(0,0,0,.25);border:1px solid var(--glass-border);border-radius:var(--radius-md);padding:14px;color:var(--text-secondary);max-height:240px;overflow:auto}
+.err{color:var(--accent-primary);font-size:.88rem}
 
-footer{padding-block:40px;border-top:1px solid var(--line-soft);font-size:.85rem;color:var(--faint)}
+footer{padding-block:40px;border-top:1px solid rgba(255,255,255,.08);font-size:.86rem;color:var(--text-label)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+
+/* scroll reveal: starts visible but low and soft, settles as it enters */
+.reveal{opacity:.55;transform:translateY(24px);transition:opacity .7s var(--spring),transform .7s var(--spring)}
+.reveal.visible{opacity:1;transform:none}
+
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .panel,.step,.sig,.dossier,.plan,.faq details,form,.done,.problem,.trust>div,.btn-ghost,.nav{background:rgba(20,16,12,.90)}}
+@media (prefers-reduced-transparency:reduce){
+  .panel,.step,.sig,.dossier,.plan,.faq details,form,.done,.problem,.trust>div,.btn-ghost,.nav{background:rgba(20,16,12,.94);backdrop-filter:none;-webkit-backdrop-filter:none}}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  .blob,.grain{animation:none}
+  .reveal{opacity:1;transform:none}}
 </style>
+
+<div class="bg-scene" aria-hidden="true"><span class="blob blob-1"></span><span class="blob blob-2"></span><span class="blob blob-3"></span><span class="veil"></span><span class="grain"></span></div>
 
 <header class="nav">
   <div class="wrap">
@@ -215,7 +257,6 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <main id="top">
 <section class="intro" aria-label="Levi">
-  <span class="glow g1" aria-hidden="true"></span><span class="glow g2" aria-hidden="true"></span><span class="glow g3" aria-hidden="true"></span><span class="glow g4" aria-hidden="true"></span>
   <div class="wrap intro-copy">
     <h1>Levi</h1>
     <p class="tagline">Find the company before the banker does.</p>
@@ -231,7 +272,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
       <div class="proof"><span><b>40</b> signals in 8 groups</span><span><b>Every</b> number sourced</span><span>Runs on your <b>Codex</b> plan</span></div>
     </div>
 
-    <div class="panel" aria-label="Example of Levi's ranked target list">
+    <div class="panel premium" aria-label="Example of Levi's ranked target list">
       <div class="panel-top"><div class="dots"><i></i><i></i><i></i></div><span>levi · target board</span><span class="live">scored</span></div>
       <div class="cmd">$ levi run <span>"founder-owned, $5–100M, US"</span> --enrich-top 10</div>
       <div class="board">
@@ -247,14 +288,14 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   </div>
 </section>
 
-<section class="band" aria-labelledby="problem-h">
+<section aria-labelledby="problem-h">
   <div class="wrap">
     <div class="sec-head"><h2 id="problem-h">Every fund runs the same screen. That's the problem.</h2>
     <p class="lede">"$3–10M EBITDA, founder-owned, our sectors." By the time a company passes that filter, everyone else's filter has found it too.</p></div>
     <div class="grid-3">
-      <div class="problem"><span class="k">Late</span><h3>Financial screens see the past</h3><p class="muted">EBITDA shows up in databases a year or more after the growth that produced it. The best entry point has already passed.</p></div>
-      <div class="problem"><span class="k">Crowded</span><h3>Everyone calls the same founders</h3><p class="muted">The same lists and the same databases produce the same targets. The founder's inbox fills up and the price goes with it.</p></div>
-      <div class="problem"><span class="k">Auctioned</span><h3>Proprietary deals turn into processes</h3><p class="muted">Once a banker is hired, the edge is gone. The firms that win are the ones that built the relationship first.</p></div>
+      <div class="problem lift reveal"><span class="k">Late</span><h3>Financial screens see the past</h3><p class="muted">EBITDA shows up in databases a year or more after the growth that produced it. The best entry point has already passed.</p></div>
+      <div class="problem lift reveal"><span class="k">Crowded</span><h3>Everyone calls the same founders</h3><p class="muted">The same lists and the same databases produce the same targets. The founder's inbox fills up and the price goes with it.</p></div>
+      <div class="problem lift reveal"><span class="k">Auctioned</span><h3>Proprietary deals turn into processes</h3><p class="muted">Once a banker is hired, the edge is gone. The firms that win are the ones that built the relationship first.</p></div>
     </div>
   </div>
 </section>
@@ -263,27 +304,27 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   <div class="wrap">
     <div class="sec-head"><h2 id="how-h">Tell Levi your thesis. It brings back a ranked, sourced target list.</h2></div>
     <div class="steps">
-      <div class="step"><span class="n">Step 1</span><h3>Describe what you want</h3><p>Pick a thesis or type one in plain English.</p><code>levi run "dental groups in the Southeast"</code></div>
-      <div class="step"><span class="n">Step 2</span><h3>Levi searches widely</h3><p>It searches the web from several angles: growth lists, viral brands, review leaders, quiet operators with no press. It also asks AI assistants who they recommend.</p></div>
-      <div class="step"><span class="n">Step 3</span><h3>It reads the signals</h3><p>Websites, job boards, reviews, search rank, social growth and site history, for every company, at no AI cost. Paid research goes only to the shortlist.</p></div>
-      <div class="step"><span class="n">Step 4</span><h3>You get the shortlist</h3><p>Ranked by Levi Alpha, with a revenue estimate, ownership, why it's hot, red flags and a screening memo for the finalists.</p></div>
+      <div class="step lift reveal"><span class="n">Step 1</span><h3>Describe what you want</h3><p>Pick a thesis or type one in plain English.</p><code>levi run "dental groups in the Southeast"</code></div>
+      <div class="step lift reveal"><span class="n">Step 2</span><h3>Levi searches widely</h3><p>It searches the web from several angles: growth lists, viral brands, review leaders, quiet operators with no press. It also asks AI assistants who they recommend.</p></div>
+      <div class="step lift reveal"><span class="n">Step 3</span><h3>It reads the signals</h3><p>Websites, job boards, reviews, search rank, social growth and site history, for every company, at no AI cost. Paid research goes only to the shortlist.</p></div>
+      <div class="step lift reveal"><span class="n">Step 4</span><h3>You get the shortlist</h3><p>Ranked by Levi Alpha, with a revenue estimate, ownership, why it's hot, red flags and a screening memo for the finalists.</p></div>
     </div>
   </div>
 </section>
 
-<section id="signals" class="band" aria-labelledby="sig-h">
+<section id="signals" aria-labelledby="sig-h">
   <div class="wrap">
     <div class="sec-head"><h2 id="sig-h">40 signals that show up before the financials do</h2>
     <p class="lede">Each signal is scored 0 to 1 and weighted by thesis. Levi Alpha then discounts any company other investors already know about.</p></div>
     <div class="signals">
-      <div class="sig"><h3>Customer love <span>3</span></h3><ul><li>Rating, weighted by review count</li><li>Review velocity and acceleration</li><li>Repeat-customer language</li></ul></div>
-      <div class="sig"><h3>Brand heat <span>6</span></h3><ul><li>Social following and 90-day growth</li><li>Branded Google search trend</li><li>Press, Reddit and forum mentions</li></ul></div>
-      <div class="sig key"><h3>Discoverability <span>5</span></h3><ul><li>Google rank and map-pack presence</li><li>ChatGPT and AI share of voice</li><li>New leads from AI answers</li></ul></div>
-      <div class="sig"><h3>Velocity <span>10</span></h3><ul><li>Revenue and unit growth</li><li>New locations and retail doors</li><li>First CFO or controller hire</li></ul></div>
-      <div class="sig"><h3>Product and moat <span>4</span></h3><ul><li>A product people talk about</li><li>Recurring revenue model</li><li>Category tailwind, pricing power</li></ul></div>
-      <div class="sig key"><h3>Deal-ability <span>5</span></h3><ul><li>Founder or family owned</li><li>Capital raised to date</li><li>Investor awareness, succession signs</li></ul></div>
-      <div class="sig"><h3>Financial fit <span>3</span></h3><ul><li>Revenue in your band today</li><li>Or in it within 24 months at its growth rate</li><li>Confidence of the estimate</li></ul></div>
-      <div class="sig"><h3>Risk <span>4</span></h3><ul><li>Fad shape, review integrity</li><li>Lawsuits, BBB, arbitration</li><li>Key-person dependency</li></ul></div>
+      <div class="sig lift reveal"><h3>Customer love <span>3</span></h3><ul><li>Rating, weighted by review count</li><li>Review velocity and acceleration</li><li>Repeat-customer language</li></ul></div>
+      <div class="sig lift reveal"><h3>Brand heat <span>6</span></h3><ul><li>Social following and 90-day growth</li><li>Branded Google search trend</li><li>Press, Reddit and forum mentions</li></ul></div>
+      <div class="sig key lift reveal"><h3>Discoverability <span>5</span></h3><ul><li>Google rank and map-pack presence</li><li>ChatGPT and AI share of voice</li><li>New leads from AI answers</li></ul></div>
+      <div class="sig lift reveal"><h3>Velocity <span>10</span></h3><ul><li>Revenue and unit growth</li><li>New locations and retail doors</li><li>First CFO or controller hire</li></ul></div>
+      <div class="sig lift reveal"><h3>Product and moat <span>4</span></h3><ul><li>A product people talk about</li><li>Recurring revenue model</li><li>Category tailwind, pricing power</li></ul></div>
+      <div class="sig key lift reveal"><h3>Deal-ability <span>5</span></h3><ul><li>Founder or family owned</li><li>Capital raised to date</li><li>Investor awareness, succession signs</li></ul></div>
+      <div class="sig lift reveal"><h3>Financial fit <span>3</span></h3><ul><li>Revenue in your band today</li><li>Or in it within 24 months at its growth rate</li><li>Confidence of the estimate</li></ul></div>
+      <div class="sig lift reveal"><h3>Risk <span>4</span></h3><ul><li>Fad shape, review integrity</li><li>Lawsuits, BBB, arbitration</li><li>Key-person dependency</li></ul></div>
     </div>
   </div>
 </section>
@@ -294,14 +335,14 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
       <div class="sec-head" style="margin-bottom:24px"><h2 id="dos-h">Financials you can defend in IC</h2>
       <p class="lede">Private companies don't publish statements. Levi doesn't pretend they do. It shows its working.</p></div>
       <div class="bullets">
-        <div class="bullet"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="2" y="2" width="18" height="18" rx="5" fill="#3a2617"/><path d="M6.5 11.5l3 3 6-7" stroke="#f0954a" stroke-width="2" fill="none" stroke-linecap="round"/></svg><p><b>Revenue from several methods.</b> On-record figures, Inc. 5000, franchise filings, units × average sales, headcount. Each one gets a range and a confidence.</p></div>
-        <div class="bullet"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="2" y="2" width="18" height="18" rx="5" fill="#3a2617"/><path d="M6.5 11.5l3 3 6-7" stroke="#f0954a" stroke-width="2" fill="none" stroke-linecap="round"/></svg><p><b>Every figure has a source.</b> Click through to the article, filing or listing it came from.</p></div>
-        <div class="bullet"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="2" y="2" width="18" height="18" rx="5" fill="#3a2617"/><path d="M6.5 11.5l3 3 6-7" stroke="#f0954a" stroke-width="2" fill="none" stroke-linecap="round"/></svg><p><b>Estimates are labelled as estimates.</b> The indicative P&amp;L uses industry benchmarks and says so on the page.</p></div>
-        <div class="bullet"><svg viewBox="0 0 22 22" aria-hidden="true"><rect x="2" y="2" width="18" height="18" rx="5" fill="#3a2617"/><path d="M6.5 11.5l3 3 6-7" stroke="#f0954a" stroke-width="2" fill="none" stroke-linecap="round"/></svg><p><b>Red flags up front.</b> Conflicting figures, complaints and ownership questions sit next to the upside, not buried.</p></div>
+        <div class="bullet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p><b>Revenue from several methods.</b> On-record figures, Inc. 5000, franchise filings, units × average sales, headcount. Each one gets a range and a confidence.</p></div>
+        <div class="bullet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p><b>Every figure has a source.</b> Click through to the article, filing or listing it came from.</p></div>
+        <div class="bullet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p><b>Estimates are labelled as estimates.</b> The indicative P&amp;L uses industry benchmarks and says so on the page.</p></div>
+        <div class="bullet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><p><b>Red flags up front.</b> Conflicting figures, complaints and ownership questions sit next to the upside, not buried.</p></div>
       </div>
     </div>
 
-    <article class="dossier" aria-label="Sample dossier: Branch Basics">
+    <article class="dossier premium" aria-label="Sample dossier: Branch Basics">
       <div class="d-head">
         <div><h3>Branch Basics</h3><div class="sub">Non-toxic cleaning and laundry · consumer subscription</div></div>
         <div class="score"><div><b>49.3</b><small>Alpha</small></div><div><b>61.7</b><small>Score</small></div></div>
@@ -329,14 +370,14 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   </div>
 </section>
 
-<section class="band" aria-labelledby="trust-h">
+<section aria-labelledby="trust-h">
   <div class="wrap">
     <div class="sec-head"><h2 id="trust-h">Your AI plan, your data, your pipeline</h2></div>
     <div class="trust">
-      <div><h3>Runs on the plan you already pay for</h3><p>Levi works through your team's Codex (ChatGPT) sign-in, or your own OpenAI or Anthropic key. No second AI bill.</p></div>
-      <div><h3>Frugal by design</h3><p>Free data first, AI only for the shortlist, cached answers and a hard call budget per run. You see exactly what each run used.</p></div>
-      <div><h3>Your data stays yours</h3><p>Targets, notes and pipeline status live in a database on your own machine. Nothing is pooled with other firms.</p></div>
-      <div><h3>Gets sharper every week</h3><p>Each run saves dated snapshots, so the second look measures growth: review velocity, follower growth, new hires.</p></div>
+      <div class="lift reveal"><h3>Runs on the plan you already pay for</h3><p>Levi works through your team's Codex (ChatGPT) sign-in, or your own OpenAI or Anthropic key. No second AI bill.</p></div>
+      <div class="lift reveal"><h3>Frugal by design</h3><p>Free data first, AI only for the shortlist, cached answers and a hard call budget per run. You see exactly what each run used.</p></div>
+      <div class="lift reveal"><h3>Your data stays yours</h3><p>Targets, notes and pipeline status live in a database on your own machine. Nothing is pooled with other firms.</p></div>
+      <div class="lift reveal"><h3>Gets sharper every week</h3><p>Each run saves dated snapshots, so the second look measures growth: review velocity, follower growth, new hires.</p></div>
     </div>
   </div>
 </section>
@@ -346,38 +387,38 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
     <div class="sec-head"><h2 id="plans-h">Start with a pilot on your own thesis</h2>
     <p class="lede">We run Levi on a thesis you choose and hand over the scored list. Keep it, whatever you decide.</p></div>
     <div class="plans">
-      <div class="plan">
+      <div class="plan lift reveal">
         <div class="tag">Pilot</div>
         <div class="price">Thesis sprint <span>· 2 weeks</span></div>
-        <ul><li>One thesis, your criteria</li><li>Scored target list with sources</li><li>Dossiers on the top 10</li><li>Screening memos on the top 3</li></ul>
+        <ul><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>One thesis, your criteria</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Scored target list with sources</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Dossiers on the top 10</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Screening memos on the top 3</span></li></ul>
         <a class="btn btn-ghost" href="#demo">Start a pilot</a>
       </div>
-      <div class="plan featured">
+      <div class="plan featured premium lift reveal">
         <div class="tag">Team</div>
         <div class="price">For a deal team <span>· annual</span></div>
-        <ul><li>Unlimited theses and runs</li><li>Levi CLI for every seat</li><li>Weekly re-scoring and movers <span class="soon">rolling out</span></li><li>Shared team dashboard <span class="soon">coming soon</span></li><li>CSV export; CRM sync <span class="soon">coming soon</span></li></ul>
+        <ul><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Unlimited theses and runs</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Levi CLI for every seat</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Weekly re-scoring and movers <span class="soon">rolling out</span></span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Shared team dashboard <span class="soon">coming soon</span></span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>CSV export; CRM sync <span class="soon">coming soon</span></span></li></ul>
         <a class="btn btn-primary" href="#demo">Talk to us</a>
       </div>
-      <div class="plan">
+      <div class="plan lift reveal">
         <div class="tag">Enterprise</div>
         <div class="price">Whole firm <span>· custom</span></div>
-        <ul><li>Every team and fund</li><li>Custom signals and theses</li><li>Your own data providers plugged in</li><li>Portfolio add-on mapping <span class="soon">coming soon</span></li></ul>
+        <ul><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Every team and fund</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Custom signals and theses</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Your own data providers plugged in</span></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Portfolio add-on mapping <span class="soon">coming soon</span></span></li></ul>
         <a class="btn btn-ghost" href="#demo">Talk to us</a>
       </div>
     </div>
   </div>
 </section>
 
-<section id="faq" class="band" aria-labelledby="faq-h">
+<section id="faq" aria-labelledby="faq-h">
   <div class="wrap">
     <div class="sec-head"><h2 id="faq-h">Questions partners ask</h2></div>
     <div class="faq">
-      <details><summary>Where do the financials come from?</summary><p>Public sources only: founder interviews and press, Inc. 5000 listings, franchise disclosure documents, growth rankings, headcount and unit counts. Levi blends them into a range with a confidence score and links every source. Real statements come later, under NDA. Levi's job is to get you to that conversation first.</p></details>
-      <details><summary>How is this different from PitchBook or Grata?</summary><p>Databases are strongest once a company has raised money, filed or been covered. Levi looks for the earlier signals: customer reviews, social and search momentum, AI recommendations, hiring and unit growth. It also ranks companies down when other investors already know them. Most teams use Levi alongside their existing data.</p></details>
-      <details><summary>What does "Levi Alpha" mean?</summary><p>It's the Levi Score adjusted for how much institutional attention a company already has. A great company nobody is calling scores high. A great company that's already in a banker's process scores lower.</p></details>
-      <details><summary>Which AI does it use, and what does it cost to run?</summary><p>Levi runs through your Codex (ChatGPT) sign-in, or an OpenAI or Anthropic API key. Most of the work uses free public data. AI calls are cached and capped per run, so you control the spend.</p></details>
-      <details><summary>Is our data shared with anyone?</summary><p>No. Levi keeps its database on your machine. Your theses, targets and notes are never pooled with other firms.</p></details>
-      <details><summary>Which sectors does it cover?</summary><p>Any sector where customers, buyers or employees leave a public trail. It ships with theses for consumer brands, multi-site services, vertical software and restaurants and franchises. You can describe any other in plain English.</p></details>
+      <details><summary><span>Where do the financials come from?</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Public sources only: founder interviews and press, Inc. 5000 listings, franchise disclosure documents, growth rankings, headcount and unit counts. Levi blends them into a range with a confidence score and links every source. Real statements come later, under NDA. Levi's job is to get you to that conversation first.</p></details>
+      <details><summary><span>How is this different from PitchBook or Grata?</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Databases are strongest once a company has raised money, filed or been covered. Levi looks for the earlier signals: customer reviews, social and search momentum, AI recommendations, hiring and unit growth. It also ranks companies down when other investors already know them. Most teams use Levi alongside their existing data.</p></details>
+      <details><summary><span>What does "Levi Alpha" mean?</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>It's the Levi Score adjusted for how much institutional attention a company already has. A great company nobody is calling scores high. A great company that's already in a banker's process scores lower.</p></details>
+      <details><summary><span>Which AI does it use, and what does it cost to run?</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Levi runs through your Codex (ChatGPT) sign-in, or an OpenAI or Anthropic API key. Most of the work uses free public data. AI calls are cached and capped per run, so you control the spend.</p></details>
+      <details><summary><span>Is our data shared with anyone?</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>No. Levi keeps its database on your machine. Your theses, targets and notes are never pooled with other firms.</p></details>
+      <details><summary><span>Which sectors does it cover?</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>Any sector where customers, buyers or employees leave a public trail. It ships with theses for consumer brands, multi-site services, vertical software and restaurants and franchises. You can describe any other in plain English.</p></details>
     </div>
   </div>
 </section>
@@ -448,6 +489,16 @@ const CONTACT_EMAIL = "";
       navigator.clipboard.writeText(text.textContent).then(() => { b.textContent = "Copied"; }, () => { select(); b.textContent = "Selected: press Ctrl+C"; });
     } catch (_) { select(); b.textContent = "Selected: press Ctrl+C"; }
   });
+})();
+
+// scroll reveal: cards settle into place as they enter the view
+(function () {
+  const els = document.querySelectorAll(".reveal");
+  if (!("IntersectionObserver" in window)) { els.forEach(e => e.classList.add("visible")); return; }
+  const io = new IntersectionObserver(entries => entries.forEach(en => {
+    if (en.isIntersecting) { en.target.classList.add("visible"); io.unobserve(en.target); }
+  }), { threshold: 0.12 });
+  els.forEach((e, i) => { e.style.transitionDelay = (i % 4) * 0.08 + "s"; io.observe(e); });
 })();
 </script>
 
