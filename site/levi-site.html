@@ -89,7 +89,7 @@ main,header,footer{position:relative;z-index:1}
 /* intro: the name alone over the ember scene */
 .intro{position:relative;overflow:hidden;min-height:100svh;display:grid;place-items:end;text-align:right;padding-block:clamp(28px,6vh,72px)}
 .intro::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(55% 45% at 85% 85%,rgba(16,13,10,.35),rgba(16,13,10,0) 85%)}
-.intro .intro-copy{display:grid;gap:clamp(12px,2vw,24px);justify-items:end;width:100%;max-width:none;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(clamp(16px,5vw,72px),env(safe-area-inset-right,0px))}
+.intro .intro-copy{display:grid;grid-template-columns:auto;justify-content:end;gap:clamp(12px,2vw,24px);justify-items:center;width:100%;max-width:none;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(clamp(16px,5vw,72px),env(safe-area-inset-right,0px))}
 .wordmark{margin:0;width:min(60vw,780px,calc((100svh - 220px) * 2.2));line-height:0;position:relative}
 .wordmark svg{width:100%;height:auto;overflow:visible;filter:drop-shadow(0 30px 60px rgba(0,0,0,.35))}
 .wordmark text{font-family:var(--font-brand);font-weight:800;letter-spacing:-12px}
