@@ -228,6 +228,13 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 .reveal{opacity:.55;transform:translateY(24px);transition:opacity .7s var(--spring),transform .7s var(--spring)}
 .reveal.visible{opacity:1;transform:none}
 
+/* split-text mask reveal: each word / letter rises from behind its own mask */
+.split-w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.12em;margin-bottom:-.12em}
+.split-w>span{display:inline-block;transform:translateY(110%);transition:transform 1s cubic-bezier(.16,1,.3,1)}
+.sr.in .split-w>span{transform:none}
+.tagline.sr{opacity:0;transform:translateY(10px) scale(.97);transition:opacity .6s ease,transform .8s cubic-bezier(.16,1,.3,1)}
+.tagline.sr.in{opacity:1;transform:none}
+.wordmark .sheen-wrap{transition:opacity .8s ease}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .panel,.step,.sig,.dossier,.plan,.faq details,form,.done,.problem,.trust>div,.btn-ghost,.nav{background:rgba(20,16,12,.90)}}
 @media (prefers-reduced-transparency:reduce){
@@ -286,10 +293,11 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
           <feGaussianBlur in="warped" stdDeviation="0.9" result="soft"/>
           <feComponentTransfer in="soft"><feFuncA type="linear" slope="2.4" intercept="-0.7"/></feComponentTransfer>
         </filter>
+        <clipPath id="lg-reveal-clip" clipPathUnits="userSpaceOnUse"><rect class="lg-reveal-rect" x="0" y="0" width="1000" height="390"/></clipPath>
         <clipPath id="lg-clip"><text x="500" y="320" text-anchor="middle" font-size="380">Levi</text></clipPath>
       </defs>
       <g class="lg-base"><text class="lg-word" x="500" y="320" text-anchor="middle" font-size="380" fill="#fff7ee">Levi</text></g>
-      <g clip-path="url(#lg-clip)"><rect class="sheen" x="150" y="0" width="140" height="390" fill="url(#lg-sheen)"/></g>
+      <g class="sheen-wrap" clip-path="url(#lg-clip)"><rect class="sheen" x="150" y="0" width="140" height="390" fill="url(#lg-sheen)"/></g>
     </svg></h1>
     <p class="tagline">Find the company before the banker does.</p>
   </div>
@@ -544,6 +552,7 @@ const CONTACT_EMAIL = "";
   const svg = document.querySelector(".wordmark svg"); if (!svg) return;
   const word = svg.querySelector(".lg-word"), sheen = svg.querySelector(".sheen");
   const fit = () => {
+    if (svg.dataset.anim) { svg.dataset.refit = "1"; return; }   // never measure mid-reveal
     try {
       const b = word.getBBox(); if (!b.width) return;
       // "Levi" has no descenders: crop to the ink, baseline (y=320) up to the i-dot (~0.8 em)
@@ -553,6 +562,7 @@ const CONTACT_EMAIL = "";
       sheen.setAttribute("width", b.width * 0.2); sheen.setAttribute("height", inkH + pad * 2);
     } catch (_) {}
   };
+  window.__levFit = fit;
   fit();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 })();
@@ -587,5 +597,80 @@ const CONTACT_EMAIL = "";
     kick();
   });
   hero.addEventListener("pointerleave", () => { over = false; kick(); });
+})();
+// split-text mask reveal
+(function () {
+  if (!window.matchMedia || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ease = (t) => 1 - Math.pow(1 - t, 4);
+
+  // words: wrap each in a mask, stagger the rise
+  function split(el, step) {
+    const words = el.textContent.trim().split(/\s+/);
+    el.textContent = "";
+    words.forEach((w, i) => {
+      const m = document.createElement("span"); m.className = "split-w";
+      const inner = document.createElement("span"); inner.textContent = w;
+      inner.style.transitionDelay = (i * step).toFixed(3) + "s";
+      m.appendChild(inner); el.appendChild(m);
+      if (i < words.length - 1) el.appendChild(document.createTextNode(" "));
+    });
+    el.classList.add("sr");
+  }
+
+  // the wordmark: each letter rises from behind the baseline, one after another
+  const svg = document.querySelector(".wordmark svg");
+  const word = svg && svg.querySelector(".lg-word"), base = svg && svg.querySelector(".lg-base");
+  const sheen = svg && svg.querySelector(".sheen-wrap"), rect = svg && svg.querySelector(".lg-reveal-rect");
+  let tspans = [];
+  if (word) {
+    const txt = word.textContent; word.textContent = "";
+    tspans = [...txt].map((ch) => { const t = document.createElementNS("http://www.w3.org/2000/svg", "tspan"); t.textContent = ch; word.appendChild(t); return t; });
+    base.setAttribute("clip-path", "url(#lg-reveal-clip)");
+    sheen.style.opacity = "0";
+    rect.setAttribute("height", "0");   // letters stay hidden behind the mask until the reveal starts
+  }
+  const tag = document.querySelector(".intro .tagline");
+  if (tag) split(tag, 0.06);
+
+  function playWordmark() {
+    if (!word) return;
+    if (window.__levFit) window.__levFit();   // measure with the final font, letters in place
+    // anchor the word at its left edge so letters animated one by one keep their spacing
+    try {
+      const b = word.getBBox(), clipText = svg.querySelector("#lg-clip text");
+      [word, clipText].forEach((t) => { if (t) { t.setAttribute("x", b.x.toFixed(2)); t.setAttribute("text-anchor", "start"); } });
+    } catch (_) {}
+    const vb = svg.viewBox.baseVal;
+    rect.setAttribute("x", vb.x - 50); rect.setAttribute("y", vb.y); rect.setAttribute("width", vb.width + 100); rect.setAttribute("height", vb.height);
+    const drop = vb.height * 1.02, dur = 1100, stagger = 110, t0 = performance.now();
+    tspans.forEach((t) => t.setAttribute("y", (320 + drop).toFixed(2)));
+    svg.dataset.anim = "1";
+    const tick = (now) => {
+      let done = true;
+      tspans.forEach((t, i) => {
+        const p = Math.min(1, Math.max(0, (now - t0 - i * stagger) / dur));
+        if (p < 1) done = false;
+        t.setAttribute("y", (320 + drop * (1 - ease(p))).toFixed(2));
+      });
+      if (!done) return requestAnimationFrame(tick);
+      tspans.forEach((t) => t.removeAttribute("y"));
+      base.removeAttribute("clip-path"); sheen.style.opacity = "";
+      delete svg.dataset.anim;
+      if (svg.dataset.refit) { delete svg.dataset.refit; window.__levFit && window.__levFit(); }
+    };
+    requestAnimationFrame(tick);
+    setTimeout(() => tag && tag.classList.add("in"), stagger * tspans.length + 350);
+  }
+  let started = false;
+  const go = () => { if (!started) { started = true; setTimeout(playWordmark, 80); } };
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(go);
+  setTimeout(go, 1500);   // never wait on a slow font
+
+  // section headings: reveal word by word as they scroll in
+  const heads = [...document.querySelectorAll("main h2")];
+  heads.forEach((h) => split(h, 0.045));
+  if (!("IntersectionObserver" in window)) { heads.forEach((h) => h.classList.add("in")); return; }
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.3 });
+  heads.forEach((h) => io.observe(h));
 })();
 </script>
