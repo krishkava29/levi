@@ -10,7 +10,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="Levi is an AI sourcing agent for private equity. It finds founder-owned companies by their momentum, months before they pass an EBITDA screen.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Inter:wght@700;800&family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: Liquid Glass, Ember & Slate. One fixed, slowly floating ember background behind the whole page; every panel is white-neutral frosted glass that borrows its colour from the blobs behind it. Full-screen name intro, then glass sections. */
 :root{
@@ -26,7 +26,7 @@
   --text-label:rgba(255,232,205,.68); /* small functional labels: muted per guide, lifted to stay legible */
   --good:#86efac;
   --radius-sm:10px; --radius-md:16px; --radius-lg:20px; --radius-xl:28px; --radius-pill:999px;
-  --font-head:"Outfit",system-ui,sans-serif; --font-body:"DM Sans",system-ui,sans-serif; --font-mono:"IBM Plex Mono",ui-monospace,monospace;
+  --font-head:"Outfit",system-ui,sans-serif; --font-brand:"Inter",system-ui,sans-serif; --font-body:"DM Sans",system-ui,sans-serif; --font-mono:"IBM Plex Mono",ui-monospace,monospace;
   --spring:cubic-bezier(.34,1.56,.64,1);
   color-scheme:dark;
 }
@@ -78,7 +78,7 @@ main,header,footer{position:relative;z-index:1}
 .nav{position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);left:50%;z-index:100;width:min(1120px,calc(100% - 24px));background:rgba(255,255,255,.08);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border:1px solid var(--glass-border);border-radius:var(--radius-pill);box-shadow:var(--glass-specular),var(--glass-shadow);transform:translate(-50%,-160%);opacity:0;pointer-events:none;transition:transform .55s var(--spring),opacity .3s ease}
 .nav.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
 .nav .wrap{display:flex;align-items:center;gap:28px;max-width:none;padding:8px 8px 8px 20px}
-.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-head);font-weight:800;font-size:1.4rem;color:var(--text-primary);text-decoration:none;letter-spacing:-.02em}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--font-brand);font-weight:800;font-size:1.35rem;color:var(--text-primary);text-decoration:none;letter-spacing:-.03em}
 .mark{width:30px;height:30px;flex:none}
 .nav nav{display:flex;gap:24px;margin-left:auto;font-size:.95rem}
 .nav nav a{color:var(--text-secondary);text-decoration:none;transition:color .2s ease}
@@ -100,7 +100,7 @@ main,header,footer{position:relative;z-index:1}
 .intro .intro-copy{display:grid;gap:clamp(16px,3vw,36px);justify-items:center;width:100%;max-width:none;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
 .wordmark{margin:0;width:min(94vw,1400px,calc((100svh - 260px) * 2.6));line-height:0}
 .wordmark svg{width:100%;height:auto;overflow:visible;filter:drop-shadow(0 30px 60px rgba(0,0,0,.35))}
-.wordmark text{font-family:var(--font-head);font-weight:800}
+.wordmark text{font-family:var(--font-brand);font-weight:800;letter-spacing:-12px}
 .wordmark .sheen{transform-box:fill-box;animation:sheen 7s cubic-bezier(.45,0,.2,1) infinite}
 @keyframes sheen{0%{transform:translateX(-120%) skewX(-18deg)}55%,100%{transform:translateX(520%) skewX(-18deg)}}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
