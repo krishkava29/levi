@@ -68,10 +68,12 @@ class RevenueView:
     confidence: float
     estimates: list = field(default_factory=list)
     pnl: dict = field(default_factory=dict)
+    conflicts: list = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {
             "low": self.low, "mid": self.mid, "high": self.high, "confidence": self.confidence,
+            "conflicts": self.conflicts,
             "methods": [e.__dict__ | {"mid": e.mid} for e in self.estimates], "indicative_pnl": self.pnl,
         }
 
@@ -137,15 +139,23 @@ def triangulate(facts: dict, model: str | None = None) -> RevenueView:
     llo = sum(math.log(e.low) * wi for e, wi in zip(ests, w)) / wsum
     lhi = sum(math.log(e.high) * wi for e, wi in zip(ests, w)) / wsum
     mid = math.exp(lmid)
-    # agreement between methods raises confidence; disagreement lowers it
+    # Agreement between methods earns a small bonus; disagreement costs confidence.
+    # The blend can never be more confident than its best input unless every method agrees.
     best = max(e.confidence for e in ests)
+    conflicts = []
     if len(ests) > 1:
         spread = max(abs(math.log(e.mid) - lmid) for e in ests)
-        agree = max(0.0, 1.0 - spread / math.log(4))  # 4x apart -> no agreement bonus
-        conf = min(0.95, best + 0.1 * agree * (len(ests) - 1))
+        conflicts = [e for e in ests if abs(math.log(e.mid) - lmid) > math.log(2)]  # >2x off the blend
+        if spread <= math.log(1.5):          # all within 1.5x: corroborated
+            conf = min(0.95, best + 0.03 * (len(ests) - 1))
+        elif conflicts:                      # a method says something materially different
+            conf = best - 0.05 * len(conflicts)
+        else:
+            conf = best
     else:
         conf = best
-    view = RevenueView(round(math.exp(llo)), round(mid), round(math.exp(lhi)), round(conf, 2), ests)
+    view = RevenueView(round(math.exp(llo)), round(mid), round(math.exp(lhi)), round(max(conf, 0.05), 2), ests)
+    view.conflicts = [f"{e.method} implies {fmt_usd(e.low)}-{fmt_usd(e.high)}" for e in conflicts]
     view.pnl = indicative_pnl(mid, model)
     return view
 

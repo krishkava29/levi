@@ -68,7 +68,18 @@ class FinancialTests(unittest.TestCase):
     def test_reported_dominates_proxies(self):
         v = F.triangulate({"reported_revenue": 50e6, "employees": 38}, "dtc_consumer")
         self.assertGreater(v.mid, 42e6)
-        self.assertGreaterEqual(v.confidence, 0.9)
+        # the on-record figure still dominates, but a disagreeing proxy costs a little confidence
+        self.assertTrue(0.8 <= v.confidence <= 0.9)
+
+    def test_blend_never_beats_best_input_when_methods_disagree(self):
+        v = F.triangulate({"reported_revenue": 50e6, "employees": 38}, "dtc_consumer")
+        self.assertLessEqual(v.confidence, 0.90)
+        self.assertTrue(v.conflicts and v.conflicts[0].startswith("headcount"))
+
+    def test_agreeing_methods_earn_a_small_bonus(self):
+        v = F.triangulate({"reported_revenue": 10e6, "employees": 22}, "dtc_consumer")
+        self.assertGreater(v.confidence, 0.90)
+        self.assertEqual(v.conflicts, [])
 
     def test_franchisor_units_are_system_sales(self):
         v = F.triangulate({"units": 100, "auv": 1e6}, "franchisor")

@@ -7,15 +7,15 @@
 /* Layout: Liquid Glass, Ember & Slate. One fixed, slowly floating ember background behind the whole page; every panel is white-neutral frosted glass that borrows its colour from the blobs behind it. Full-screen name intro, then glass sections. */
 :root{
   --bg-primary:#100d0a; --bg-secondary:#1c1510;
-  --glass-bg:rgba(255,255,255,.08); --glass-bg-hover:rgba(255,255,255,.13);
+  --glass-bg:rgba(255,255,255,.08); --glass-bg-hover:rgba(255,255,255,.13); --glass-shade:rgba(16,13,10,.34); /* dark underlay so text never sits on raw sienna */
   --glass-border:rgba(255,255,255,.12); --glass-border-hover:rgba(255,255,255,.22);
   --glass-blur:blur(20px) saturate(180%);
   --glass-specular:0 1px 0 0 rgba(255,255,255,.20) inset;
   --glass-shadow:0 12px 40px rgba(0,0,0,.35); --glass-shadow-hover:0 20px 60px rgba(0,0,0,.50);
   --accent-primary:#f59e0b; --accent-secondary:#c2410c; --on-accent:#1c1206;
   --blob-1:#f59e0b; --blob-2:#c2410c; --blob-3:#78350f;
-  --text-primary:rgba(255,248,240,.95); --text-secondary:rgba(255,238,218,.78); --text-muted:rgba(255,220,180,.35);
-  --text-label:rgba(255,232,205,.68); /* small functional labels: muted per guide, lifted to stay legible */
+  --text-primary:rgba(255,248,240,.95); --text-secondary:rgba(255,240,224,.86); --text-muted:rgba(255,220,180,.35);
+  --text-label:rgba(255,236,214,.82); /* small functional labels: muted per guide, lifted to stay legible */
   --good:#86efac;
   --radius-sm:10px; --radius-md:16px; --radius-lg:20px; --radius-xl:28px; --radius-pill:999px;
   --font-head:"Outfit",system-ui,sans-serif; --font-brand:"Inter",system-ui,sans-serif; --font-body:"DM Sans",system-ui,sans-serif; --font-mono:"IBM Plex Mono",ui-monospace,monospace;
@@ -53,11 +53,11 @@ main,header,footer{position:relative;z-index:1}
 
 /* glass surfaces */
 .glass,.panel,.step,.sig,.dossier,.plan,.faq details,form,.done,.problem,.trust>div{
-  background:var(--glass-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  background-color:var(--glass-bg);background-image:linear-gradient(var(--glass-shade),var(--glass-shade));backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
   border:1px solid var(--glass-border);border-radius:var(--radius-lg);box-shadow:var(--glass-specular),var(--glass-shadow);
   position:relative;overflow:hidden}
 .lift{transition:background .25s ease,border-color .25s ease,box-shadow .25s ease,transform .25s var(--spring);will-change:transform}
-.lift:hover{background:var(--glass-bg-hover);border-color:var(--glass-border-hover);box-shadow:var(--glass-specular),var(--glass-shadow-hover);transform:translateY(-4px)}
+.lift:hover{background-color:var(--glass-bg-hover);border-color:var(--glass-border-hover);box-shadow:var(--glass-specular),var(--glass-shadow-hover);transform:translateY(-4px)}
 .lift::after{content:"";position:absolute;top:0;left:0;width:50%;height:100%;z-index:1;pointer-events:none;background:linear-gradient(to right,rgba(255,255,255,0),rgba(255,255,255,.07),rgba(255,255,255,0));transform:skewX(-18deg) translateX(-200%);transition:transform .65s ease}
 .lift:hover::after{transform:skewX(-18deg) translateX(500%)}
 /* premium edge: light catches the top-left corner only */
@@ -94,7 +94,7 @@ main,header,footer{position:relative;z-index:1}
 .wordmark svg{width:100%;height:auto;overflow:visible;filter:drop-shadow(0 30px 60px rgba(0,0,0,.35))}
 .wordmark text{font-family:var(--font-brand);font-weight:800;letter-spacing:-12px}
 .wordmark .sheen{transform-box:fill-box;animation:sheen 7s cubic-bezier(.45,0,.2,1) infinite}
-@keyframes sheen{0%{transform:translateX(-120%) skewX(-18deg)}55%,100%{transform:translateX(520%) skewX(-18deg)}}
+@keyframes sheen{0%{transform:translateX(-160%) skewX(-18deg);opacity:0}6%{opacity:1}44%{opacity:1}50%,100%{transform:translateX(640%) skewX(-18deg);opacity:0}}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .intro .tagline{font-size:clamp(1.05rem,2.2vw,1.6rem);font-weight:500;color:var(--text-primary);text-wrap:balance;max-width:min(92vw,40ch);padding:.75rem 1.8rem;border-radius:var(--radius-pill);background:var(--glass-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--glass-specular),var(--glass-shadow)}
 section[id]{scroll-margin-top:96px}
@@ -199,7 +199,7 @@ section{padding-block:100px}
 /* faq */
 .faq{display:grid;gap:12px;max-width:840px}
 .faq details{padding:0 1.5rem;transition:background .2s ease,border-color .2s ease}
-.faq details[open]{background:var(--glass-bg-hover);border-color:var(--glass-border-hover)}
+.faq details[open]{background-color:var(--glass-bg-hover);border-color:var(--glass-border-hover)}
 .faq summary{cursor:pointer;list-style:none;padding:1.15rem 0;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:16px}
 .faq summary::-webkit-details-marker{display:none}
 .faq summary svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;transition:transform .25s var(--spring)}
@@ -219,7 +219,8 @@ input::placeholder,textarea::placeholder{color:rgba(255,226,195,.55)}
 input:focus,select:focus,textarea:focus{background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.30);box-shadow:0 0 0 3px rgba(255,255,255,.06),var(--glass-specular)}
 .form-msg{font-size:.9rem;color:var(--text-secondary)}
 .done pre{margin:0;white-space:pre-wrap;font-family:var(--font-mono);font-size:.8rem;background:rgba(0,0,0,.25);border:1px solid var(--glass-border);border-radius:var(--radius-md);padding:14px;color:var(--text-secondary);max-height:240px;overflow:auto}
-.err{color:var(--accent-primary);font-size:.88rem}
+.err{display:flex;align-items:center;gap:8px;color:#fde68a;font-size:.9rem;font-weight:500}
+.err svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 
 footer{padding-block:40px;border-top:1px solid rgba(255,255,255,.08);font-size:.86rem;color:var(--text-label)}
 footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
@@ -228,6 +229,19 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 .reveal{opacity:.55;transform:translateY(24px);transition:opacity .7s var(--spring),transform .7s var(--spring)}
 .reveal.visible{opacity:1;transform:none}
 
+.unit{font-weight:400;opacity:.8}
+.method-note{margin-top:8px;font-size:.88rem;color:var(--text-secondary);max-width:52ch}
+.conf{white-space:nowrap}
+input[aria-invalid="true"],textarea[aria-invalid="true"]{border-color:#fde68a;box-shadow:0 0 0 3px rgba(253,230,138,.15)}
+.btn[disabled]{opacity:.6;cursor:progress;transform:none}
+.done h3:focus{outline:none}
+.facts{background-color:var(--glass-bg);background-image:linear-gradient(var(--glass-shade),var(--glass-shade));backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:var(--radius-xl);box-shadow:var(--glass-specular),var(--glass-shadow);padding:clamp(1.5rem,3vw,2.5rem)}
+.facts-list{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 40px}
+.facts-list dt{font-family:var(--font-head);font-weight:600;font-size:1.05rem;margin-bottom:6px}
+.facts-list dd{margin:0;color:var(--text-secondary);font-size:.95rem;max-width:60ch}
+footer nav{display:flex;gap:20px}
+footer nav a{color:var(--text-secondary);text-underline-offset:3px}
+footer nav a:hover{color:var(--text-primary)}
 /* split-text mask reveal: each word / letter rises from behind its own mask */
 .split-w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.12em;margin-bottom:-.12em}
 .split-w>span{display:inline-block;transform:translateY(110%);transition:transform 1s cubic-bezier(.16,1,.3,1)}
@@ -236,9 +250,9 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 .tagline.sr.in{opacity:1;transform:none}
 .wordmark .sheen-wrap{transition:opacity .8s ease}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .panel,.step,.sig,.dossier,.plan,.faq details,form,.done,.problem,.trust>div,.btn-ghost,.nav{background:rgba(20,16,12,.90)}}
+  .panel,.facts,.step,.sig,.dossier,.plan,.faq details,form,.done,.problem,.trust>div,.btn-ghost,.nav{background:rgba(20,16,12,.90)}}
 @media (prefers-reduced-transparency:reduce){
-  .panel,.step,.sig,.dossier,.plan,.faq details,form,.done,.problem,.trust>div,.btn-ghost,.nav{background:rgba(20,16,12,.94);backdrop-filter:none;-webkit-backdrop-filter:none}}
+  .panel,.facts,.step,.sig,.dossier,.plan,.faq details,form,.done,.problem,.trust>div,.btn-ghost,.nav{background:rgba(20,16,12,.94);backdrop-filter:none;-webkit-backdrop-filter:none}}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
@@ -309,21 +323,21 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
       <h2 id="board-h">An AI sourcing agent for private equity.</h2>
       <p class="lede">It finds founder-owned businesses by their momentum: customers who love them, people talking about them, Google and ChatGPT recommending them, and teams hiring to keep up. It flags them months before they clear anyone's EBITDA screen.</p>
       <div class="ctas"><a class="btn btn-primary" href="#demo">Request a demo</a><a class="btn btn-ghost" href="#dossier">See a sample dossier</a></div>
-      <div class="proof"><span><b>40</b> signals in 8 groups</span><span><b>Every</b> number sourced</span><span>Runs on your <b>Codex</b> plan</span></div>
+      <div class="proof"><span><b>40</b> signals in 8 groups</span><span><b>Every</b> estimate shows its method</span><span>Runs on your <b>Codex</b> plan</span></div>
     </div>
 
     <div class="panel premium" aria-label="Example of Levi's ranked target list">
       <div class="panel-top"><div class="dots"><i></i><i></i><i></i></div><span>levi · target board</span><span class="live">scored</span></div>
       <div class="cmd">$ levi run <span>"founder-owned, $5–100M, US"</span> --enrich-top 10</div>
       <div class="board">
-        <div class="brow head"><span>Company</span><span style="text-align:right">Revenue est.</span><span style="text-align:right">Alpha</span></div>
-        <div class="brow"><span class="co"><b>TherapyNotes <span class="chip">software</span></b><span>Horsham, PA · never raised outside capital</span></span><span class="rev">$24M–$52M<small>3rd-party + headcount</small></span><span class="alpha">55.2<i style="--w:79%"></i></span></div>
-        <div class="brow"><span class="co"><b>Ziggi's Coffee <span class="chip">franchise</span></b><span>Longmont, CO · 115 units, 200+ in development</span></span><span class="rev">$7M–$19M<small>franchisor est.</small></span><span class="alpha">51.1<i style="--w:73%"></i></span></div>
-        <div class="brow"><span class="co"><b>JobTread <span class="chip">software</span></b><span>Dallas, TX · Inc. 5000 #155</span></span><span class="rev">$20M–$100M<small>Inc. band, low conf.</small></span><span class="alpha">49.7<i style="--w:71%"></i></span></div>
-        <div class="brow"><span class="co"><b>Branch Basics <span class="chip">consumer</span></b><span>Non-toxic home · ~$1M raised, ever</span></span><span class="rev">$41M–$53M<small>founder-stated</small></span><span class="alpha">49.3<i style="--w:70%"></i></span></div>
-        <div class="brow"><span class="co"><b>Haraz Coffee House <span class="chip">franchise</span></b><span>Dearborn, MI · 17 → 62 units in ~18 months</span></span><span class="rev">$6M–$18M<small>franchisor est.</small></span><span class="alpha">48.9<i style="--w:70%"></i></span></div>
+        <div class="brow head"><span>Company</span><span style="text-align:right">Revenue est.</span><span style="text-align:right">Alpha <span class="unit">/100</span></span></div>
+        <div class="brow"><span class="co"><b>TherapyNotes <span class="chip">software</span></b><span>Horsham, PA · never raised outside capital</span></span><span class="rev">$24M–$52M<small>3rd-party + headcount</small></span><span class="alpha">55.2<i style="--w:55.2%"></i></span></div>
+        <div class="brow"><span class="co"><b>Ziggi's Coffee <span class="chip">franchise</span></b><span>Longmont, CO · 115 units, 200+ in development</span></span><span class="rev">$7M–$19M<small>franchisor est.</small></span><span class="alpha">51.1<i style="--w:51.1%"></i></span></div>
+        <div class="brow"><span class="co"><b>JobTread <span class="chip">software</span></b><span>Dallas, TX · Inc. 5000 #155</span></span><span class="rev">$20M–$100M<small>Inc. band, low conf.</small></span><span class="alpha">49.7<i style="--w:49.7%"></i></span></div>
+        <div class="brow"><span class="co"><b>Branch Basics <span class="chip">consumer</span></b><span>Non-toxic home · ~$1M raised, ever</span></span><span class="rev">$41M–$53M<small>founder-stated</small></span><span class="alpha">49.3<i style="--w:49.3%"></i></span></div>
+        <div class="brow"><span class="co"><b>Haraz Coffee House <span class="chip">franchise</span></b><span>Dearborn, MI · 17 → 62 units in ~18 months</span></span><span class="rev">$6M–$18M<small>franchisor est.</small></span><span class="alpha">48.9<i style="--w:48.9%"></i></span></div>
       </div>
-      <div class="panel-foot">Sample from Levi's first sweep of 46 private US companies, November 2026. Public sources; revenue is estimated.</div>
+      <div class="panel-foot"><b>Alpha</b> is the Levi Score (0–100) discounted by how much attention a company already gets from investors. Sample from Levi's first sweep of 46 private US companies, November 2026. Public sources; revenue is estimated.</div>
     </div>
   </div>
 </section>
@@ -385,12 +399,13 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
     <article class="dossier premium" aria-label="Sample dossier: Branch Basics">
       <div class="d-head">
         <div><h3>Branch Basics</h3><div class="sub">Non-toxic cleaning and laundry · consumer subscription</div></div>
-        <div class="score"><div><b>49.3</b><small>Alpha</small></div><div><b>61.7</b><small>Score</small></div></div>
+        <div class="score"><div><b>49.3</b><small>Alpha /100</small></div><div><b>61.7</b><small>Score /100</small></div></div>
       </div>
-      <div class="flags"><span class="flag good">Founder-controlled</span><span class="flag good">~$1M raised, ever</span><span class="flag good">Subscription core</span><span class="flag warn">HQ unverified</span></div>
+      <div class="flags"><span class="flag good">Founder-controlled</span><span class="flag good">~$1M raised, ever</span><span class="flag good">Subscription core</span><span class="flag warn">HQ unverified</span><span class="flag warn">Methods disagree: headcount implies $10M–$26M</span></div>
       <div>
         <div class="d-label">Revenue, estimated</div>
-        <div class="rev-big">$41M–$53M <span>· 92% confidence</span></div>
+        <div class="rev-big">$41M–$53M <span class="conf">· 85% confidence</span></div>
+        <p class="method-note">Weighted toward the strongest source. A method that disagrees by more than 2× lowers confidence instead of raising it.</p>
       </div>
       <div class="tbl-wrap">
         <table class="tbl">
@@ -412,12 +427,30 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
 
 <section aria-labelledby="trust-h">
   <div class="wrap">
-    <div class="sec-head"><h2 id="trust-h">Your AI plan, your data, your pipeline</h2></div>
+    <div class="sec-head"><h2 id="trust-h">Your AI plan, your data, your pipeline</h2>
+    <p class="lede">What Levi touches, where it keeps it, and what it never does.</p></div>
     <div class="trust">
       <div class="lift reveal"><h3>Runs on the plan you already pay for</h3><p>Levi works through your team's Codex (ChatGPT) sign-in, or your own OpenAI or Anthropic key. No second AI bill.</p></div>
       <div class="lift reveal"><h3>Frugal by design</h3><p>Free data first, AI only for the shortlist, cached answers and a hard call budget per run. You see exactly what each run used.</p></div>
       <div class="lift reveal"><h3>Your data stays yours</h3><p>Targets, notes and pipeline status live in a database on your own machine. Nothing is pooled with other firms.</p></div>
       <div class="lift reveal"><h3>Gets sharper every week</h3><p>Each run saves dated snapshots, so the second look measures growth: review velocity, follower growth, new hires.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="privacy" aria-labelledby="privacy-h">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="privacy-h">Data and privacy</h2>
+    <p class="lede">The short version a compliance team asks for first.</p></div>
+    <div class="facts">
+      <dl class="facts-list">
+        <div><dt>Where your data lives</dt><dd>In a database file on the analyst's own machine. Levi has no servers of its own between you and your data.</dd></div>
+        <div><dt>Which AI it uses</dt><dd>Your firm's Codex (ChatGPT) sign-in, or your own OpenAI or Anthropic API key. Prompts go from your machine straight to that provider under your account's terms.</dd></div>
+        <div><dt>What it reads</dt><dd>Public pages only: company websites, public job boards, review sites, web archives and news. No logins, no paywalled data.</dd></div>
+        <div><dt>What it never does</dt><dd>Pool your theses, targets or notes with other firms, or contact companies on your behalf.</dd></div>
+        <div><dt>What you can inspect</dt><dd>The engine is plain Python with no third-party packages, so your team can read every line it runs.</dd></div>
+        <div data-contact-row hidden><dt>Contact</dt><dd><span data-contact></span></dd></div>
+      </dl>
     </div>
   </div>
 </section>
@@ -481,47 +514,80 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
         <label for="f-sector">Main sectors<input id="f-sector" name="sector" placeholder="e.g. home services, vertical software"></label>
       </div>
       <label for="f-thesis">Your thesis, in a sentence<textarea id="f-thesis" name="thesis" placeholder="Founder-owned HVAC and plumbing companies in Texas and Florida, $5–30M revenue"></textarea></label>
-      <p class="err" id="f-err" hidden>Add your name, firm and a work email, then send again.</p>
-      <button class="btn btn-primary" type="submit" style="justify-self:start">Request a demo</button>
-      <p class="form-msg">We reply within one business day.</p>
+      <p class="err" id="f-err" role="alert" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span id="f-err-text">Add your name, firm and a work email, then send again.</span></p>
+      <button class="btn btn-primary" type="submit" id="f-submit" style="justify-self:start">Request a demo</button>
+      <p class="form-msg" id="f-msg" hidden></p>
     </form>
     <div class="done" id="demo-done" hidden>
-      <h3>Thanks. Your request is ready.</h3>
-      <p class="muted" id="done-msg">Copy it and send it to the Levi team.</p>
+      <h3 id="done-h" tabindex="-1">Thanks. Your request is ready.</h3>
+      <p class="muted" id="done-msg"></p>
       <pre id="done-text"></pre>
-      <button class="btn btn-ghost" type="button" id="copy-btn" style="justify-self:start">Copy request</button>
+      <div class="ctas"><button class="btn btn-ghost" type="button" id="copy-btn">Copy request</button><a class="btn btn-primary" id="mail-btn" hidden>Email it to us</a><button class="btn btn-ghost" type="button" id="edit-btn">Edit request</button></div>
     </div>
   </div>
 </section>
 </main>
 
 <footer>
-  <div class="wrap"><span>© 2026 Levi. Momentum-first deal sourcing for private equity.</span><span>Sample data on this page comes from public sources, November 2026. Revenue figures are estimates.</span></div>
+  <div class="wrap"><span>© 2026 Levi. Momentum-first deal sourcing for private equity.</span><span>Sample data on this page comes from public sources, November 2026. Revenue figures are estimates.</span><nav aria-label="Footer"><a href="#privacy">Data and privacy</a><a href="#faq">FAQ</a><a href="#demo">Contact</a></nav></div>
 </footer>
 
 <script>
-// Set this to your sales inbox before sharing the site. While it is empty, the form shows a copyable request instead.
+// ---- Demo requests: set ONE of these before sharing the site ----
+// FORM_ENDPOINT: a form service or CRM webhook that accepts a JSON POST (e.g. Formspree, HubSpot, Zapier).
+// CONTACT_EMAIL: your sales inbox; used for the "Email it to us" button and shown on the page.
+// With neither set, the page says plainly that online requests are not switched on yet.
+const FORM_ENDPOINT = "";
 const CONTACT_EMAIL = "";
 (function () {
-  const form = document.getElementById("demo-form");
-  const done = document.getElementById("demo-done");
-  const err = document.getElementById("f-err");
-  const text = document.getElementById("done-text");
-  form.addEventListener("submit", function (e) {
+  const form = document.getElementById("demo-form"), done = document.getElementById("demo-done");
+  const err = document.getElementById("f-err"), errText = document.getElementById("f-err-text");
+  const text = document.getElementById("done-text"), submit = document.getElementById("f-submit");
+  const msg = document.getElementById("done-msg"), mail = document.getElementById("mail-btn");
+  if (FORM_ENDPOINT || CONTACT_EMAIL) { const m = document.getElementById("f-msg"); m.textContent = "We reply within one business day."; m.hidden = false; }
+  if (CONTACT_EMAIL) document.querySelectorAll("[data-contact]").forEach((el) => { el.textContent = CONTACT_EMAIL; el.closest("[data-contact-row]").hidden = false; });
+  const v = (id) => document.getElementById(id).value.trim();
+  const fields = [["f-name", "your name"], ["f-firm", "your firm"], ["f-email", "a work email"]];
+  const show = (state) => {
+    form.hidden = true; done.hidden = false;
+    const h = document.getElementById("done-h");
+    if (state === "sent") { h.textContent = "Request sent."; msg.textContent = "Thanks. We'll reply to " + v("f-email") + " within one business day."; }
+    else if (CONTACT_EMAIL) { h.textContent = "Thanks. One last step."; msg.textContent = "Email this request to " + CONTACT_EMAIL + " and we'll reply within one business day."; mail.hidden = false;
+      mail.href = "mailto:" + CONTACT_EMAIL + "?subject=" + encodeURIComponent("Levi demo request: " + v("f-firm")) + "&body=" + encodeURIComponent(text.textContent); }
+    else { h.textContent = "Your request is ready."; msg.textContent = "Online requests aren't switched on yet. Copy your request and send it to your Levi contact."; }
+    h.focus();
+  };
+  form.addEventListener("submit", async function (e) {
     e.preventDefault();
-    const v = (id) => document.getElementById(id).value.trim();
-    const email = v("f-email");
-    if (!v("f-name") || !v("f-firm") || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.hidden = false; return; }
+    let firstBad = null;
+    fields.forEach(([id]) => document.getElementById(id).removeAttribute("aria-invalid"));
+    const missing = fields.filter(([id]) => !v(id) || (id === "f-email" && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v(id))));
+    if (missing.length) {
+      missing.forEach(([id]) => { const el = document.getElementById(id); el.setAttribute("aria-invalid", "true"); firstBad = firstBad || el; });
+      errText.textContent = "Add " + missing.map((m) => m[1]).join(", ").replace(/, ([^,]*)$/, " and $1") + ", then send again.";
+      err.hidden = false; firstBad.focus(); return;
+    }
     err.hidden = true;
     text.textContent = [
       "Levi demo request",
-      "Name: " + v("f-name"), "Firm: " + v("f-firm"), "Email: " + email,
+      "Name: " + v("f-name"), "Firm: " + v("f-firm"), "Email: " + v("f-email"),
       "Role: " + v("f-role"), "Check size: " + v("f-check"), "Sectors: " + (v("f-sector") || "-"),
       "Thesis: " + (v("f-thesis") || "-"),
     ].join("\n");
-    if (CONTACT_EMAIL) document.getElementById("done-msg").textContent = "Copy it and email it to " + CONTACT_EMAIL + ". We reply within one business day.";
-    form.hidden = true; done.hidden = false;
+    if (!FORM_ENDPOINT) return show("manual");
+    submit.disabled = true; submit.textContent = "Sending…";
+    try {
+      const r = await fetch(FORM_ENDPOINT, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ name: v("f-name"), firm: v("f-firm"), email: v("f-email"), role: v("f-role"), check: v("f-check"), sectors: v("f-sector"), thesis: v("f-thesis") }) });
+      if (!r.ok) throw new Error(r.status);
+      show("sent");
+    } catch (_) {
+      submit.disabled = false; submit.textContent = "Request a demo";
+      errText.textContent = "We couldn't send that just now. Try again in a moment" + (CONTACT_EMAIL ? ", or email " + CONTACT_EMAIL + "." : ".");
+      err.hidden = false;
+    }
   });
+  document.getElementById("edit-btn").addEventListener("click", () => { done.hidden = true; form.hidden = false; mail.hidden = true; document.getElementById("f-name").focus(); });
   document.getElementById("copy-btn").addEventListener("click", function () {
     const b = this;
     const select = () => { const r = document.createRange(); r.selectNodeContents(text); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
