@@ -98,7 +98,9 @@ main,header,footer{position:relative;z-index:1}
 .intro{position:relative;overflow:hidden;min-height:100svh;display:grid;place-items:center;text-align:center;padding-block:48px}
 .intro::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(60% 40% at 50% 50%,rgba(16,13,10,.35),rgba(16,13,10,0) 85%)}
 .intro .intro-copy{display:grid;gap:clamp(16px,3vw,36px);justify-items:center;width:100%;max-width:none;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
-.wordmark{margin:0;width:min(94vw,1400px,calc((100svh - 260px) * 2.6));line-height:0}
+.wordmark{margin:0;width:min(94vw,1400px,calc((100svh - 260px) * 2.6));line-height:0;position:relative}
+.wordmark .lg-particles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wordmark.dissolving svg{-webkit-mask-image:radial-gradient(circle var(--lr,0px) at var(--lx,50%) var(--ly,50%),transparent 45%,#000 100%);mask-image:radial-gradient(circle var(--lr,0px) at var(--lx,50%) var(--ly,50%),transparent 45%,#000 100%)}
 .wordmark svg{width:100%;height:auto;overflow:visible;filter:drop-shadow(0 30px 60px rgba(0,0,0,.35))}
 .wordmark text{font-family:var(--font-brand);font-weight:800;letter-spacing:-12px}
 .wordmark .sheen{transform-box:fill-box;animation:sheen 7s cubic-bezier(.45,0,.2,1) infinite}
@@ -245,6 +247,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
   .blob,.grain{animation:none}
   .wordmark .sheen{animation:none;opacity:0}
+  .wordmark .lg-particles{display:none}
   .nav{transition:none}
   .reveal{opacity:1;transform:none}}
 </style>
@@ -551,6 +554,84 @@ const CONTACT_EMAIL = "";
   };
   fit();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+})();
+// particle distortion: near the cursor the glass letters dissolve into particles that scatter, then settle back
+(function () {
+  const mark = document.querySelector(".wordmark"), svg = mark && mark.querySelector("svg");
+  if (!svg || !window.matchMedia || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const word = svg.querySelector(".lg-word"), hero = document.querySelector(".intro");
+  const cv = document.createElement("canvas"); cv.className = "lg-particles"; cv.setAttribute("aria-hidden", "true");
+  mark.appendChild(cv);
+  const ctx = cv.getContext("2d");
+  let pts = [], W = 0, H = 0, dpr = 1, scale = 1, R = 120, mx = -1e4, my = -1e4, over = false, reveal = 0, raf = 0, last = 0;
+
+  function build() {
+    const r = svg.getBoundingClientRect(); if (!r.width) return;
+    dpr = Math.min(window.devicePixelRatio || 1, 2); W = r.width; H = r.height;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const vb = svg.viewBox.baseVal; scale = W / vb.width; R = W * 0.085;
+    // rasterise each glyph where the SVG actually placed it, then sample the ink
+    const off = document.createElement("canvas"); off.width = Math.ceil(W); off.height = Math.ceil(H);
+    const o = off.getContext("2d");
+    const fam = getComputedStyle(word).fontFamily, fs = 380 * scale;
+    o.font = "800 " + fs + "px " + fam; o.fillStyle = "#fff"; o.textBaseline = "alphabetic";
+    const n = word.getNumberOfChars(), text = word.textContent;
+    for (let i = 0; i < n; i++) {
+      const ex = word.getExtentOfChar(i);
+      o.fillText(text[i], (ex.x - vb.x) * scale, (320 - vb.y) * scale);
+    }
+    const data = o.getImageData(0, 0, off.width, off.height).data, gap = Math.max(3, Math.round(W / 300));
+    pts = [];
+    for (let y = 0; y < off.height; y += gap) for (let x = 0; x < off.width; x += gap) {
+      if (data[(y * off.width + x) * 4 + 3] > 140) pts.push({ hx: x, hy: y, x: x, y: y, vx: 0, vy: 0, s: 1.1 + Math.random() * 1.4, warm: Math.random() < 0.35 });
+    }
+  }
+
+  function frame(now) {
+    raf = 0;
+    // time-based, so it settles in the same time on slow and fast machines
+    const dt = last ? Math.min(4, (now - last) / 16.67) : 1; last = now;
+    reveal += ((over ? 1 : 0) - reveal) * (1 - Math.pow(0.88, dt));
+    const rr = R * reveal;
+    mark.style.setProperty("--lr", (rr * 1.15).toFixed(1) + "px");
+    mark.style.setProperty("--lx", mx + "px"); mark.style.setProperty("--ly", my + "px");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    let busy = reveal > 0.01;
+    for (const p of pts) {
+      const dx = p.x - mx, dy = p.y - my, d2 = dx * dx + dy * dy;
+      if (over && d2 < R * R) {
+        const d = Math.sqrt(d2) || 1, f = (1 - d / R) * 4.2;
+        p.vx += ((dx / d) * f + (-dy / d) * f * 0.35) * dt; // push out with a little swirl
+        p.vy += ((dy / d) * f + (dx / d) * f * 0.35) * dt;
+      }
+      const k = Math.min(0.6, 0.045 * dt), damp = Math.pow(0.86, dt);
+      p.vx += (p.hx - p.x) * k; p.vy += (p.hy - p.y) * k;
+      p.vx *= damp; p.vy *= damp; p.x += p.vx * Math.min(dt, 2); p.y += p.vy * Math.min(dt, 2);
+      const off = Math.abs(p.x - p.hx) + Math.abs(p.y - p.hy);
+      if (off > 0.4) busy = true;
+      // draw where the glass is dissolved, and anything still flying back
+      const hd = Math.hypot(p.hx - mx, p.hy - my), inHole = rr > 0 && hd < rr * 1.1;
+      if (!inHole && off < 0.6) continue;
+      const a = Math.min(1, 0.35 + off / 30) * (inHole ? 1 : Math.min(1, off / 6));
+      ctx.fillStyle = (p.warm ? "rgba(255,196,120," : "rgba(255,246,234,") + Math.min(1, a).toFixed(3) + ")";
+      ctx.fillRect(p.x, p.y, p.s, p.s);
+    }
+    mark.classList.toggle("dissolving", reveal > 0.01);
+    if (busy) raf = requestAnimationFrame(frame);
+    else { ctx.clearRect(0, 0, W, H); reveal = 0; last = 0; mark.classList.remove("dissolving"); }
+  }
+  const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
+
+  hero.addEventListener("pointermove", (e) => {
+    const r = cv.getBoundingClientRect();
+    mx = e.clientX - r.left; my = e.clientY - r.top;
+    over = mx > -R * 0.5 && my > -R * 0.5 && mx < r.width + R * 0.5 && my < r.height + R * 0.5;
+    kick();
+  });
+  hero.addEventListener("pointerleave", () => { over = false; kick(); });
+  let tm; window.addEventListener("resize", () => { clearTimeout(tm); tm = setTimeout(build, 150); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => setTimeout(build, 60)); else build();
+  build();
 })();
 </script>
 
