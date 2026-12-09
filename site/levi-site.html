@@ -96,7 +96,7 @@ main,header,footer{position:relative;z-index:1}
 .wordmark .sheen{transform-box:fill-box;animation:sheen 7s cubic-bezier(.45,0,.2,1) infinite}
 @keyframes sheen{0%{transform:translateX(-160%) skewX(-18deg);opacity:0}6%{opacity:1}44%{opacity:1}50%,100%{transform:translateX(640%) skewX(-18deg);opacity:0}}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.intro .tagline{font-size:clamp(1.05rem,2.2vw,1.6rem);font-weight:500;color:var(--text-primary);text-wrap:balance;max-width:min(92vw,34ch);padding:.7rem 1.6rem;border-radius:var(--radius-pill);background:var(--glass-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--glass-specular),var(--glass-shadow)}
+.intro .tagline{margin:0;text-align:center;font-size:clamp(1.05rem,2.2vw,1.6rem);font-weight:500;color:var(--text-primary);text-wrap:balance;max-width:min(92vw,34ch);padding:.7rem 1.6rem;border-radius:var(--radius-pill);background:var(--glass-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--glass-specular),var(--glass-shadow)}
 @media (max-width:640px){.wordmark{width:min(78vw,calc((100svh - 220px) * 2.2))}.intro .tagline{font-size:1rem;max-width:80vw;padding:.6rem 1.2rem}}
 section[id]{scroll-margin-top:96px}
 
@@ -612,7 +612,19 @@ const CONTACT_EMAIL = "";
       const b = word.getBBox(); if (!b.width) return;
       // "Levi" has no descenders: crop to the ink, baseline (y=320) up to the i-dot (~0.8 em)
       const fs = 380, base = 320, inkTop = base - fs * 0.8, inkH = fs * 0.8, pad = fs * 0.04;
-      svg.setAttribute("viewBox", (b.x - pad) + " " + (inkTop - pad) + " " + (b.width + pad * 2) + " " + (inkH + pad * 2));
+      // crop left and right to the visible ink (glyph side bearings excluded), so the wordmark's
+      // edges line up exactly with the tagline below it
+      let x0 = b.x, x1 = b.x + b.width;
+      try {
+        const n = word.getNumberOfChars(), first = word.getExtentOfChar(0), last = word.getExtentOfChar(n - 1);
+        const cs = getComputedStyle(word), ctx = document.createElement("canvas").getContext("2d");
+        ctx.font = cs.fontWeight + " " + fs + "px " + cs.fontFamily;
+        const txt = word.textContent, mf = ctx.measureText(txt[0]), ml = ctx.measureText(txt[n - 1]);
+        if (mf.actualBoundingBoxRight || ml.actualBoundingBoxRight) {
+          x0 = first.x - mf.actualBoundingBoxLeft; x1 = last.x + ml.actualBoundingBoxRight;
+        }
+      } catch (_) {}
+      svg.setAttribute("viewBox", x0 + " " + (inkTop - pad) + " " + (x1 - x0) + " " + (inkH + pad * 2));
       sheen.setAttribute("x", b.x); sheen.setAttribute("y", inkTop - pad);
       sheen.setAttribute("width", b.width * 0.2); sheen.setAttribute("height", inkH + pad * 2);
     } catch (_) {}
