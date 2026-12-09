@@ -95,16 +95,17 @@ main,header,footer{position:relative;z-index:1}
 .nav .btn{padding:.6rem 1.3rem}
 
 /* intro: the name alone over the ember scene */
-.intro{position:relative;overflow:hidden;min-height:100svh;display:grid;place-items:center;text-align:center;padding-block:48px}
-.intro::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(60% 40% at 50% 50%,rgba(16,13,10,.35),rgba(16,13,10,0) 85%)}
-.intro .intro-copy{display:grid;gap:clamp(16px,3vw,36px);justify-items:center;width:100%;max-width:none;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
-.wordmark{margin:0;width:min(94vw,1400px,calc((100svh - 260px) * 2.6));line-height:0;position:relative}
+.intro{position:relative;overflow:hidden;min-height:100svh;display:grid;place-items:end;text-align:right;padding-block:clamp(28px,6vh,72px)}
+.intro::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(55% 45% at 85% 85%,rgba(16,13,10,.35),rgba(16,13,10,0) 85%)}
+.intro .intro-copy{display:grid;gap:clamp(12px,2vw,24px);justify-items:end;width:100%;max-width:none;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(clamp(16px,5vw,72px),env(safe-area-inset-right,0px))}
+.wordmark{margin:0;width:min(60vw,780px,calc((100svh - 220px) * 2.2));line-height:0;position:relative}
 .wordmark svg{width:100%;height:auto;overflow:visible;filter:drop-shadow(0 30px 60px rgba(0,0,0,.35))}
 .wordmark text{font-family:var(--font-brand);font-weight:800;letter-spacing:-12px}
 .wordmark .sheen{transform-box:fill-box;animation:sheen 7s cubic-bezier(.45,0,.2,1) infinite}
 @keyframes sheen{0%{transform:translateX(-160%) skewX(-18deg);opacity:0}6%{opacity:1}44%{opacity:1}50%,100%{transform:translateX(640%) skewX(-18deg);opacity:0}}
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.intro .tagline{font-size:clamp(1.05rem,2.2vw,1.6rem);font-weight:500;color:var(--text-primary);text-wrap:balance;max-width:min(92vw,40ch);padding:.75rem 1.8rem;border-radius:var(--radius-pill);background:var(--glass-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--glass-specular),var(--glass-shadow)}
+.intro .tagline{font-size:clamp(1.05rem,2.2vw,1.6rem);font-weight:500;color:var(--text-primary);text-wrap:balance;max-width:min(92vw,34ch);padding:.7rem 1.6rem;border-radius:var(--radius-pill);background:var(--glass-bg);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--glass-specular),var(--glass-shadow)}
+@media (max-width:640px){.wordmark{width:min(78vw,calc((100svh - 220px) * 2.2))}.intro .tagline{font-size:1rem;max-width:80vw;padding:.6rem 1.2rem}}
 section[id]{scroll-margin-top:96px}
 
 /* sections */
@@ -276,7 +277,7 @@ footer nav a:hover{color:var(--text-primary)}
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Levi home">
       <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#f0954a"/><rect x="3.5" y="3.5" width="25" height="25" rx="6" fill="#a8693a"/><circle cx="16" cy="16" r="9" fill="none" stroke="#0f161d" stroke-width="1.6" opacity=".6"/><path d="M16 16 L16 6 A10 10 0 0 1 24.7 11 Z" fill="#0f161d" opacity=".55"/><circle cx="16" cy="16" r="2" fill="#0f161d"/></svg>
-      Levi
+      <span>Levi<span style="color:var(--accent-primary)">.</span></span>
     </a>
     <nav aria-label="Sections">
       <a href="#how">How it works</a><a href="#signals">Signals</a><a href="#dossier">Dossiers</a><a href="#plans">Plans</a><a href="#faq">FAQ</a>
@@ -288,7 +289,7 @@ footer nav a:hover{color:var(--text-primary)}
 <main id="top">
 <section class="intro" aria-label="Levi">
   <div class="wrap intro-copy">
-    <h1 class="wordmark"><span class="sr-only">Levi</span><svg viewBox="0 0 1000 390" aria-hidden="true">
+    <h1 class="wordmark"><span class="sr-only">Levi.</span><svg viewBox="0 0 1000 390" aria-hidden="true">
       <defs>
         <linearGradient id="lg-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".5" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity=".28"/></linearGradient>
         <linearGradient id="lg-sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f59e0b" stop-opacity="0"/><stop offset=".5" stop-color="#f59e0b" stop-opacity=".55"/><stop offset="1" stop-color="#f59e0b" stop-opacity="0"/></linearGradient>
@@ -303,22 +304,10 @@ footer nav a:hover{color:var(--text-primary)}
           <feComposite in2="edge" operator="in" result="rim"/>
           <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="shine"/><feMergeNode in="rim"/></feMerge>
         </filter>
-        <filter id="lg-warp" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="-400" y="-400" width="1800" height="1200" color-interpolation-filters="sRGB">
-          <feTurbulence id="lg-turb" type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="1" seed="7" result="n0"/>
-          <feColorMatrix in="n0" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0 1" result="n"/>
-          <feImage id="lg-spotimg" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='512' height='512' viewBox='0 0 100 100'><defs><radialGradient id='g'><stop offset='0' stop-color='white'/><stop offset='.4' stop-color='white'/><stop offset='1' stop-color='white' stop-opacity='0'/></radialGradient></defs><circle cx='50' cy='50' r='50' fill='url(%23g)'/></svg>" x="-999" y="-999" width="1" height="1" preserveAspectRatio="none" result="spot"/>
-          <feComposite in="n" in2="spot" operator="in" result="ns"/>
-          <feFlood flood-color="rgb(128,128,128)" result="mid"/>
-          <feMerge result="map0"><feMergeNode in="mid"/><feMergeNode in="ns"/></feMerge>
-          <feGaussianBlur in="map0" stdDeviation="4" result="map"/>
-          <feDisplacementMap id="lg-disp" in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" result="warped"/>
-          <feGaussianBlur in="warped" stdDeviation="0.9" result="soft"/>
-          <feComponentTransfer in="soft"><feFuncA type="linear" slope="2.4" intercept="-0.7"/></feComponentTransfer>
-        </filter>
         <clipPath id="lg-reveal-clip" clipPathUnits="userSpaceOnUse"><rect class="lg-reveal-rect" x="0" y="0" width="1000" height="390"/></clipPath>
-        <clipPath id="lg-clip"><text x="500" y="320" text-anchor="middle" font-size="380">Levi</text></clipPath>
+        <clipPath id="lg-clip"><text x="500" y="320" text-anchor="middle" font-size="380">Levi.</text></clipPath>
       </defs>
-      <g class="lg-base"><text class="lg-word" x="500" y="320" text-anchor="middle" font-size="380" fill="#fff7ee">Levi</text></g>
+      <g class="lg-base"><text class="lg-word" x="500" y="320" text-anchor="middle" font-size="380" fill="#fff7ee">Levi<tspan fill="#f59e0b">.</tspan></text></g>
       <g class="sheen-wrap" clip-path="url(#lg-clip)"><rect class="sheen" x="150" y="0" width="140" height="390" fill="url(#lg-sheen)"/></g>
     </svg></h1>
     <p class="tagline">Find the company before the banker does.</p>
@@ -640,38 +629,6 @@ const CONTACT_EMAIL = "";
   fit();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 })();
-// watery distortion: the letters ripple like water under the cursor, then settle
-(function () {
-  const mark = document.querySelector(".wordmark"), svg = mark && mark.querySelector("svg");
-  if (!svg || !window.matchMedia || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const hero = document.querySelector(".intro"), base = svg.querySelector(".lg-base");
-  const disp = svg.querySelector("#lg-disp"), turb = svg.querySelector("#lg-turb"), spot = svg.querySelector("#lg-spotimg");
-  let mx = -1e4, my = -1e4, pmx = -1e4, pmy = -1e4, speed = 0, over = false, amt = 0, raf = 0, last = 0, clock = 0;
-
-  function frame(now) {
-    raf = 0;
-    const dt = last ? Math.min(4, (now - last) / 16.67) : 1; last = now; clock += dt / 60;
-    speed *= Math.pow(0.9, dt);
-    amt += ((over ? 1 : 0) - amt) * (1 - Math.pow(0.88, dt));
-    const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, scale = r.width / vb.width;
-    const ux = vb.x + mx / scale, uy = vb.y + my / scale, ur = (r.width * 0.13) / scale;
-    spot.setAttribute("x", (ux - ur).toFixed(1)); spot.setAttribute("y", (uy - ur).toFixed(1));
-    spot.setAttribute("width", (ur * 2).toFixed(1)); spot.setAttribute("height", (ur * 2).toFixed(1));
-    disp.setAttribute("scale", ((40 + Math.min(40, speed * 1.3)) * amt).toFixed(1));
-    turb.setAttribute("baseFrequency", (0.008 + 0.002 * Math.sin(clock * 2.1)).toFixed(4) + " " + (0.012 + 0.002 * Math.cos(clock * 1.7)).toFixed(4));
-    if (amt > 0.01 || over) { base.setAttribute("filter", "url(#lg-warp)"); raf = requestAnimationFrame(frame); }
-    else { amt = 0; last = 0; base.removeAttribute("filter"); }
-  }
-  const kick = () => { if (!raf) raf = requestAnimationFrame(frame); };
-  hero.addEventListener("pointermove", (e) => {
-    const r = svg.getBoundingClientRect(), pad = r.width * 0.04;
-    pmx = mx; pmy = my; mx = e.clientX - r.left; my = e.clientY - r.top;
-    if (pmx > -1e3) speed = Math.max(speed, Math.min(60, Math.hypot(mx - pmx, my - pmy)));
-    over = mx > -pad && my > -pad && mx < r.width + pad && my < r.height + pad;
-    kick();
-  });
-  hero.addEventListener("pointerleave", () => { over = false; kick(); });
-})();
 // split-text mask reveal
 (function () {
   if (!window.matchMedia || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -698,7 +655,7 @@ const CONTACT_EMAIL = "";
   let tspans = [];
   if (word) {
     const txt = word.textContent; word.textContent = "";
-    tspans = [...txt].map((ch) => { const t = document.createElementNS("http://www.w3.org/2000/svg", "tspan"); t.textContent = ch; word.appendChild(t); return t; });
+    tspans = [...txt].map((ch) => { const t = document.createElementNS("http://www.w3.org/2000/svg", "tspan"); t.textContent = ch; if (ch === ".") t.setAttribute("fill", "#f59e0b"); word.appendChild(t); return t; });
     base.setAttribute("clip-path", "url(#lg-reveal-clip)");
     sheen.style.opacity = "0";
     rect.setAttribute("height", "0");   // letters stay hidden behind the mask until the reveal starts
