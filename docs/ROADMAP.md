@@ -44,6 +44,6 @@ partner in front of a great founder-owned business earlier, with better informat
 
 ## Guardrails (part of the product, not an afterthought)
 
-- Respect robots.txt and rate limits, and use official APIs where they exist. No scraping behind logins.
+- Respect robots.txt and rate limits, and use official APIs where they exist. No scraping behind logins. (Enforced in `levi/http.py`: robots.txt is checked before every web page and each site gets at most one request per second.)
 - Never present estimates as reported numbers. Every figure carries a type, a confidence and a source URL.
 - Collect as little personal data as possible: company-level signals only, and founder contact data only from public business sources.
