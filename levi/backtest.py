@@ -492,6 +492,7 @@ def summarise(results: list[Result]) -> dict:
         "median_score_acquired": _median([r.score for r in acq]),
         "median_score_control": _median([r.score for r in ctl]),
         "median_coverage": _median([r.coverage for r in results]),
+        "distinct_scores": len({r.score for r in results}),
     }
     pairs: dict[str, dict] = {}
     for r in results:
@@ -563,6 +564,9 @@ def verdict(s: dict) -> str:
     a = s["auc_score"]
     if a is None:
         return "Not enough data: the deal set needs both acquired companies and controls."
+    if s.get("distinct_scores") == 1 or (s.get("median_coverage") or 0) < 0.04:
+        return ("Inconclusive: too little evidence was collected to judge the score "
+                f"(median coverage {s.get('median_coverage') or 0:.0%}). This is not a 'no edge' result.")
     if a >= 0.7:
         v = "Strong: bought companies clearly outscored the controls."
     elif a >= 0.6:

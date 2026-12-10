@@ -206,6 +206,14 @@ class Collectors(unittest.TestCase):
         r = B.score_deal(d, d.as_of(18), ev, None)
         self.assertIn("new_locations_12m", r.values)  # measured from archives, so allowed
 
+    def test_thin_evidence_is_inconclusive_not_no_edge(self):
+        s = {"auc_score": 0.5, "median_coverage": 0.02}
+        self.assertIn("Inconclusive", B.verdict(s))
+        s = {"auc_score": 0.5, "median_coverage": 0.3, "distinct_scores": 1}
+        self.assertIn("Inconclusive", B.verdict(s))
+        s = {"auc_score": 0.5, "median_coverage": 0.4, "distinct_scores": 9}
+        self.assertIn("No edge", B.verdict(s))
+
     def test_job_titles_from_archived_greenhouse(self):
         html = ('<div class="opening"><a href="/acme/jobs/123">Senior Controller</a></div>'
                 '<div class="opening"><a href="/acme/jobs/124">Store <b>Manager</b></a></div>')
