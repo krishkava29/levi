@@ -186,6 +186,26 @@ class Collectors(unittest.TestCase):
         self.assertEqual(ev, [])
         self.assertFalse(info["complete"])
 
+    def test_location_growth_from_archived_pages(self):
+        def cdx(url):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+            return [["timestamp", "statuscode"], [q["to"][0] + "000000", "200"]]
+
+        def page(url):
+            ts = url.split("/web/")[1][:8]
+            n = 9 if ts >= "20221201" else 5
+            if "/locations/" in url:
+                return "".join(f'<a href="/locations/site-{i}">x</a>' for i in range(n))
+            return "<html>home</html>"
+        http = FakeHttp({"cdx/search/cdx": cdx, "/web/": page})
+        d = deal(website="acme.com", when="2024-06-15")  # as-of 2022-12-15
+        ev, info = B.PointInTime(http).homepage_then(d, d.as_of(18))
+        got = {e.signal: e.value for e in ev}
+        self.assertEqual(info["locations_then_now"], [5, 9])
+        self.assertEqual(got["new_locations_12m"], 4)
+        r = B.score_deal(d, d.as_of(18), ev, None)
+        self.assertIn("new_locations_12m", r.values)  # measured from archives, so allowed
+
     def test_job_titles_from_archived_greenhouse(self):
         html = ('<div class="opening"><a href="/acme/jobs/123">Senior Controller</a></div>'
                 '<div class="opening"><a href="/acme/jobs/124">Store <b>Manager</b></a></div>')

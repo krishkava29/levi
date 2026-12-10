@@ -247,7 +247,24 @@ class PointInTime:
             except (TypeError, ValueError):
                 pass
         info["snapshot_age_days"] = (as_of - snap_day).days
+        # multi-site growth: locations listed on the site at as-of versus a year earlier
+        now = self._location_count(d, as_of, html)
+        then = self._location_count(d, months_before(as_of, 12))
+        info["locations_then_now"] = [then, now]
+        if now and then:
+            ev.append(Evidence("new_locations_12m", max(0, now - then), as_of, "wayback-locations",
+                               {"locations_year_before": then, "locations_at_as_of": now}))
         return ev, info
+
+    def _location_count(self, d: str, when: date, homepage_html: str | None = None) -> int:
+        """Distinct location pages linked from the homepage or the /locations page as of ``when``."""
+        best = 0
+        if homepage_html is None:
+            _, homepage_html = self._archived(d + "/", when)
+        for html in (homepage_html, self._archived(d + "/locations/", when)[1]):
+            if html:
+                best = max(best, parse_homepage(html).get("location_links") or 0)
+        return best
 
     def _archived(self, url: str, as_of: date) -> tuple[str | None, str | None]:
         """The newest successful Wayback capture of ``url`` on or before ``as_of``."""
@@ -381,6 +398,8 @@ def job_titles(kind: str, token: str, html: str) -> list[str]:
 
 # ---------------------------------------------------------------- scoring
 SAFE_TIERS = {"free", "key"}  # AI-derived signals are excluded: the model may know the outcome
+# Normally AI-read signals that the backtest measures directly from archived pages instead
+ARCHIVE_SAFE = {"new_locations_12m"}
 
 
 @dataclass
@@ -409,7 +428,7 @@ def score_deal(deal: Deal, as_of: date, evidence: list[Evidence], pillar_weights
             continue
         values[sid] = v
     for sid in list(values):
-        if BY_ID[sid].tier not in SAFE_TIERS and sid not in deal.manual:
+        if BY_ID[sid].tier not in SAFE_TIERS and sid not in deal.manual and sid not in ARCHIVE_SAFE:
             dropped.append((sid, "AI-tier signal excluded"))
             values.pop(sid)
     card = score(values, pillar_weights)
