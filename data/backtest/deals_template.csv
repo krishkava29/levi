@@ -1,0 +1,7 @@
+# Levi backtest deal set. One row per company. Lines starting with # are ignored.
+# outcome: acquired = bought by PE (event_date = the deal's announcement date)
+#          control  = similar company NOT bought (event_date = the date of the deal it is matched to)
+# pair_id: optional; give an acquired company and its control the same id
+# source_url: where the deal is confirmed (press release, PE firm site)
+# sig_* columns are optional hand-entered values, using ONLY evidence dated before the as-of date
+name,website,city,region,category,outcome,event_date,pair_id,acquirer,source_url,notes,sig_review_count,sig_review_rating,sig_founder_owned

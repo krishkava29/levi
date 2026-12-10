@@ -53,6 +53,12 @@ def website(http: Http, url: str) -> tuple[dict, dict]:
         status, html = http.get(f"https://www.{d}/")
     if status != 200 or not html:
         return {}, {"error": f"homepage status {status}"}
+    return {}, parse_homepage(html)
+
+
+def parse_homepage(html: str) -> dict:
+    """What a homepage tells us without any AI: socials, job board, ratings, locations, careers page.
+    Shared by the live collector and the backtest, which feeds it archived copies of the page."""
     raw: dict = {"socials": {}, "ats": None}
     for k, pat in SOCIAL_PATTERNS.items():
         m = re.search(pat, html)
@@ -82,7 +88,7 @@ def website(http: Http, url: str) -> tuple[dict, dict]:
     raw["location_links"] = len(loc_links)
     raw["text"] = html_to_text(html, 2500)
     raw["has_careers"] = bool(re.search(r'href="[^"]*(careers|jobs|join-us|work-with-us)', html, re.I))
-    return {}, raw
+    return raw
 
 
 # ---------------------------------------------------------------- ATS job boards

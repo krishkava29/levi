@@ -15,7 +15,9 @@ and it leaves an audit trail in `~/.levi/levi.db`.
 2. Read the shortlist with `levi top --thesis <name>`. Open the best ones with `levi show "<Company>" --md`.
 3. Go deeper on one company only when asked: `levi enrich "<Company>"`, then `levi memo "<Company>"`.
 4. Track the pipeline with `levi status "<Company>" watching|contacted|passed|pipeline`.
-5. For monitoring, `levi watch --thesis <name>` re-collects zero-token signals and lists the movers.
+5. To test whether the signals predict deals, fill a deal set (`levi backtest-template deals.csv`) and run
+   `levi backtest deals.csv --thesis <name>`. Report the verdict, the AUC with its interval, and the caveats.
+6. For monitoring, `levi watch --thesis <name>` re-collects zero-token signals and lists the movers.
 
 ## Rules
 

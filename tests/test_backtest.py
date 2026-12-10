@@ -1,0 +1,215 @@
+import json
+import tempfile
+import unittest
+import urllib.parse
+from datetime import date
+from pathlib import Path
+
+from levi import backtest as B
+
+
+class FakeHttp:
+    """Answers by URL substring; records every URL asked for."""
+
+    def __init__(self, routes):
+        self.routes = routes
+        self.urls = []
+
+    def get(self, url, **kw):
+        self.urls.append(url)
+        for key, body in self.routes.items():
+            if key in url:
+                if callable(body):
+                    body = body(url)
+                return (200, body if isinstance(body, str) else json.dumps(body))
+        return (404, "")
+
+    def json(self, url, **kw):
+        status, text = self.get(url, **kw)
+        return json.loads(text) if status == 200 and text else None
+
+
+def deal(name="Acme", outcome="acquired", when="2024-06-15", **kw):
+    return B.Deal(name=name, outcome=outcome, event_date=B.parse_date(when), **kw)
+
+
+class Dates(unittest.TestCase):
+    def test_months_before_clamps_month_end(self):
+        self.assertEqual(B.months_before(date(2024, 3, 31), 1), date(2024, 2, 29))
+        self.assertEqual(B.months_before(date(2023, 3, 31), 1), date(2023, 2, 28))
+        self.assertEqual(B.months_before(date(2024, 6, 15), 18), date(2022, 12, 15))
+
+
+class DealSet(unittest.TestCase):
+    def write(self, text, suffix=".csv"):
+        f = tempfile.NamedTemporaryFile("w", suffix=suffix, delete=False)
+        f.write(text)
+        f.close()
+        return f.name
+
+    def test_reads_csv_skips_comments_and_parses_manual_signals(self):
+        p = self.write("# comment\nname,outcome,event_date,website,sig_review_count,sig_founder_owned\n"
+                       "Acme,acquired,2024-06-15,acme.com,420,yes\n# another\nBeta,control,2024-06-15,,,\n")
+        deals = B.load_deals(p)
+        self.assertEqual([d.name for d in deals], ["Acme", "Beta"])
+        self.assertEqual(deals[0].manual, {"review_count": 420.0, "founder_owned": True})
+        self.assertEqual(deals[1].manual, {})
+
+    def test_rejects_bad_rows_with_row_numbers(self):
+        p = self.write("name,outcome,event_date,sig_made_up\nAcme,bought,2024-06-15,\nBeta,control,soon,\n"
+                       "Gamma,control,2024-01-01,3\n")
+        with self.assertRaises(ValueError) as e:
+            B.load_deals(p)
+        msg = str(e.exception)
+        self.assertIn("row 1", msg)
+        self.assertIn("row 2", msg)
+        self.assertIn("unknown signal column sig_made_up", msg)
+
+    def test_template_round_trips(self):
+        p = Path(tempfile.mkdtemp()) / "deals.csv"
+        B.write_template(p)
+        self.assertEqual(B.load_deals(p), [])
+
+
+class Leakage(unittest.TestCase):
+    def test_evidence_after_as_of_is_dropped(self):
+        d = deal()
+        as_of = d.as_of(18)
+        ev = [B.Evidence("open_roles", 12, as_of, "t"),
+              B.Evidence("site_expansion", 0.9, date(2024, 1, 1), "t")]  # after as-of
+        r = B.score_deal(d, as_of, ev, None)
+        self.assertIn("open_roles", r.values)
+        self.assertNotIn("site_expansion", r.values)
+        self.assertTrue(any(s == "site_expansion" for s, _ in r.dropped))
+
+    def test_ai_signals_excluded_unless_hand_safe(self):
+        d = deal(manual={"ai_share_of_voice": 0.5, "founder_owned": True})
+        r = B.score_deal(d, d.as_of(18), [], None)
+        self.assertNotIn("ai_share_of_voice", r.values)
+        self.assertIn("founder_owned", r.values)
+        r2 = B.score_deal(d, d.as_of(18), [], None, allow_ai_signals=True)
+        self.assertIn("ai_share_of_voice", r2.values)
+
+
+class Stats(unittest.TestCase):
+    def test_auc(self):
+        self.assertEqual(B.auc([3, 4], [1, 2]), 1.0)
+        self.assertEqual(B.auc([1, 2], [3, 4]), 0.0)
+        self.assertEqual(B.auc([2, 2], [2, 2]), 0.5)
+        self.assertIsNone(B.auc([], [1]))
+
+    def test_summary_finds_the_separating_signal(self):
+        results = []
+        for i in range(30):
+            for outcome, vel in (("acquired", 300 + i * 10), ("control", 20 + i)):
+                d = deal(f"{outcome}{i}", outcome, pair_id=str(i))
+                results.append(B.score_deal(d, d.as_of(18), [
+                    B.Evidence("review_velocity", vel, d.as_of(18), "t"),
+                    B.Evidence("wikipedia_page", False, d.as_of(18), "t")], None))
+        s = B.summarise(results)
+        self.assertGreater(s["auc_score"], 0.9)
+        self.assertEqual(s["pair_win_rate"], 1.0)
+        self.assertEqual(s["signals"][0]["signal"], "review_velocity")
+        self.assertEqual(s["acquired_flagged"], 30)  # every bought company beat 3 in 4 controls
+        self.assertEqual(s["lift"], 2.0)
+        self.assertIn("Strong", B.verdict(s))
+
+    def test_warns_when_data_availability_explains_the_result(self):
+        results = []
+        for i in range(25):
+            a, c = deal(f"a{i}"), deal(f"c{i}", "control")
+            results.append(B.score_deal(a, a.as_of(18), [
+                B.Evidence("review_velocity", 100, a.as_of(18), "t"),
+                B.Evidence("open_roles", 80, a.as_of(18), "t")], None))
+            results.append(B.score_deal(c, c.as_of(18), [B.Evidence("review_velocity", 100, c.as_of(18), "t")], None))
+        s = B.summarise(results)
+        self.assertTrue(any("Data availability alone" in w for w in s["warnings"]))
+
+    def test_warns_on_small_sample(self):
+        a, c = deal(), deal("B", "control")
+        s = B.summarise([B.score_deal(a, a.as_of(18), [], None), B.score_deal(c, c.as_of(18), [], None)])
+        self.assertTrue(any("Small sample" in w for w in s["warnings"]))
+
+
+class Collectors(unittest.TestCase):
+    def test_website_history_ignores_captures_after_as_of(self):
+        rows = [["timestamp"]] + [[f"2022{m:02d}01000000"] for m in range(1, 13)] \
+            + [[f"2023{m:02d}01000000"] for m in range(1, 13)] + [["20240301000000"]]
+        http = FakeHttp({"cdx/search/cdx": rows})
+        pit = B.PointInTime(http)
+        d = deal(website="acme.com", when="2024-06-30")  # as-of 2022-12-30 at 18 months
+        ev, info = pit.website_history(d, d.as_of(18))
+        self.assertIn("to=20221230", http.urls[0])
+        self.assertEqual(info["months_recent"], 12)
+        self.assertEqual(ev, [])  # no prior-year captures before 2022, so no growth figure
+
+    def test_hn_query_is_bounded_by_dates(self):
+        http = FakeHttp({"hn.algolia.com": {"nbHits": 7}})
+        d = deal()
+        ev, _ = B.PointInTime(http).hn_mentions(d, d.as_of(18))
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(http.urls[0]).query)
+        self.assertIn(f"created_at_i<={B.epoch(d.as_of(18))}", q["numericFilters"][0])
+        self.assertEqual(ev[0].value, 7)
+
+    def test_wikipedia_created_after_as_of_counts_as_absent(self):
+        http = FakeHttp({"wikipedia.org": {"query": {"pages": {"12": {"revisions": [{"timestamp": "2024-01-02T00:00:00Z"}]}}}}})
+        d = deal()
+        ev, _ = B.PointInTime(http).wikipedia_then(d, d.as_of(18))
+        self.assertIs(ev[0].value, False)
+
+    def reviews_http(self, pages):
+        def answer(url):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+            i = int(q.get("next_page_token", ["0"])[0])
+            body = {"reviews": pages[i]}
+            if i + 1 < len(pages):
+                body["serpapi_pagination"] = {"next_page_token": str(i + 1)}
+            return body
+        return FakeHttp({"engine=google_maps_reviews": answer,
+                         "engine=google_maps": {"place_results": {"data_id": "x", "reviews": 100, "title": "Acme"}}})
+
+    def test_reviews_counted_back_to_as_of(self):
+        d = deal(when="2024-06-15")  # as-of 2022-12-15
+        pages = [[{"iso_date": "2024-05-01", "rating": 5}] * 30,
+                 [{"iso_date": "2023-01-01", "rating": 5}] * 10 + [{"iso_date": "2022-10-01", "rating": 4}] * 6
+                 + [{"iso_date": "2021-06-01", "rating": 3}]]
+        ev, info = B.PointInTime(self.reviews_http(pages), "k").reviews_then(d, d.as_of(18))
+        got = {e.signal: e.value for e in ev}
+        self.assertEqual(got["review_count"], 60)  # 100 today minus 40 posted after as-of
+        self.assertEqual(got["review_velocity"], 6)
+        self.assertTrue(info["complete"])
+
+    def test_reviews_unknown_when_page_cap_hit(self):
+        d = deal(when="2024-06-15")
+        pages = [[{"iso_date": "2024-05-01", "rating": 5}] * 20] * 5
+        ev, info = B.PointInTime(self.reviews_http(pages), "k", max_review_pages=2).reviews_then(d, d.as_of(18))
+        self.assertEqual(ev, [])
+        self.assertFalse(info["complete"])
+
+    def test_job_titles_from_archived_greenhouse(self):
+        html = ('<div class="opening"><a href="/acme/jobs/123">Senior Controller</a></div>'
+                '<div class="opening"><a href="/acme/jobs/124">Store <b>Manager</b></a></div>')
+        self.assertEqual(B.job_titles("greenhouse", "acme", html), ["Senior Controller", "Store Manager"])
+
+
+class EndToEnd(unittest.TestCase):
+    def test_offline_cli_writes_report(self):
+        tmp = Path(tempfile.mkdtemp())
+        rows = ["name,outcome,event_date,pair_id,source_url,sig_review_count,sig_review_velocity,sig_open_roles"]
+        for i in range(6):
+            rows.append(f"Bought {i},acquired,2024-0{i + 1}-01,{i},https://example.com/{i},{900 + i},{200 + i},{12 + i}")
+            rows.append(f"Control {i},control,2024-0{i + 1}-01,{i},,{80 + i},{10 + i},{1 + i % 2}")
+        (tmp / "deals.csv").write_text("\n".join(rows) + "\n")
+        from levi import cli
+        import os
+        os.environ["LEVI_HOME"] = str(tmp / "home")
+        cli.main(["backtest", str(tmp / "deals.csv"), "--offline", "--out", str(tmp / "out")])
+        report = (tmp / "out" / "backtest_report.md").read_text()
+        data = json.loads((tmp / "out" / "backtest_results.json").read_text())
+        self.assertIn("Strong", report)
+        self.assertIn("[Bought 0](https://example.com/0)", report)
+        self.assertEqual(data["summary"]["pair_win_rate"], 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
