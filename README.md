@@ -19,6 +19,7 @@ levi top                                     # leaderboard by Levi Alpha
 levi show "Branch Basics" --md               # full dossier
 levi run multi-site-services                 # discover -> AI probe -> collect -> score -> enrich -> memo
 levi run "independent veterinary clinics in Texas" --max-llm-calls 25
+levi backtest data/backtest/deals.csv        # would Levi have flagged past PE deals early?
 ```
 
 Or just open `codex` in this repo and ask, for example "find me founder-owned HVAC companies in Florida
@@ -64,6 +65,7 @@ proprietary-deal number.
 
 - [`docs/PLAYBOOK.md`](docs/PLAYBOOK.md): the characteristics Levi hunts for, and where real financials can be found
 - [`docs/SIGNALS_TABLE.md`](docs/SIGNALS_TABLE.md): every signal, its weight and how it's measured
+- [`docs/BACKTEST.md`](docs/BACKTEST.md): how the backtest replays past deals to prove the signals work
 - [`docs/ROADMAP.md`](docs/ROADMAP.md): the feature roadmap to becoming the #1 sourcing agent
 - [`data/target_list.csv`](data/target_list.csv): the current scored target list
 

@@ -1,0 +1,41 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/*.html"
+        ],
+        "createdAt": "2026-12-02T04:14:52.445Z",
+        "reason": "Claude: .band sections have 96px padding-block (declared on .band and section); detector misreads inner .wrap as flush"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "site/levi-site.html"
+        ],
+        "createdAt": "2026-12-08T15:53:05.892Z",
+        "reason": "Claude: wrapper-less fragment scanned on an assumed white ground; the same page as site/index.html scans 0 issues"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-09T03:17:40.534Z",
+        "reason": "user confirmed: asked for Inter on the Levi wordmark"
+      },
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "site/*.html"
+        ],
+        "createdAt": "2026-12-09T03:17:40.540Z",
+        "reason": "user confirmed: said the constant Levi sweep animation looks good; it fades out between passes and stops for reduced motion"
+      }
+    ]
+  }
+}
