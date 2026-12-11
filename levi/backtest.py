@@ -169,15 +169,38 @@ class Evidence:
     detail: dict = field(default_factory=dict)
 
 
+def _pages_needed(reviews: list, as_of: date, today: date | None = None) -> float:
+    """From one newest-first page, estimate how many pages it would take to page back to as_of."""
+    days = sorted(parse_date(r["iso_date"][:10]) for r in reviews if r.get("iso_date"))
+    if len(days) < 2 or days[0] <= as_of or days[-1] == days[0]:
+        return 0  # already reached, or too little spread to estimate: keep paging
+    span = (days[-1] - days[0]).days
+    rate = len(days) / span
+    behind = ((today or date.today()) - as_of).days
+    return rate * behind / max(len(reviews), 1)
+
+
 class PointInTime:
     """Collectors that only look at evidence dated on or before ``as_of``."""
 
     def __init__(self, http: Http, serpapi_key: str | None = None, *, max_review_pages: int = 15,
-                 offline: bool = False):
+                 offline: bool = False, max_serpapi_calls: int | None = None, skip_trends: bool = False):
         self.http = http
         self.key = serpapi_key
         self.max_review_pages = max_review_pages
         self.offline = offline
+        self.max_serpapi_calls = max_serpapi_calls
+        self.skip_trends = skip_trends
+        self.serpapi_calls = 0
+        http.add_secret(serpapi_key)
+
+    def _serp(self, params: dict):
+        """One SerpAPI search, counted against the run's budget. None once the budget is spent."""
+        if self.max_serpapi_calls is not None and self.serpapi_calls >= self.max_serpapi_calls:
+            return None
+        self.serpapi_calls += 1
+        q = urllib.parse.urlencode({**params, "api_key": self.key})
+        return self.http.json(f"https://serpapi.com/search.json?{q}", cache_days=365) or {}
 
     def collect(self, deal: Deal, as_of: date) -> tuple[list[Evidence], dict]:
         if self.offline:
@@ -189,7 +212,8 @@ class PointInTime:
             try:
                 got, info = fn(deal, as_of)
             except Exception as e:  # one broken source must not sink the run
-                got, info = [], {"error": f"{type(e).__name__}: {e}"}
+                msg = f"{type(e).__name__}: {e}"
+                got, info = [], {"error": msg.replace(self.key, "[redacted]") if self.key else msg}
             ev += got
             if info:
                 notes[fn.__name__] = info
@@ -308,10 +332,12 @@ class PointInTime:
     def trends_then(self, deal: Deal, as_of: date):
         if not self.key:
             return [], {"skipped": "no SERPAPI_API_KEY"}
+        if self.skip_trends:
+            return [], {"skipped": "--skip-trends"}
         window = f"{months_before(as_of, 12).isoformat()} {as_of.isoformat()}"
-        q = urllib.parse.urlencode({"engine": "google_trends", "q": deal.name, "date": window,
-                                    "geo": "US", "api_key": self.key})
-        j = self.http.json(f"https://serpapi.com/search.json?{q}", cache_days=365)
+        j = self._serp({"engine": "google_trends", "q": deal.name, "date": window, "geo": "US"})
+        if j is None:
+            return [], {"skipped": "SerpAPI budget spent"}
         try:
             series = [pt["values"][0]["extracted_value"] for pt in j["interest_over_time"]["timeline_data"]]
         except (TypeError, KeyError, IndexError):
@@ -333,9 +359,10 @@ class PointInTime:
         rather than a wrong number."""
         if not self.key:
             return [], {"skipped": "no SERPAPI_API_KEY"}
-        q = urllib.parse.urlencode({"engine": "google_maps", "type": "search", "api_key": self.key,
-                                    "q": f"{deal.name} {deal.city} {deal.region}".strip()})
-        j = self.http.json(f"https://serpapi.com/search.json?{q}", cache_days=365) or {}
+        j = self._serp({"engine": "google_maps", "type": "search",
+                        "q": f"{deal.name} {deal.city} {deal.region}".strip()})
+        if j is None:
+            return [], {"skipped": "SerpAPI budget spent"}
         place = j.get("place_results") or (j.get("local_results") or [None])[0]
         if not place or not place.get("data_id"):
             return [], {"reviews": "place not found"}
@@ -343,11 +370,12 @@ class PointInTime:
         lo = months_before(as_of, 12)
         after, window, ratings, token, pages, reached = 0, 0, [], None, 0, False
         while pages < self.max_review_pages:
-            params = {"engine": "google_maps_reviews", "data_id": place["data_id"], "sort_by": "newestFirst",
-                      "api_key": self.key}
+            params = {"engine": "google_maps_reviews", "data_id": place["data_id"], "sort_by": "newestFirst"}
             if token:
                 params["next_page_token"] = token
-            r = self.http.json(f"https://serpapi.com/search.json?{urllib.parse.urlencode(params)}", cache_days=365) or {}
+            r = self._serp(params)
+            if r is None:
+                break  # budget spent: reached stays False, so the count is reported as unknown
             pages += 1
             for rev in r.get("reviews", []):
                 d = (rev.get("iso_date") or "")[:10]
@@ -367,6 +395,8 @@ class PointInTime:
             if reached or not token:
                 reached = reached or not token
                 break
+            if pages == 1 and _pages_needed(r.get("reviews", []), as_of) > self.max_review_pages:
+                break  # far too many reviews since as-of to page back: stop now and save the searches
         info = {"place": place.get("title"), "total_today": total, "after_as_of": after,
                 "in_year_before": window, "pages": pages, "complete": reached}
         if not reached:

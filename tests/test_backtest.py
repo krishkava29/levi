@@ -28,6 +28,9 @@ class FakeHttp:
         status, text = self.get(url, **kw)
         return json.loads(text) if status == 200 and text else None
 
+    def add_secret(self, value):
+        pass
+
 
 def deal(name="Acme", outcome="acquired", when="2024-06-15", **kw):
     return B.Deal(name=name, outcome=outcome, event_date=B.parse_date(when), **kw)
@@ -185,6 +188,48 @@ class Collectors(unittest.TestCase):
         ev, info = B.PointInTime(self.reviews_http(pages), "k", max_review_pages=2).reviews_then(d, d.as_of(18))
         self.assertEqual(ev, [])
         self.assertFalse(info["complete"])
+
+    def test_serpapi_budget_is_a_hard_cap(self):
+        d = deal(when="2024-06-15")
+        pages = [[{"iso_date": "2024-05-01", "rating": 5}] * 20] * 9
+        http = self.reviews_http(pages)
+        pit = B.PointInTime(http, "k", max_review_pages=9, max_serpapi_calls=3)
+        ev, info = pit.reviews_then(d, d.as_of(18))
+        self.assertEqual(ev, [])  # ran out before reaching as-of: unknown, not a number
+        self.assertEqual(pit.serpapi_calls, 3)
+        self.assertEqual(len([u for u in http.urls if "serpapi" in u]), 3)
+        ev, info = pit.reviews_then(d, d.as_of(18))
+        self.assertEqual(info, {"skipped": "SerpAPI budget spent"})
+
+    def test_hopeless_review_history_stops_after_one_page(self):
+        d = deal(when="2024-06-15")  # as-of 2022-12-15
+        busy = [{"iso_date": f"2026-11-{day:02d}", "rating": 5} for day in range(1, 21)]  # 20 a month
+        pit = B.PointInTime(self.reviews_http([busy] * 30), "k", max_review_pages=15)
+        ev, info = pit.reviews_then(d, d.as_of(18))
+        self.assertEqual(info["pages"], 1)
+        self.assertEqual(pit.serpapi_calls, 2)  # place search + one review page
+        self.assertEqual(ev, [])
+
+    def test_api_key_never_cached_or_returned(self):
+        from levi.http import Http
+        from levi.db import DB
+        from levi.config import Settings
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        h = Http(Settings(), DB(Path(tempfile.mkdtemp()) / "t.db"))
+        h.add_secret("SECRET123")
+        class R:
+            status = 200
+            headers = {}
+            def read(self): return b'{"next": "https://serpapi.com/x?api_key=SECRET123"}'
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+        with mock.patch("urllib.request.urlopen", return_value=R()):
+            status, text = h.get("https://serpapi.com/search.json?api_key=SECRET123", cache_days=1)
+        self.assertNotIn("SECRET123", text)
+        rows = list(h.db.conn.execute("SELECT value FROM cache"))
+        self.assertTrue(rows and all("SECRET123" not in r[0] for r in rows))
 
     def test_location_growth_from_archived_pages(self):
         def cdx(url):

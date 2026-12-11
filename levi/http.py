@@ -72,6 +72,12 @@ class Http:
         if wait > 0:
             time.sleep(wait)
 
+    secrets: set = set()
+
+    def add_secret(self, value: str | None) -> None:
+        if value:
+            self.secrets = self.secrets | {value}
+
     def get(self, url: str, *, headers: dict | None = None, data: bytes | None = None,
             cache_days: float | None = None, timeout: int = 20) -> tuple[int, str]:
         ttl = self.s.http_cache_days if cache_days is None else cache_days
@@ -96,6 +102,8 @@ class Http:
             status, text = e.code, ""
         except Exception:  # network errors are data, not crashes
             return 0, ""
+        for secret in self.secrets:  # never cache or hand back an API key a response echoed
+            text = text.replace(secret, "[redacted]")
         if ttl > 0 and status == 200:
             self.db.cache_put(key, [status, text])
         return status, text

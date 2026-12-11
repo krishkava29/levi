@@ -176,13 +176,16 @@ def cmd_backtest(a):
         sys.exit(str(e))
     thesis = load_thesis(a.thesis) if a.thesis else {}
     levi = _levi(a)
-    pit = B.PointInTime(levi.http, levi.s.serpapi_key, max_review_pages=a.max_review_pages, offline=a.offline)
+    pit = B.PointInTime(levi.http, levi.s.serpapi_key, max_review_pages=a.max_review_pages, offline=a.offline,
+                        max_serpapi_calls=a.max_serpapi_calls, skip_trends=a.skip_trends)
     results = B.run(deals, pit, lookback=a.lookback_months, pillar_weights=thesis.get("pillar_weights"),
                     allow_ai_signals=a.allow_ai_signals, log=lambda m: print(m, file=sys.stderr))
     summary = B.summarise(results)
     md, js = B.save(results, summary, a.out, lookback=a.lookback_months, thesis=a.thesis)
     print(B.verdict(summary))
     print(f"AUC {summary['auc_score']}  ·  {summary['acquired_flagged']} of {summary['n_acquired']} bought companies scored above 3 in 4 controls")
+    if pit.key and not a.offline:
+        print(f"SerpAPI searches used: {pit.serpapi_calls} (cap {a.max_serpapi_calls})")
     for w in summary["warnings"]:
         print("caveat:", w)
     print(f"report: {md}\nresults: {js}")
@@ -234,7 +237,9 @@ def main(argv=None):
         (["--thesis"], {"default": None}), (["--lookback-months"], {"type": int, "default": 18}),
         (["--out"], {"default": "backtest_out"}), (["--max-review-pages"], {"type": int, "default": 15}),
         (["--offline"], {"action": "store_true", "help": "use only hand-entered sig_ columns, no network"}),
-        (["--allow-ai-signals"], {"action": "store_true"}))
+        (["--allow-ai-signals"], {"action": "store_true"}),
+        (["--max-serpapi-calls"], {"type": int, "default": 100, "help": "hard cap on paid SerpAPI searches"}),
+        (["--skip-trends"], {"action": "store_true", "help": "skip Google Trends (saves one search per company)"}))
     add("backtest-template", cmd_backtest_template, (["path"], {}))
     a = p.parse_args(argv)
     a.fn(a)
