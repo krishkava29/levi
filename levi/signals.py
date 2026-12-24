@@ -45,9 +45,12 @@ class Signal:
     weight: float = 1.0
     higher_is_better: bool = True
     tags: tuple = field(default_factory=tuple)
+    # Being present is evidence; being absent is not. A regional HVAC firm has no Wikipedia page and no Hacker News
+    # stories, and that says nothing about it, so absence counts as unknown instead of as the worst possible score.
+    absence_is_unknown: bool = False
 
     def normalise(self, value) -> float | None:
-        if value is None:
+        if value is None or (self.absence_is_unknown and not value):
             return None
         try:
             if self.norm == "bool":
@@ -99,10 +102,10 @@ SIGNALS: list[Signal] = [
       "Google Trends (SerpAPI key) - 12m slope.", "key", "linear", -0.2, 1.0, 2.0),
     S("press_velocity", "heat", "Press mentions (last 6m)",
       "Earned media velocity; also feeds AI model recommendations.",
-      "News search count.", "llm", "log", 1, 100, 1.0),
+      "LLM research, or a strict headline count from GDELT (free) when there is none.", "llm", "log", 1, 100, 1.0),
     S("community_mentions", "heat", "Reddit / HN / forum mentions",
       "Unprompted peer recommendations are the purest signal of product love.",
-      "Reddit search + Hacker News Algolia API (free).", "free", "log", 3, 500, 1.5),
+      "Reddit search + Hacker News Algolia API (free).", "free", "log", 3, 500, 1.5, absence_is_unknown=True),
     # ---------------------------------------------------------------- discover
     S("ai_share_of_voice", "discover", "AI assistant share of voice",
       "Buyers increasingly ask ChatGPT/Claude/Perplexity 'best X near me'. Being the answer is a new moat.",
@@ -117,7 +120,8 @@ SIGNALS: list[Signal] = [
     S("local_pack", "discover", "Google local 3-pack presence",
       "For local businesses the map pack is the storefront.", "SerpAPI local results.", "key", "bool"),
     S("wikipedia_page", "discover", "Has a Wikipedia page",
-      "Notability marker and a top source for LLM training data.", "Wikipedia API.", "free", "bool", weight=0.5),
+      "Notability marker and a top source for LLM training data.", "Wikipedia API.", "free", "bool", weight=0.5,
+      absence_is_unknown=True),
     # ---------------------------------------------------------------- velocity
     S("revenue_growth", "velocity", "Revenue / system-sales growth (YoY)",
       "The single best predictor of where the business will be when you'd want to own it.",

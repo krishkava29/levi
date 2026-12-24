@@ -17,7 +17,14 @@ and it leaves an audit trail in `~/.levi/levi.db`.
 4. Track the pipeline with `levi status "<Company>" watching|contacted|passed|pipeline`.
 5. To test whether the signals predict deals, fill a deal set (`levi backtest-template deals.csv`) and run
    `levi backtest deals.csv --thesis <name>`. Report the verdict, the AUC with its interval, and the caveats.
-6. For monitoring, `levi watch --thesis <name>` re-collects zero-token signals and lists the movers.
+6. For monitoring, `levi watch --thesis <name>` re-collects zero-token signals and lists the movers. Then
+   `levi digest` gives the week: follow-ups due, first calls, possible sale processes, movers.
+7. "Why this score?" is `levi explain`; "A or B?" is `levi compare`; "more like this" is `levi similar`;
+   "bolt-ons for X" is `levi addons`. None of these spend tokens. An empty add-on list is a real answer.
+8. For a franchisor, look for its public franchise disclosure document and run `levi fdd "<Company>" <file or URL>`.
+   Filed numbers beat estimates. Repeat its warnings about anything it could not read.
+9. Before suggesting contact, run `levi outreach "<Company>"` and read what it says to check first.
+   Log what happened with `levi note`. Levi drafts, a person sends.
 
 ## Rules
 

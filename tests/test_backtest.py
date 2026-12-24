@@ -108,7 +108,7 @@ class Stats(unittest.TestCase):
                 d = deal(f"{outcome}{i}", outcome, pair_id=str(i))
                 results.append(B.score_deal(d, d.as_of(18), [
                     B.Evidence("review_velocity", vel, d.as_of(18), "t"),
-                    B.Evidence("wikipedia_page", False, d.as_of(18), "t")], None))
+                    B.Evidence("local_pack", False, d.as_of(18), "t")], None))
         s = B.summarise(results)
         self.assertGreater(s["auc_score"], 0.9)
         self.assertEqual(s["pair_win_rate"], 1.0)

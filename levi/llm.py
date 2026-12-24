@@ -107,7 +107,12 @@ class LLM:
         self.calls += 1
         t0 = time.time()
         fn = {"codex": self._codex, "openai": self._openai, "anthropic": self._anthropic}[self.backend]
-        out = fn(prompt, schema, tier=tier, web=web, system=system, model=model)
+        try:
+            out = fn(prompt, schema, tier=tier, web=web, system=system, model=model)
+        except LLMError:
+            raise
+        except Exception as e:  # timeouts, HTTP errors, rate limits: one failed call must not kill a run
+            raise LLMError(f"{self.backend} call failed: {type(e).__name__}: {str(e)[:300]}") from e
         self.db.log_usage(self.backend, purpose, False, len(prompt), len(json.dumps(out)), time.time() - t0)
         if ttl > 0:
             self.db.cache_put(key, out)
