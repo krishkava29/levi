@@ -14,6 +14,8 @@ and it leaves an audit trail in `~/.levi/levi.db`.
    `levi run "independent veterinary clinics in Texas" --enrich-top 8 --memo-top 3`
 2. Read the shortlist with `levi top --thesis <name>`. Open the best ones with `levi show "<Company>" --md`.
 3. Go deeper on one company only when asked: `levi enrich "<Company>"`, then `levi memo "<Company>"`.
+   For thin evidence across a shortlist, prefer `levi fill --plan`, then `levi fill --top 20 --max-llm-calls <n>`. Never
+   present a fact it lists as "not scored" as true; pass on the reason and the link.
 4. Track the pipeline with `levi status "<Company>" watching|contacted|passed|pipeline`.
 5. To test whether the signals predict deals, fill a deal set (`levi backtest-template deals.csv`) and run
    `levi backtest deals.csv --thesis <name>`. Report the verdict, the AUC with its interval, and the caveats.

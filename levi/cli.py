@@ -17,6 +17,7 @@
   levi compare <company> <company>... side by side
   levi similar <company>              lookalikes among tracked companies (--discover N finds new ones, LLM)
   levi addons <company>               bolt-ons for a platform company
+  levi fill [company] [--top 20]      look up the missing facts that matter most, scored only if confirmed on the page (LLM)
   levi memo <company>                 screening memo (LLM)
   levi outreach <company> [--draft]   sourced reasons to call now, optionally a short email draft (LLM)
   levi export --csv FILE              export leaderboard (--format hubspot|affinity for a CRM import)
@@ -146,6 +147,36 @@ def cmd_enrich(a):
         sys.exit(str(e))
     levi.score_company(row["id"])
     print(json.dumps(out, indent=2))
+
+
+def cmd_fill(a):
+    from . import fill as F
+    levi = _levi(a)
+    if a.company:
+        cid = _company(levi, a.company)["id"]
+        levi.score_company(cid)
+        rows = levi.db.leaderboard(cid=cid)
+    else:
+        rows = levi.db.leaderboard(_thesis(levi, a), limit=a.top, include_passed=False)
+    if not rows:
+        sys.exit("no companies yet: levi import data/seeds/*.json")
+    retry = 0 if a.again else F.RETRY_DAYS
+    probe = not a.no_probe and not a.company
+    if a.plan:
+        todo = F.plan(levi, rows, a.facts, retry)
+        calls = [(t["name"], n) for t, n in F.probe_theses(levi, rows)] if probe else []
+        for name, n in calls:
+            print(f"AI recommendation check for {name}: {n} calls")
+        for p in todo:
+            print(f"{p['name']:<34} coverage {p['coverage']:.0%}  {', '.join(p['asks'])}")
+        need = len(todo) + sum(n for _, n in calls)
+        print(f"\nup to {need} LLM calls (budget {levi.s.max_llm_calls}). Nothing spent yet.")
+        return
+    if levi.llm.backend == "none":
+        sys.exit("levi fill needs an LLM: `codex login`, or set OPENAI_API_KEY / ANTHROPIC_API_KEY. See the plan with --plan.")
+    r = F.fill(levi, rows, a.facts, probe=probe, retry_days=retry)
+    _write(json.dumps(r, indent=2) if a.json else F.to_md(r), a.out)
+    _quiet(levi)
 
 
 def cmd_score(a):
@@ -444,6 +475,12 @@ def main(argv=None):
     add("import", cmd_import, (["files"], {"nargs": "+"}), T)
     add("collect", cmd_collect, T)
     add("enrich", cmd_enrich, (["company"], {}))
+    add("fill", cmd_fill, (["company"], {"nargs": "?"}), T, OUT, (["--top"], {"type": int, "default": 20}),
+        (["--facts"], {"type": int, "default": 6, "help": "questions per company"}),
+        (["--plan"], {"action": "store_true", "help": "show the questions and the calls needed, spend nothing"}),
+        (["--no-probe"], {"action": "store_true", "help": "skip the AI recommendation check"}),
+        (["--again"], {"action": "store_true", "help": "also repeat questions that found nothing in the last 60 days"}),
+        (["--json"], {"action": "store_true"}))
     add("score", cmd_score, T, BY, LIM)
     add("top", cmd_top, T, BY, LIM, (["--json"], {"action": "store_true"}), PASSED, KNOWN)
     add("show", cmd_show, (["company"], {}), (["--md"], {"action": "store_true"}))

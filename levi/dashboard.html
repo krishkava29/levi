@@ -161,6 +161,8 @@ function show(d){
     s.pillars&&[el("h3",{},"Pillars"),el("div",{class:"pillars num"},Object.entries(P).map(([k,n])=>[el("span",{},n),s.pillars[k]==null?el("span",{class:"soft"},"No evidence yet"):bar(s.pillars[k]),el("span",{style:{textAlign:"right"}},s.pillars[k]==null?"":Math.round(s.pillars[k]))]))],
     history(d.history),moves("Lifting alpha",e.helping),moves("Holding it back",e.hurting),
     list("Find out next",e.next.slice(0,4),n=>[el("b",{},n.name)," ",el("span",{class:"soft num"},`Alpha would land between ${n.if_bad} and ${n.if_good}. ${n.how}`)]),
+    list("Checked facts",d.checked.added,i=>[el("b",{},cap(i.text)),i.as_of&&el("span",{class:"soft"}," "+i.as_of),el("br"),link("“"+i.quote+"”",i.url)]),
+    list("Not scored, check these yourself",d.checked.held,i=>[link(cap(i.text),i.url),el("br"),el("span",{class:"soft"},cap(i.why))]),
     f.mid&&[el("h3",{},"Revenue estimate"),el("p",{class:"num"},el("b",{},usd(f.low)+" – "+usd(f.high)),` (${pct(f.confidence)} confident)`),
       el("table",{class:"mini num"},el("thead",{},el("tr",{},["Method","Range","Basis"].map(h=>el("th",{},h)))),el("tbody",{},f.methods.map(m=>el("tr",{},el("td",{},cap(m.method.replaceAll("_"," "))),el("td",{},usd(m.low)+" – "+usd(m.high)),el("td",{},link(m.note,m.source)))))),
       (f.conflicts||[]).map(x=>el("p",{class:"soft"},"Disagrees with the blend: "+x)),

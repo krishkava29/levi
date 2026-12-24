@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import analysis as A
 from . import digest as D
+from . import fill
 from . import outreach as O
 from .db import STATUSES
 from .intel import AVOID, KINDS
@@ -45,6 +46,9 @@ class Api:
         d = self.levi.dossier(cid)
         prof = d.pop("profile")
         enr = prof.get("enrichment") or {}
+        ck = d.pop("checked") or {"added": {}, "held": {}}
+        d["checked"] = {k: [{"text": fill.shown(i["field"], i["value"])} | {x: i.get(x) for x in ("quote", "url", "as_of", "why")}
+                            for i in ck[k].values()] for k in ("added", "held")}
         return d | {"id": cid, "explain": A.explain(self.levi, cid), "history": self.levi.db.score_history(cid),
                     "similar": A.similar(self.levi, cid, 5), "hooks": O.hooks(self.levi, cid),
                     "touches": self.levi.db.touches(cid), "kinds": {k: v[0] for k, v in KINDS.items()},

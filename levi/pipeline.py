@@ -370,6 +370,7 @@ class Levi:
             "profile": prof,
             "memo": sig.get("_memo"),
             "fdd": sig.get("_fdd"),
+            "checked": sig.get("_checked"),
             "events": [{k: e[k] for k in ("kind", "title", "url", "ts")} for e in self.db.events(cid)][:30],
         }
 

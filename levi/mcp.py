@@ -10,6 +10,7 @@ import sys
 
 from . import analysis as A
 from . import digest as D
+from . import fill as F
 from . import outreach as O
 from .db import STATUSES
 from .report import dossier_md, leaderboard_rows
@@ -65,6 +66,10 @@ def _tools(levi):
         card = levi.score_company(c)
         return {"signals_found": found, "alpha": card.alpha, "score": card.score}
 
+    def fill_gaps(a):
+        c = cid(a)
+        return F.to_md(F.fill(levi, levi.db.leaderboard(cid=c), probe=False))
+
     # name -> (description, input properties, required, function, kind: read | write | llm)
     return {
         "levi_top": ("Ranked acquisition targets. Alpha = quality discounted by how known the company already is to buyers. "
@@ -93,6 +98,8 @@ def _tools(levi):
         "levi_add_note": ("Log a note, call, email or meeting.",
                           CO | {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["note", "call", "email", "meeting"]}},
                           ["company", "text"], note, "write"),
+        "levi_fill": ("Look up the missing facts that would move one company's score most. Only facts confirmed on the cited page are "
+                      "scored. Spends one LLM call from the user's budget.", CO, ["company"], fill_gaps, "llm"),
         "levi_enrich": ("Deep web research on one company. Spends one LLM call from the user's budget.", CO, ["company"], enrich, "llm"),
     }
 

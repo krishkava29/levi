@@ -305,6 +305,9 @@ class DB:
                               (cid, signal)).fetchone()
         return r["source"] if r else None
 
+    def last_seen(self, cid: int, signal: str) -> float | None:
+        return self.conn.execute("SELECT MAX(ts) ts FROM snapshots WHERE company_id=? AND signal=?", (cid, signal)).fetchone()["ts"]
+
     def score_history(self, cid: int) -> list[dict]:
         return [dict(r) for r in self.conn.execute(
             "SELECT ts, score, alpha, coverage FROM scores WHERE company_id=? ORDER BY ts", (cid,))]

@@ -27,6 +27,10 @@ partner in front of a great founder-owned business earlier, with better informat
 - **Outreach** (`levi outreach`): sourced reasons to call and an optional draft. **Notes and follow-ups** (`levi note`).
 - **Dashboard** (`levi serve`) and **MCP server** (`levi mcp`).
 
+## Shipped since v0.2
+
+- **Evidence filler** (`levi fill`). Asks for the missing facts that would move a score most, within the call budget, and scores only what Levi finds word for word on the cited page.
+
 ## Next: highest ROI
 
 1. **FDD harvester.** Fetch filings from the state registries that allow it, so nobody has to find the PDF. Parse Item 19 and more statement layouts.
