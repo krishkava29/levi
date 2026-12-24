@@ -26,6 +26,7 @@ KINDS = {
     "hiring_jump": ("Hiring jump", "scaling up"),
     "new_location": ("New location on Google", "scaling up"),
     "review_spike": ("Unusual burst of reviews", "real demand or solicited reviews: read them"),
+    "fdd_renewed": ("Franchise registration renewed", "a new filing with fresh numbers is out"),
     "fdd": ("Franchise filing read", "real franchisor numbers on file"),
 }
 AVOID = {"sale_process", "sold", "raised"}

@@ -57,7 +57,7 @@ source that *does* exist before falling back to estimates:
 
 | Source | What you get | Applies to |
 |---|---|---|
-| **Franchise Disclosure Document (FDD)** via state registries (WI DFI, MN CARDS, CA DFPI) | **Audited franchisor financial statements (Item 21)**, unit-level revenue (Item 19), openings and closures (Item 20) | Every franchisor; a goldmine that is free and public |
+| **Franchise Disclosure Document (FDD)** via state registries (WI DFI, MN CARDS, CA DFPI; by hand, they refuse programs) | **Audited franchisor financial statements (Item 21)**, unit-level revenue (Item 19), openings and closures (Item 20) | Every franchisor; a goldmine that is free and public |
 | Inc. 5000 | Verified revenue and 3-year growth | Applicants |
 | Founder interviews, podcasts, press | On-record revenue ("we did $50M in 2025") | Many founder-led brands |
 | Technomic / RB Future 50 | System sales and growth | Emerging restaurant chains |

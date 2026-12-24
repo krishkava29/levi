@@ -26,6 +26,7 @@
   levi status <company> <state>       pipeline state: new|watching|contacted|pipeline|passed
   levi note <company> <text>          log a note, call, email or meeting, with an optional follow-up date
   levi known <crm.csv>                load your CRM export so known companies stop showing up as discoveries
+  levi filings [company]              find franchise filings, read the ones you save (--inbox DIR), list new franchisors (--new)
   levi calibrate <results.json>       fit pillar weights to a backtest, and test whether they generalise
   levi serve                          dashboard on this computer
   levi mcp                            MCP server, so Claude, Codex or any assistant can use Levi
@@ -346,6 +347,32 @@ def cmd_fdd(a):
     print(dossier_md({"company": dict(row), "fdd": doc}))
 
 
+def cmd_filings(a):
+    from . import filings as F
+    levi = _levi(a)
+    if a.inbox:
+        try:
+            print(F.inbox_md(F.read_inbox(levi, a.inbox)))
+        except ValueError as e:
+            sys.exit(str(e))
+        return
+    if a.new:
+        if not F.registry(levi):
+            sys.exit("Wisconsin's list of registrations did not answer. Try again later.")
+        names = F.newly_listed(levi)
+        print("\n".join(names) if names else "nothing new in the last 30 days. Levi compares with the first time it read the list, so run this weekly.")
+        return
+    if a.company:
+        cid = _company(levi, a.company)["id"]
+        levi.score_company(cid)
+        rows = levi.db.leaderboard(cid=cid)
+    else:
+        rows = F.franchisors(levi, _thesis(levi, a))[:a.top]
+    if not rows:
+        sys.exit("no franchisors tracked yet")
+    print(F.to_md(F.run(levi, rows, ai=not a.no_ai and levi.llm.backend != "none", again=a.again)))
+
+
 def cmd_calibrate(a):
     from . import analysis as A
     try:
@@ -462,6 +489,11 @@ def main(argv=None):
     add("known", cmd_known, (["file"], {}), (["--source"], {"default": "CRM"}))
     add("fdd", cmd_fdd, CO, (["document"], {"help": "PDF, .txt or URL"}),
         (["--auv"], {"type": float, "help": "average unit revenue you read in Item 19"}))
+    add("filings", cmd_filings, (["company"], {"nargs": "?"}), T, (["--top"], {"type": int, "default": 20}),
+        (["--inbox"], {"metavar": "DIR", "help": "read the filings you saved in this folder"}),
+        (["--new"], {"action": "store_true", "help": "franchisors that newly appeared on Wisconsin's list"}),
+        (["--no-ai"], {"action": "store_true", "help": "free steps only (otherwise at most one LLM call per company)"}),
+        (["--again"], {"action": "store_true", "help": "also retry companies searched in the last 30 days"}))
     add("calibrate", cmd_calibrate, (["results"], {"help": "backtest_results.json"}))
     add("serve", cmd_serve, (["--port"], {"type": int, "default": 8765}))
     add("mcp", cmd_mcp, (["--allow-llm"], {"action": "store_true", "help": "expose tools that spend your LLM budget"}))
