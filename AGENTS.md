@@ -27,6 +27,8 @@ and it leaves an audit trail in `~/.levi/levi.db`.
    Pass on its browser list as is: a person must do that step, so never try to get past a registry's bot check yourself.
    Then `levi filings --inbox <folder>`, or `levi fdd "<Company>" <file or URL>` for one document.
    Filed numbers beat estimates. Repeat its warnings about anything it could not read.
+   Before presenting a shortlist, run `levi owner --top 20 --no-ai` (free). Tell the user which are already sold, with the link.
+   "No sale found" is not "independent": never say it is. If the user knows a flag is wrong, use `--not-sold "<reason>"`.
 9. Before suggesting contact, run `levi outreach "<Company>"` and read what it says to check first.
    Log what happened with `levi note`. Levi drafts, a person sends.
 

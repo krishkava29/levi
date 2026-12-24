@@ -144,6 +144,9 @@ def dossier_md(d: dict) -> str:
         if fdd["item19_lines"]:
             L += ["", "Item 19 lines to read (what outlets sell):", ""] + [f"    {x}" for x in fdd["item19_lines"]]
         L.append("")
+    if d.get("owner_check"):
+        from .owner import LABEL, lines
+        L += [f"## Ownership check: {LABEL[d['owner_check']['verdict']].lower()}", ""] + lines(d["owner_check"]) + [""]
     ck = d.get("checked")
     if ck and (ck["added"] or ck["held"]):
         from .fill import facts_md

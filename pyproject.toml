@@ -18,4 +18,4 @@ levi = "levi.cli:main"
 include = ["levi*"]
 
 [tool.setuptools.package-data]
-levi = ["theses/*.toml", "dashboard.html"]
+levi = ["theses/*.toml", "buyers.toml", "dashboard.html"]

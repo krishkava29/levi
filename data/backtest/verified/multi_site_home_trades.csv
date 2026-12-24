@@ -6,6 +6,7 @@
 # CONTROLS: independent, family-owned firms found by web search in the same area where possible. One or two searches each
 # found no sale. That is NOT proof: a quiet sale would be missed, and "family-owned" on a site proves nothing (three
 # candidates that say so turned out to be sold and were removed). source_url on a control is the page its ownership was read from.
+# On 2026-12-24 `levi owner` found none of the controls' websites on the pages of its 17 buyers. One shares a name with a Sila brand.
 # KNOWN BIAS: search favours well-marketed controls. Six controls have no local match and carry no pair_id.
 # Websites are today's addresses; a few bought companies may have used another one before the sale.
 name,website,city,region,category,outcome,event_date,pair_id,acquirer,source_url,notes

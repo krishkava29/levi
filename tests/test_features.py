@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from levi import analysis as A
-from levi import cli, collectors as C, digest as D, fdd, intel, lists, mcp, outreach as O
+from levi import cli, collectors as C, digest as D, fdd, intel, lists, mcp, outreach as O, owner
 from levi.config import Settings
 from levi.http import Http
 from levi.llm import LLM, LLMError
@@ -23,6 +23,7 @@ from levi.web import make_server
 
 ROOT = Path(__file__).resolve().parents[1]
 DAY = 86400
+REAL_READ_LISTS = owner.read_lists
 
 
 class Case(unittest.TestCase):
@@ -35,6 +36,9 @@ class Case(unittest.TestCase):
         self.levi = Levi(s, log=lambda m: None)
         self.addCleanup(self.levi.db.conn.close)
         self.db = self.levi.db
+        p = mock.patch.object(owner, "read_lists", lambda levi: [])  # no test reads the buyers' real pages
+        p.start()
+        self.addCleanup(p.stop)
 
     def co(self, name, **kw):
         cid = self.db.upsert_company({"name": name} | kw)

@@ -1,0 +1,90 @@
+# Buyers whose own pages say which companies they own. Levi reads these pages at most once a month and matches them
+# against tracked companies. Add your own in ~/.levi/buyers.toml, in the same format.
+#   brands   pages that list what the buyer owns (being linked there is proof)
+#   press    pages that list its announcements (Levi opens the matching one and checks it)
+#   backing  who owns the buyer, only where a public source says so
+# Last reviewed December 2026. A buyer that is missing here is a buyer Levi does not know about.
+
+[[buyer]]
+name = "Sila Services"
+backing = "Goldman Sachs Alternatives"
+brands = ["https://silaservices.com/brands/"]
+press = ["https://www.prnewswire.com/news/sila-services%2C-llc/"]
+
+[[buyer]]
+name = "Redwood Services"
+brands = ["https://redwoodservices.com/partners/"]
+
+[[buyer]]
+name = "P1 Service Group"
+backing = "The Edgewater Funds; River Sea Network"
+brands = ["https://p1servicegroup.com/our-brands/"]
+press = ["https://www.prnewswire.com/news/p1-service-group/"]
+
+[[buyer]]
+name = "Heartland Home Services"
+brands = ["https://heartlandhomeservices.com/brands"]
+press = ["https://www.prnewswire.com/news/heartland-home-services/"]
+
+[[buyer]]
+name = "TurnPoint Services"
+backing = "OMERS Private Equity"
+brands = ["https://www.turnpointservices.com/"]
+
+[[buyer]]
+name = "Friendly Group"
+brands = ["https://friendlygroup.com/partner-companies/"]
+
+[[buyer]]
+name = "Wrench Group"
+brands = ["https://wrenchgroup.com/brands"]
+
+[[buyer]]
+name = "Cascade Services"
+backing = "Trive Capital"
+brands = ["https://www.cascadeservices.com/brands/"]
+press = ["https://www.prnewswire.com/news/cascade-services/"]
+
+[[buyer]]
+name = "Any Hour Group"
+brands = ["https://anyhourgroup.com/partners/"]
+
+[[buyer]]
+name = "Liberty Service Partners"
+backing = "NorthCurrent Partners"
+brands = ["https://libertyservicepartners.com/partners"]
+press = ["https://www.prnewswire.com/news/liberty-service-partners/"]
+
+[[buyer]]
+name = "Legacy Service Partners"
+backing = "Gridiron Capital"
+brands = ["https://legacyservicepartners.com/partners/"]
+
+[[buyer]]
+name = "Blue Cardinal Home Services"
+backing = "Percheron Capital"
+brands = ["https://www.bluecardinalhomeservices.com/partner/"]
+
+[[buyer]]
+name = "Infinity Home Services"
+backing = "LightBay Capital; Freeman Spogli"
+brands = ["https://infinityhomeservices.com/Brands"]
+
+[[buyer]]
+name = "Exigent"
+brands = ["https://www.exigentmechanical.com/group-companies/"]
+
+[[buyer]]
+name = "Seacoast Service Partners"
+brands = ["https://seacoastservicepartners.com/"]
+
+# its own site refuses programs, so Levi reads only its press releases
+[[buyer]]
+name = "Southern Home Services"
+domain = "southernhomeservices.com"
+press = ["https://www.prnewswire.com/news/southern-home-services/"]
+
+[[buyer]]
+name = "The Master Trades Group"
+domain = "mastertradesgroup.com"
+press = ["https://www.prnewswire.com/news/the-master-trades-group/"]

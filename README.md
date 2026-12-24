@@ -40,6 +40,7 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 | Put companies side by side | `levi compare "Summer Moon Coffee" "Ziggi's Coffee"` |
 | Find lookalikes, already tracked or new | `levi similar "Branch Basics"`, add `--discover 10` to search the web (one LLM call) |
 | Find bolt-ons for a platform | `levi addons "Anchor Heating & Air"` |
+| See which companies were already sold | `levi owner --top 20 --no-ai` (free), or without `--no-ai` for one AI search each |
 | Find franchise filings, and sort the ones you save onto the right companies | `levi filings`, then `levi filings --inbox ~/Downloads` |
 | Replace a franchisor's estimates with filed numbers | `levi fdd "Perspire Sauna Studio" filing.pdf` |
 | Attach a published ranking | `levi ingest list.csv --source "Inc. 5000 2026"` |
@@ -53,6 +54,13 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 companies where they matter most. The model must give a page and a word-for-word quote. Levi then opens the page itself,
 and scores the fact only if the quote is there, contains the number and is recent enough. Anything else is listed under
 "not scored" with the reason and link, for you to check. This proves the page says it, not that the page is right.
+
+**Already sold?** Many companies still call themselves family-owned after a sale. `levi owner` checks the brand lists and
+press releases of 17 buyers (`levi/buyers.toml`, mostly home services), then the company's homepage, then does one AI search
+whose quote it verifies on the page. Every flag comes with its link, and a shown sale overrides a "family-owned" claim.
+A name match alone is marked "possible" and changes no score. "No sale found" never means independent. Add buyers in
+`~/.levi/buyers.toml`; undo a wrong flag with `levi owner "<Company>" --not-sold "<reason>"`. `levi run` and `levi watch`
+do the free buyer-list check for you.
 
 **Finding franchise filings.** `levi filings` looks for each tracked franchisor's newest filing on its own site,
 then by web search (with a SerpAPI key), then with one AI search per company (`--no-ai` skips it). It uses a filing only
