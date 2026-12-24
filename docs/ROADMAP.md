@@ -32,6 +32,8 @@ partner in front of a great founder-owned business earlier, with better informat
 - **Evidence filler** (`levi fill`). Asks for the missing facts that would move a score most, within the call budget, and scores only what Levi finds word for word on the cited page.
 - **Franchise filings** (`levi filings`). Finds openly hosted filings, matches companies to their legal names on Wisconsin's list, reads a folder of saved PDFs, and spots new franchisors and renewals. The registries checked in December 2026 (Wisconsin, Minnesota, California, Indiana, NASAA) don't let programs download, so that step stays with a person.
 
+- **Ownership checker** (`levi owner`). Compares companies with 17 buyers' own brand lists and press releases, then their homepage, then one checked AI search. A sale shown there overrides a "family-owned" claim. Next: more buyers outside home services, and following what each buyer does next.
+
 ## Next: highest ROI
 
 1. **Deeper FDD reading.** Parse Item 19 and more statement layouts.

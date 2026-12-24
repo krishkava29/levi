@@ -27,6 +27,7 @@
   levi note <company> <text>          log a note, call, email or meeting, with an optional follow-up date
   levi known <crm.csv>                load your CRM export so known companies stop showing up as discoveries
   levi filings [company]              find franchise filings, read the ones you save (--inbox DIR), list new franchisors (--new)
+  levi owner [company] [--top 20]     already sold? asks known buyers' own pages, then one checked AI search each (--no-ai: free)
   levi calibrate <results.json>       fit pillar weights to a backtest, and test whether they generalise
   levi serve                          dashboard on this computer
   levi mcp                            MCP server, so Claude, Codex or any assistant can use Levi
@@ -373,6 +374,29 @@ def cmd_filings(a):
     print(F.to_md(F.run(levi, rows, ai=not a.no_ai and levi.llm.backend != "none", again=a.again)))
 
 
+def cmd_owner(a):
+    from . import owner as OW
+    levi = _levi(a)
+    if a.company:
+        cid = _company(levi, a.company)["id"]
+        if a.not_sold:
+            try:
+                OW.dismiss(levi, cid, a.not_sold)
+            except ValueError as e:
+                sys.exit(str(e))
+            print("ok: Levi will not raise those pages for this company again")
+            return
+        rows = [{"id": cid}]
+    elif a.not_sold:
+        sys.exit("--not-sold needs a company")
+    else:
+        rows = levi.db.leaderboard(_thesis(levi, a), limit=a.top, include_passed=False)
+    if not rows:
+        sys.exit("no scored companies yet: run `levi score`")
+    r = OW.run(levi, rows, ai=not a.no_ai and levi.llm.backend != "none", again=a.again)
+    print(json.dumps(r, indent=2, default=str) if a.json else OW.to_md(r))
+
+
 def cmd_calibrate(a):
     from . import analysis as A
     try:
@@ -495,6 +519,11 @@ def main(argv=None):
         (["--new"], {"action": "store_true", "help": "franchisors that newly appeared on Wisconsin's list"}),
         (["--no-ai"], {"action": "store_true", "help": "free steps only (otherwise at most one LLM call per company)"}),
         (["--again"], {"action": "store_true", "help": "also retry companies searched in the last 30 days"}))
+    add("owner", cmd_owner, (["company"], {"nargs": "?"}), T, (["--top"], {"type": int, "default": 20}),
+        (["--no-ai"], {"action": "store_true", "help": "free steps only (otherwise at most one LLM call per company)"}),
+        (["--again"], {"action": "store_true", "help": "also repeat AI searches from the last 60 days"}),
+        (["--not-sold"], {"metavar": "REASON", "help": "you checked: the flagged sale is not this company"}),
+        (["--json"], {"action": "store_true"}))
     add("calibrate", cmd_calibrate, (["results"], {"help": "backtest_results.json"}))
     add("serve", cmd_serve, (["--port"], {"type": int, "default": 8765}))
     add("mcp", cmd_mcp, (["--allow-llm"], {"action": "store_true", "help": "expose tools that spend your LLM budget"}))

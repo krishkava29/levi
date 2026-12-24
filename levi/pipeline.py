@@ -18,7 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import collectors as C
-from . import intel
+from . import intel, owner
 from . import prompts as P
 from .config import Settings
 from .db import DB, slugify
@@ -304,6 +304,9 @@ class Levi:
         old = self.db.latest_signals(cid).get("_facts") or {}
         old.update({k: v for k, v in facts.items() if v is not None})
         self.db.snap(cid, "_facts", None, raw=old, source=source)
+        sale = self.db.latest_signals(cid).get("_owner") or {}
+        if sale.get("verdict") == "sold":  # a buyer's own page outweighs a "family-owned" claim read somewhere else
+            owner.assert_sold(self, cid, sale["evidence"][0])
 
     # ------------------------------------------------------------------ financials + scoring
     def financials(self, cid: int) -> dict:
@@ -335,8 +338,9 @@ class Levi:
             vals["revenue_confidence"] = fin["confidence"]
             pnl = fin["indicative_pnl"]
             vals["margin_profile"] = pnl.get("filed_net_margin", pnl["ebitda_margin"]) / 0.35
-        if "founder_owned" in vals:
+        if vals.get("founder_owned") is not None:
             vals["founder_owned"] = bool(vals["founder_owned"])
+        vals = {k: v for k, v in vals.items() if v is not None}
         return vals
 
     def score_company(self, cid: int):
@@ -371,6 +375,7 @@ class Levi:
             "memo": sig.get("_memo"),
             "fdd": sig.get("_fdd"),
             "checked": sig.get("_checked"),
+            "owner_check": sig.get("_owner"),
             "events": [{k: e[k] for k in ("kind", "title", "url", "ts")} for e in self.db.events(cid)][:30],
         }
 
@@ -384,6 +389,7 @@ class Levi:
             list(ex.map(lambda r: self.collect_free(r["id"]), rows))
         for r in rows:
             self.score_company(r["id"])
+        owner.run(self, rows, ai=False, deep=False)
         after = self.db.leaderboard(thesis, limit=100_000, include_passed=False)
         movers = sorted(({"name": r["name"], "alpha": r["alpha"], "delta": round(r["alpha"] - before[r["id"]], 1)}
                          for r in after if r["id"] in before), key=lambda m: -abs(m["delta"]))
@@ -404,9 +410,12 @@ class Levi:
         self.log("[3/6] free signal collection (0 tokens)")
         with ThreadPoolExecutor(max_workers=4) as ex:
             list(ex.map(lambda r: self.collect_free(r["id"]), rows))
-        self.log("[4/6] screening score")
+        self.log("[4/6] screening score, and which companies a known buyer already lists as its own")
         for r in rows:
             self.score_company(r["id"])
+        for c in owner.run(self, rows, ai=False, deep=False)["companies"]:
+            if c["verdict"] == "sold":
+                self.log(f"    already sold: {c['name']} ({c['evidence'][0]['buyer']})")
         shortlist = self.db.leaderboard(thesis["name"], by="score", limit=enrich_top, include_passed=False)
         self.log(f"[5/6] deep enrichment for top {len(shortlist)}")
         for r in shortlist:

@@ -12,6 +12,7 @@ from . import analysis as A
 from . import digest as D
 from . import fill as F
 from . import outreach as O
+from . import owner as OW
 from .db import STATUSES
 from .report import dossier_md, leaderboard_rows
 
@@ -70,6 +71,9 @@ def _tools(levi):
         c = cid(a)
         return F.to_md(F.fill(levi, levi.db.leaderboard(cid=c), probe=False))
 
+    def owner_check(a):
+        return OW.to_md(OW.run(levi, [{"id": cid(a)}], ai=False))
+
     # name -> (description, input properties, required, function, kind: read | write | llm)
     return {
         "levi_top": ("Ranked acquisition targets. Alpha = quality discounted by how known the company already is to buyers. "
@@ -93,6 +97,8 @@ def _tools(levi):
         "levi_hooks": ("Sourced reasons to contact a founder now, and anything to read first.", CO, ["company"],
                        lambda a: O.to_md(O.hooks(levi, cid(a))), "read"),
         "levi_collect": ("Refresh free public signals for one company (no LLM budget).", CO, ["company"], collect, "write"),
+        "levi_owner": ("Check known buyers' own pages for signs that a company was already sold (no LLM budget). 'No sale found' is not "
+                       "proof of independence; say so.", CO, ["company"], owner_check, "write"),
         "levi_set_status": ("Move a company through the pipeline.", CO | {"state": {"type": "string", "enum": STATUSES}},
                             ["company", "state"], status, "write"),
         "levi_add_note": ("Log a note, call, email or meeting.",

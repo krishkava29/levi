@@ -23,6 +23,10 @@ def build(levi, thesis: str | None = None, days: int = 7, min_delta: float = 2.0
         if e["kind"] in AVOID and e["company_id"] not in flagged:
             flagged[e["company_id"]] = KINDS[e["kind"]][0].lower()
 
+    for r in board:  # a sale shown on the buyer's own page does not expire like a headline
+        if (db.latest_signals(r["id"]).get("_owner") or {}).get("verdict") == "sold":
+            flagged[r["id"]] = "already sold"
+
     def row(r, **kw):
         return {"id": r["id"], "name": r["name"], "alpha": r["alpha"], "status": r["status"],
                 "warning": flagged.get(r["id"])} | kw

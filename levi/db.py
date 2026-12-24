@@ -240,6 +240,14 @@ class DB:
         self.conn.commit()
         return cur.rowcount > 0
 
+    def drop_event(self, cid: int, kind: str, key: str) -> None:
+        self.conn.execute("DELETE FROM events WHERE ukey=?", (f"{cid}|{kind}|{key}",))
+        self.conn.commit()
+
+    def set_ownership(self, cid: int, ownership: str | None) -> None:
+        self.conn.execute("UPDATE companies SET ownership=? WHERE id=?", (ownership, cid))
+        self.conn.commit()
+
     def events(self, cid: int | None = None, since: float = 0, thesis: str | None = None) -> list[dict]:
         q = """SELECT e.*, c.name, c.status, c.thesis FROM events e JOIN companies c ON c.id=e.company_id
                WHERE e.ts>=? AND (? IS NULL OR e.company_id=?) AND (? IS NULL OR c.thesis=?) ORDER BY e.ts DESC"""

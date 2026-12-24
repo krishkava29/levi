@@ -33,6 +33,9 @@ def hooks(levi, cid: int) -> dict:
     out.sort(key=lambda x: -x[0])
     in_crm = levi.db.known_matcher()(row["name"], row["website"])
     before = [f"{e['title']} ({e['url'] or 'no link'})" for e in events if e["kind"] in ("sale_process", "sold", "raised", "trouble")]
+    sale = sig.get("_owner") or {}
+    before += [f"{e['buyer']}: {e['says']} ({e['url'] or 'no link'})" for e in sale.get("evidence") or []
+               if not any(e["url"] and e["url"] in b for b in before)]
     return {"company": row["name"], "hooks": [h for _, h in out[:6]], "read_first": before,
             "already_in_crm": in_crm, "history": [{k: t[k] for k in ("kind", "body", "ts")} for t in levi.db.touches(cid)][:10]}
 
