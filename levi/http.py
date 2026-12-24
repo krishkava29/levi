@@ -1,11 +1,13 @@
 """Tiny cached HTTP client (stdlib only)."""
 from __future__ import annotations
 
-import gzip
+import http.client
+import ipaddress
 import json
 import re
 import threading
 import time
+import zlib
 import urllib.error
 import urllib.request
 import urllib.robotparser
@@ -30,6 +32,81 @@ MIN_GAP_SECONDS = 1.0  # at most one request per second to any one site
 HOST_GAP = {"api.gdeltproject.org": 5.5,  # GDELT asks for at most one request every five seconds
             "web.archive.org": 4.5}  # the Internet Archive blocks addresses that go much faster than 15 a minute
 MAX_DOWNLOAD = 80_000_000
+
+
+MAX_PAGE = 20_000_000  # bytes, after unpacking
+
+
+class Inside(OSError):
+    """The address leads into a private network. Levi reads the public web only."""
+
+
+def _check(ip: str) -> None:
+    a = ipaddress.ip_address(ip.split("%")[0])
+    a = getattr(a, "ipv4_mapped", None) or a
+    if not a.is_global or a.is_multicast:
+        raise Inside(f"{ip} is not a public address")
+
+
+def _guarded(base):
+    class Guarded(base):
+        def connect(self):
+            super().connect()
+            if self.host not in _proxies():
+                try:  # the address really connected to, so neither a redirect nor changing DNS can get around it
+                    _check(self.sock.getpeername()[0])
+                except Inside:
+                    self.close()
+                    raise
+    return Guarded
+
+
+def _proxies() -> set:
+    return {urlparse(p if "//" in p else "//" + p).hostname for p in urllib.request.getproxies().values()}
+
+
+class _Http(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        _refuse_inside(req)
+        return self.do_open(_guarded(http.client.HTTPConnection), req)
+
+
+class _Https(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        _refuse_inside(req)
+        return self.do_open(_guarded(http.client.HTTPSConnection), req, context=self._context)
+
+
+def _refuse_inside(req) -> None:
+    """Before a proxy gets the request: the proxy may stand inside the network and reach what we must not."""
+    host = (urlparse(req.full_url).hostname or "").rstrip(".").lower()
+    try:
+        _check(host)
+    except Inside:
+        raise
+    except ValueError:  # a name, not an address
+        if "." not in host or host.endswith((".localhost", ".local", ".internal", ".lan", ".home.arpa")):
+            raise Inside(f"{host} is not a public name") from None
+
+
+def _open(req, timeout: float):
+    """urlopen for the public web: http(s) only (never file: or ftp:), and never into a private network."""
+    global _opener
+    if urlparse(req.full_url).scheme not in ("http", "https"):
+        raise Inside("only http and https pages can be read")
+    if _opener is None:
+        _opener = urllib.request.OpenerDirector()
+        for h in (urllib.request.ProxyHandler, _Http, _Https, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPRedirectHandler,
+                  urllib.request.HTTPErrorProcessor, urllib.request.UnknownHandler):
+            _opener.add_handler(h())
+    return _opener.open(req, timeout=timeout)
+
+
+_opener = None
+
+
+class Cancelled(BaseException):
+    """Someone pressed Stop. Not an Exception, so no "carry on without this source" handler swallows it."""
 
 
 class Http:
@@ -57,8 +134,8 @@ class Http:
             try:
                 req = urllib.request.Request(f"{u.scheme}://{host}/robots.txt",
                                              headers={"User-Agent": self.s.user_agent})
-                with urllib.request.urlopen(req, timeout=10) as r:
-                    rp.parse(r.read().decode("utf-8", "replace").splitlines())
+                with _open(req, timeout=10) as r:
+                    rp.parse(r.read(500_000).decode("utf-8", "replace").splitlines())
             except urllib.error.HTTPError as e:
                 # 401/403 on robots.txt means "keep out"; a missing file means no rules
                 rp = None if e.code in (401, 403) else "open"
@@ -88,6 +165,7 @@ class Http:
         return "did not answer, treated as unknown: " + ", ".join(parts) if parts else ""
 
     secrets: set = set()
+    stop = None  # a threading.Event: set, it ends the job at the next request
 
     def add_secret(self, value: str | None) -> None:
         if value:
@@ -95,6 +173,8 @@ class Http:
 
     def get(self, url: str, *, headers: dict | None = None, data: bytes | None = None,
             cache_days: float | None = None, timeout: int = 20, only_json: bool = False) -> tuple[int, str]:
+        if self.stop and self.stop.is_set():
+            raise Cancelled
         ttl = self.s.http_cache_days if cache_days is None else cache_days
         key = DB.key("http", url, headers, data)
         if ttl > 0:
@@ -109,10 +189,10 @@ class Http:
         h.update(headers or {})
         req = urllib.request.Request(url, headers=h, data=data)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                body = r.read()
-                if r.headers.get("Content-Encoding") == "gzip":
-                    body = gzip.decompress(body)
+            with _open(req, timeout=timeout) as r:
+                body = r.read(MAX_PAGE)
+                if r.headers.get("Content-Encoding") == "gzip":  # a small file can unpack to gigabytes: stop at the limit
+                    body = zlib.decompressobj(31).decompress(body, MAX_PAGE)
                 status, text = r.status, body.decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
             status, text = e.code, ""
@@ -142,7 +222,7 @@ class Http:
             return False
         self._pace(urlparse(url).netloc.lower())
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": self.s.user_agent}),
+            with _open(urllib.request.Request(url, headers={"User-Agent": self.s.user_agent}),
                                         timeout=timeout) as r:
                 body = r.read(MAX_DOWNLOAD + 1)
         except Exception:

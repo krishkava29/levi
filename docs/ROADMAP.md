@@ -34,6 +34,14 @@ partner in front of a great founder-owned business earlier, with better informat
 
 - **Ownership checker** (`levi owner`). Compares companies with 17 buyers' own brand lists and press releases, then their homepage, then one checked AI search. A sale shown there overrides a "family-owned" claim. Next: more buyers outside home services, and following what each buyer does next.
 
+## Shipped in v1.0
+
+- **A web app for a team.** Accounts and roles, saved views with new-match counts, tags, owners, bulk changes, imports and exports, background jobs, schedules, API tokens and a history. Deployment with https, backups and upgrades: [DEPLOY.md](DEPLOY.md).
+
+**Where the paid products are ahead** (Grata, Sourcescrub, Inven), and code alone will not close it: a licensed database of
+millions of companies with contacts, live CRM sync, single sign-on, and security audits. Levi finds companies per thesis
+instead, and shows the evidence behind every number.
+
 ## Next: highest ROI
 
 1. **Deeper FDD reading.** Parse Item 19 and more statement layouts.
@@ -48,7 +56,7 @@ partner in front of a great founder-owned business earlier, with better informat
 7. **Outreach sequencing** and reply tracking.
 8. **Alternative-data connectors** (bring your own license): Similarweb traffic, bill-of-lading import volumes (CPG), card-spend panels, app rankings, Placer.ai foot traffic, Meta Ad Library.
 9. **Government data spine.** PPP payroll baselines, UCC liens, trademark filings, building and liquor permits, health inspections and court records.
-10. **Team mode.** A shared database, coverage assignment, IC-ready one-pagers, and an audit trail for every number.
+10. **Single sign-on**, and private lists inside one team.
 11. **Opt-in network effect.** Anonymized signal snapshots pooled across Levi users make velocity data denser over time.
 
 ## Guardrails (part of the product, not an afterthought)

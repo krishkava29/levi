@@ -2,6 +2,7 @@
 which companies look alike, and which would bolt on to a platform."""
 from __future__ import annotations
 
+import heapq
 import json
 import math
 import re
@@ -134,24 +135,34 @@ def _profile_match(a: dict, b: dict) -> float | None:
 
 
 def similar(levi, cid: int, limit: int = 10) -> list[dict]:
-    rows = [dict(r) for r in levi.db.companies()]
+    def build():
+        rows = [dict(r) for r in levi.db.companies()]
+        return rows, _tfidf(rows), {}
+    rows, vec, vals = levi.db.remember("similar", build)
     me = next(r for r in rows if r["id"] == cid)
-    vec = _tfidf(rows)
     mine = signal_values(levi, cid)
     alpha = levi.db.scores_at(float("inf"))
-    out = []
-    for r in rows:
+    near, out, best = [], [], []  # best: the top similarities so far, lowest first
+    for i, r in enumerate(rows):
         if r["id"] == cid:
             continue
         shared = {w: x * vec[r["id"]][w] for w, x in vec[cid].items() if w in vec[r["id"]]}
         text = sum(shared.values())
         model = 1.0 if r["model"] and r["model"] == me["model"] else 0.0
-        prof = _profile_match(mine, signal_values(levi, r["id"]))
-        sim = 0.6 * text + 0.2 * model + 0.2 * (prof if prof is not None else 0.5)
+        near.append((0.6 * text + 0.2 * model, i, r, shared, text, model))
+    near.sort(key=lambda x: (-x[0], x[1]))
+    for base, i, r, shared, text, model in near:
+        if len(best) == limit and base + 0.2 < best[0] - 0.001:
+            break  # even a perfect signal match could not lift this one, or any after it, into the list
+        if r["id"] not in vals:
+            vals[r["id"]] = signal_values(levi, r["id"])
+        prof = _profile_match(mine, vals[r["id"]])
+        sim = base + 0.2 * (prof if prof is not None else 0.5)
+        (heapq.heappush if len(best) < limit else heapq.heappushpop)(best, sim)
         why = [w for w, _ in sorted(shared.items(), key=lambda kv: -kv[1])[:4]]
-        out.append({"id": r["id"], "name": r["name"], "similarity": round(sim, 3), "alpha": alpha.get(r["id"]),
-                    "category": r["category"], "status": r["status"], "same_model": bool(model), "text": round(text, 3), "shared_words": why})
-    return sorted(out, key=lambda x: -x["similarity"])[:limit]
+        out.append((round(sim, 3), i, {"id": r["id"], "name": r["name"], "similarity": round(sim, 3), "alpha": alpha.get(r["id"]),
+                    "category": r["category"], "status": r["status"], "same_model": bool(model), "text": round(text, 3), "shared_words": why}))
+    return [x[2] for x in sorted(out, key=lambda x: (-x[0], x[1]))[:limit]]
 
 
 # ---------------------------------------------------------------- add-ons for a platform

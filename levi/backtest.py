@@ -34,10 +34,10 @@ import re
 import time
 import urllib.parse
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
-from .collectors import ATS_PATTERNS, FINANCE_ROLE, parse_homepage
+from .collectors import FINANCE_ROLE, parse_homepage
 from .db import domain_of
 from .http import Http
 from .scoring import bayesian_rating, score

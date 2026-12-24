@@ -29,7 +29,9 @@
   levi filings [company]              find franchise filings, read the ones you save (--inbox DIR), list new franchisors (--new)
   levi owner [company] [--top 20]     already sold? asks known buyers' own pages, then one checked AI search each (--no-ai: free)
   levi calibrate <results.json>       fit pillar weights to a backtest, and test whether they generalise
-  levi serve                          dashboard on this computer
+  levi serve                          the web app, on this computer (--public-url for a team: docs/DEPLOY.md)
+  levi user add <email> --role admin  accounts for the web app (also: list, reset, off, on)
+  levi backup <file>                  a safe copy of the database, even while Levi runs (restore puts one back)
   levi mcp                            MCP server, so Claude, Codex or any assistant can use Levi
   levi usage                          LLM calls, cache hits, chars in/out
 """
@@ -92,10 +94,17 @@ def cmd_doctor(a):
     print(f"backend          {s.resolved_backend()}  (LEVI_BACKEND={s.backend})")
     print(f"codex on PATH    {'yes' if shutil.which('codex') else 'no  -> npm i -g @openai/codex && codex login'}")
     print(f"GOOGLE_PLACES    {'set' if s.google_places_key else 'not set (review rating/count signals off)'}")
+    print(f"accounts         {_accounts(s)}")
     print(f"SERPAPI          {'set' if s.serpapi_key else 'not set (Google rank + Trends signals off)'}")
     print(f"pdftotext        {'yes' if shutil.which('pdftotext') else 'no (needed only by `levi fdd` for PDFs: install poppler)'}")
     print(f"SLACK_WEBHOOK    {'set' if os.environ.get('SLACK_WEBHOOK_URL') else 'not set (needed only by `levi digest --slack`)'}")
     print(f"LLM call budget  {s.max_llm_calls} per run")
+
+
+def _accounts(s) -> str:
+    from .auth import Auth
+    n = len([u for u in Auth(Levi(s).db).users() if not u["disabled"]])
+    return f"{n} (the web app asks everyone to sign in)" if n else "none (the web app answers this computer only, without a password)"
 
 
 def cmd_signals(a):
@@ -107,8 +116,8 @@ def cmd_signals(a):
 
 def cmd_run(a):
     levi = _levi(a)
-    rows = levi.run(a.thesis, discover=not a.no_discover, enrich_top=a.enrich_top, memo_top=a.memo_top,
-                    per_angle=a.per_angle)
+    levi.run(a.thesis, discover=not a.no_discover, enrich_top=a.enrich_top, memo_top=a.memo_top,
+             per_angle=a.per_angle)
     print(table(leaderboard_rows(levi, _thesis(levi, a), limit=a.limit, include_passed=False)))
     print(f"\n{levi.llm.calls} LLM calls this run (budget {levi.s.max_llm_calls}).", file=sys.stderr)
     _quiet(levi)
@@ -416,16 +425,71 @@ def cmd_calibrate(a):
 
 
 def cmd_serve(a):
+    import signal
+    import threading
+
     from .web import make_server
+    levi = _levi(a)
     try:
-        srv = make_server(_levi(a), a.port)
+        srv = make_server(levi, a.port, a.host, a.public_url)
+    except ValueError as e:
+        sys.exit(str(e))
     except OSError as e:
         sys.exit(f"could not open port {a.port}: {e.strerror}. Try --port {a.port + 1}")
-    print(f"Levi is at http://127.0.0.1:{srv.server_port}  (this computer only; Ctrl+C to stop)")
+    if not srv.api.jobs.start():
+        print("another Levi is already doing the background work on this folder, so this one only shows pages", file=sys.stderr)
+
+    def end(*_):  # serve_forever must be stopped from another thread
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+    signal.signal(signal.SIGTERM, end)
+    signal.signal(signal.SIGINT, end)
+    print(f"Levi is at {a.public_url or f'http://127.0.0.1:{srv.server_port}  (this computer only; Ctrl+C to stop)'}", flush=True)
+    if a.public_url and not srv.api.auth.any_users():
+        print("Nobody has an account yet. Run: levi user add you@example.com --role admin", flush=True)
+    srv.serve_forever()
+    srv.server_close()
+    srv.api.jobs.close()  # lets the running job save where it was
+
+
+def cmd_user(a):
+    from .auth import Auth, AuthError
+    db = _levi(a).db
+    auth, me = Auth(db), {"id": None, "name": "command line"}
+    if a.action == "list":
+        for u in auth.users():
+            print(f"{u['email']:<36} {u['role']:<8} {'turned off' if u['disabled'] else ''}")
+        return
+    if not a.email:
+        sys.exit("which email?")
     try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        srv.server_close()
+        if a.action == "add":
+            pw = auth.add_user(a.email, a.name or a.email.split("@")[0], a.role)
+        else:
+            u = db.one("SELECT id FROM users WHERE email=?", a.email.strip().lower())
+            if not u:
+                sys.exit(f"nobody has an account for {a.email}")
+            if a.action == "reset":
+                pw = auth.reset_password(u["id"])
+            else:
+                auth.update_user(u["id"], disabled=a.action == "off")
+                pw = None
+    except AuthError as e:
+        sys.exit(str(e))
+    db.log_action(me, f"account: {a.action}", a.email)
+    print(f"password: {pw}\nIt is shown once. They choose their own at the first sign-in." if pw else "ok")
+
+
+def cmd_backup(a):
+    print(f"saved {_levi(a).db.backup(Path(a.file))}")
+
+
+def cmd_restore(a):
+    from .jobs import restore
+    try:
+        kept = restore(Settings().home, Path(a.file))
+    except ValueError as e:
+        sys.exit(str(e))
+    print("restored" + (f". What was there before is kept in {kept}" if kept else ""))
 
 
 def cmd_mcp(a):
@@ -525,7 +589,12 @@ def main(argv=None):
         (["--not-sold"], {"metavar": "REASON", "help": "you checked: the flagged sale is not this company"}),
         (["--json"], {"action": "store_true"}))
     add("calibrate", cmd_calibrate, (["results"], {"help": "backtest_results.json"}))
-    add("serve", cmd_serve, (["--port"], {"type": int, "default": 8765}))
+    add("serve", cmd_serve, (["--port"], {"type": int, "default": 8765}), (["--host"], {"default": "127.0.0.1"}),
+        (["--public-url"], {"default": os.environ.get("LEVI_PUBLIC_URL") or None, "help": "https address your team uses; turns on accounts (docs/DEPLOY.md)"}))
+    add("user", cmd_user, (["action"], {"choices": ["add", "list", "reset", "off", "on"]}), (["email"], {"nargs": "?"}),
+        (["--name"], {}), (["--role"], {"default": "analyst", "choices": ["viewer", "analyst", "admin"]}))
+    add("backup", cmd_backup, (["file"], {}))
+    add("restore", cmd_restore, (["file"], {}))
     add("mcp", cmd_mcp, (["--allow-llm"], {"action": "store_true", "help": "expose tools that spend your LLM budget"}))
     add("doctor", cmd_doctor)
     add("theses", lambda a: print("\n".join(list_theses())))

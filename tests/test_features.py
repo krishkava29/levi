@@ -176,7 +176,7 @@ class TellTests(Case):
     def test_refusing_sources_are_named(self):
         http = Http(self.levi.s, self.db)
         err = urllib.error.HTTPError("u", 429, "slow down", {}, None)
-        with mock.patch("urllib.request.urlopen", side_effect=err), mock.patch("time.sleep"):
+        with mock.patch("levi.http._open", side_effect=err), mock.patch("time.sleep"):
             http.json("https://en.wikipedia.org/w/api.php")
         self.assertIn("en.wikipedia.org (rate limited, 1x)", http.quiet_sources())
 
@@ -381,7 +381,7 @@ class RunTests(Case):
         reply = mock.MagicMock(status=200, headers={})
         reply.__enter__.return_value = reply
         reply.read.side_effect = [b"Please limit requests", b'{"articles": []}']
-        with mock.patch("urllib.request.urlopen", return_value=reply), mock.patch("time.sleep"):
+        with mock.patch("levi.http._open", return_value=reply), mock.patch("time.sleep"):
             self.assertIsNone(http.json("https://api.gdeltproject.org/x"))
             self.assertEqual(http.json("https://api.gdeltproject.org/x"), {"articles": []})
 

@@ -61,6 +61,30 @@ CREATE TABLE IF NOT EXISTS usage (
 """
 
 
+# Applied in order, once each, on top of SCHEMA. Never edit one that has shipped: add another.
+MIGRATIONS: list[list[str]] = [
+    [   # 1: accounts, background jobs, saved views, tags
+        """CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL,
+             pw TEXT NOT NULL, must_change INTEGER DEFAULT 1, disabled INTEGER DEFAULT 0, created REAL, last_login REAL)""",
+        "CREATE TABLE sessions (hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created REAL, seen REAL)",
+        "CREATE TABLE tokens (id INTEGER PRIMARY KEY, hash TEXT UNIQUE NOT NULL, user_id INTEGER NOT NULL, name TEXT, created REAL, used REAL)",
+        "CREATE TABLE audit (id INTEGER PRIMARY KEY, ts REAL, user_id INTEGER, who TEXT, action TEXT, target TEXT, detail TEXT)",
+        """CREATE TABLE jobs (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, params JSON, status TEXT NOT NULL, who TEXT, user_id INTEGER,
+             created REAL, started REAL, finished REAL, log TEXT DEFAULT '', result TEXT, calls INTEGER DEFAULT 0)""",
+        """CREATE TABLE schedules (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, params JSON, every TEXT NOT NULL, weekday INTEGER, hour INTEGER,
+             next_run REAL, who TEXT, last_job INTEGER)""",
+        "CREATE TABLE views (id INTEGER PRIMARY KEY, name TEXT NOT NULL, filters JSON, user_id INTEGER, who TEXT, created REAL)",
+        "CREATE TABLE view_seen (view_id INTEGER, user_id INTEGER, ids JSON, PRIMARY KEY (view_id, user_id))",
+        "CREATE TABLE tags (company_id INTEGER, tag TEXT, PRIMARY KEY (company_id, tag))",
+        "ALTER TABLE companies ADD COLUMN assignee INTEGER",
+        "ALTER TABLE touches ADD COLUMN who TEXT",
+        "CREATE INDEX snap_by_signal ON snapshots (signal, company_id, ts)",
+        "CREATE INDEX events_by_ts ON events (ts)",
+        "CREATE INDEX touches_by_company ON touches (company_id, ts)",
+    ],
+]
+
+
 class _Rows(list):
     def fetchone(self):
         return self[0] if self else None
@@ -119,12 +143,108 @@ def core_name(name: str) -> frozenset:
 
 class DB:
     def __init__(self, path: Path):
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fresh = not path.exists()
+        self.path = path
+        self._memory, self._memory_stamp, self._memory_lock = {}, None, threading.RLock()
         # collectors run in threads; one connection guarded by a lock is plenty for this write volume
         self.conn = _Locked(sqlite3.connect(str(path), check_same_thread=False, timeout=30))
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")  # dashboard, MCP server and CLI can share one file
+        if fresh:
+            path.chmod(0o600)  # deal data, password hashes: nobody else's business on a shared machine
+        version = self.version()
+        if version > len(MIGRATIONS):
+            raise RuntimeError(f"{path} was written by a newer Levi (data version {version}, this one knows {len(MIGRATIONS)}). Upgrade Levi.")
         self.conn.executescript(SCHEMA)
+        if version < len(MIGRATIONS):
+            if not fresh and self.conn.execute("SELECT 1 FROM companies LIMIT 1").fetchone():
+                keep = path.with_name(f"{path.name}.before-v{len(MIGRATIONS)}")
+                if not keep.exists():
+                    self.backup(keep)
+            self._migrate()
+
+    def version(self) -> int:
+        return self.conn.execute("PRAGMA user_version").fetchone()[0]
+
+    def _migrate(self) -> None:
+        with self.conn._l:
+            self.conn.execute("BEGIN IMMEDIATE")  # two processes may start at once: the second finds the work done
+            try:
+                for n, steps in enumerate(MIGRATIONS[self.version():], self.version() + 1):
+                    for sql in steps:
+                        self.conn.execute(sql)
+                    self.conn.execute(f"PRAGMA user_version={n}")
+                self.conn.commit()
+            except BaseException:
+                self.conn.rollback()
+                raise
+
+    def backup(self, dest: Path) -> Path:
+        """A consistent copy, safe while Levi is running. Checked before it takes its final name."""
+        dest = Path(dest)
+        dest.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        part = dest.with_name(dest.name + ".part")
+        part.unlink(missing_ok=True)
+        out = sqlite3.connect(str(part))
+        try:
+            part.chmod(0o600)
+            self.conn.backup(out)
+            out.execute("PRAGMA journal_mode=DELETE")  # one self-contained file, no -wal beside it
+            if out.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise RuntimeError("the backup did not pass its integrity check")
+        finally:
+            out.close()
+        part.replace(dest)
+        return dest
+
+    def housekeep(self) -> None:
+        """Drop what nobody will read again. Company data, scores and the audit log are never touched."""
+        day = time.time() - 86400
+        for sql, days in (("DELETE FROM cache WHERE ts<?", 180), ("DELETE FROM sessions WHERE seen<?", 30),
+                          ("DELETE FROM jobs WHERE finished<?", 180)):
+            self.conn.execute(sql, (day - days * 86400,))
+        self.conn.commit()
+
+    # ------------------------------------------------------------ small helpers for the web app
+    def remember(self, name: str, build, seconds: float = 60):
+        """build()'s answer, reused until this or any other process changes the database. Treat it as read-only."""
+        with self._memory_lock:  # twelve people opening the board build it once, not twelve times
+            stamp = (self.conn.execute("PRAGMA data_version").fetchone()[0], self.conn.total_changes)
+            if self._memory_stamp != stamp:
+                self._memory.clear()
+                self._memory_stamp = stamp
+            kept = self._memory.get(name)
+            if not kept or time.time() - kept[0] > seconds:
+                kept = self._memory[name] = (time.time(), build())
+            return kept[1]
+
+    def all(self, sql: str, *args) -> list[dict]:
+        return [dict(r) for r in self.conn.execute(sql, args)]
+
+    def one(self, sql: str, *args) -> dict | None:
+        r = self.conn.execute(sql, args).fetchone()
+        return dict(r) if r else None
+
+    def write(self, sql: str, *args) -> sqlite3.Cursor:
+        with self.conn._l:
+            cur = self.conn.execute(sql, args)
+            self.conn.commit()
+            return cur
+
+    def log_action(self, user: dict, action: str, target: str = "", detail: str = "") -> None:
+        self.write("INSERT INTO audit (ts,user_id,who,action,target,detail) VALUES (?,?,?,?,?,?)",
+                   time.time(), user.get("id"), user.get("name"), action, target, detail[:500])
+
+    def set_tag(self, cid: int, tag: str, on: bool = True) -> None:
+        self.write("INSERT OR IGNORE INTO tags VALUES (?,?)" if on else "DELETE FROM tags WHERE company_id=? AND tag=?", cid, tag)
+
+    def delete_company(self, cid: int) -> None:
+        with self.conn._l:
+            for table in ("snapshots", "scores", "places", "events", "touches", "tags"):
+                self.conn.execute(f"DELETE FROM {table} WHERE company_id=?", (cid,))
+            self.conn.execute("DELETE FROM companies WHERE id=?", (cid,))
+            self.conn.commit()
 
     # ------------------------------------------------------------ cache
     @staticmethod
@@ -253,9 +373,9 @@ class DB:
                WHERE e.ts>=? AND (? IS NULL OR e.company_id=?) AND (? IS NULL OR c.thesis=?) ORDER BY e.ts DESC"""
         return [dict(r) for r in self.conn.execute(q, (since, cid, cid, thesis, thesis))]
 
-    def add_touch(self, cid: int, kind: str, body: str, due: float | None = None) -> None:
-        self.conn.execute("INSERT INTO touches (company_id,kind,body,due,ts) VALUES (?,?,?,?,?)",
-                          (cid, kind, body, due, time.time()))
+    def add_touch(self, cid: int, kind: str, body: str, due: float | None = None, who: str | None = None) -> None:
+        self.conn.execute("INSERT INTO touches (company_id,kind,body,due,ts,who) VALUES (?,?,?,?,?,?)",
+                          (cid, kind, body, due, time.time(), who))
         self.conn.commit()
 
     def touches(self, cid: int | None = None) -> list[dict]:

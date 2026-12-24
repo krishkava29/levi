@@ -32,6 +32,9 @@ and it leaves an audit trail in `~/.levi/levi.db`.
 9. Before suggesting contact, run `levi outreach "<Company>"` and read what it says to check first.
    Log what happened with `levi note`. Levi drafts, a person sends.
 
+10. If the user wants a browser or a team set-up, use `levi serve` and docs/DEPLOY.md. Do not create accounts or change
+   roles (`levi user`) unless asked, and never repeat a printed password anywhere but to the person who asked for it.
+
 ## Rules
 
 - Never invent revenue, EBITDA or ownership. Private-company financials are **estimates**. Always show

@@ -30,11 +30,20 @@ from .scoring import bayesian_rating, revenue_fit, score
 THESIS_DIR = Path(__file__).parent / "theses"
 
 
+def thesis_file(name_or_path: str) -> Path | None:
+    """The thesis file this names, or None for free text. A phrase that is also a folder name is still a phrase."""
+    for p in (Path(name_or_path), THESIS_DIR / f"{name_or_path.replace('-', '_')}.toml"):
+        try:
+            if p.suffix == ".toml" and p.is_file():
+                return p
+        except (OSError, ValueError):  # longer than a file name can be
+            pass
+    return None
+
+
 def load_thesis(name_or_path: str) -> dict:
-    p = Path(name_or_path)
-    if not p.exists():
-        p = THESIS_DIR / f"{name_or_path.replace('-', '_')}.toml"
-    if not p.exists():
+    p = thesis_file(name_or_path)
+    if not p:
         # free-text thesis: let the user just type what they want
         return {"name": slugify(name_or_path)[:40] or "adhoc", "description": name_or_path,
                 "geo": "United States", "revenue_band": [5e6, 100e6], "model": "default",
@@ -61,8 +70,7 @@ class Levi:
     def thesis(self, name: str) -> dict:
         """Built-in thesis, file, saved ad-hoc thesis, or free text - in that order."""
         t = load_thesis(name)
-        builtin = Path(name).exists() or (THESIS_DIR / f"{name.replace('-', '_')}.toml").exists()
-        return t if builtin else (self.db.thesis(t["name"]) or t)
+        return t if thesis_file(name) else (self.db.thesis(t["name"]) or t)
 
     # ------------------------------------------------------------------ discover
     def discover(self, thesis: dict, per_angle: int = 8, angles: list[str] | None = None) -> list[int]:

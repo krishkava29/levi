@@ -20,7 +20,7 @@ levi show "Branch Basics" --md               # full dossier
 levi run multi-site-services                 # discover -> AI probe -> collect -> score -> enrich -> memo
 levi run "independent veterinary clinics in Texas" --max-llm-calls 25
 levi backtest data/backtest/verified/multi_site_home_trades.csv   # would Levi have flagged past PE deals early?
-levi serve                                   # the same data as a dashboard on this computer
+levi serve                                   # the web app, on this computer
 ```
 
 Or just open `codex` in this repo and ask, for example "find me founder-owned HVAC companies in Florida
@@ -34,7 +34,7 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 
 | You want to | Command |
 |---|---|
-| See targets, pipeline and this week's changes in a browser | `levi serve` |
+| Do all of this in a browser, alone or as a team | `levi serve`, see below |
 | Know why a company scores as it does, and which missing fact matters most | `levi explain "Branch Basics"` |
 | Look up the missing facts that matter most | `levi fill --plan` to see the questions, then `levi fill --top 20` (about one LLM call per company) |
 | Put companies side by side | `levi compare "Summer Moon Coffee" "Ziggi's Coffee"` |
@@ -91,7 +91,23 @@ args = ["mcp"]
 
 Tools that spend your LLM budget are hidden unless you start it with `levi mcp --allow-llm`.
 
-**Privacy.** The dashboard only answers this computer, and everything is stored in `~/.levi/levi.db`.
+## The web app
+
+`levi serve` opens Levi in a browser: search and filter, saved views that count new matches, tags, a pipeline, notes with
+follow-ups, and a page per company with its evidence and sources. Finding companies, research, ownership checks and memos
+start from a button, run in the background with a log and a Stop button, and can run on a schedule.
+
+**Alone**, it answers only your computer and needs no password. **As a team**, `docker compose up -d` runs it on your own
+server with https, accounts, three roles, a history of who changed what, and daily backups:
+
+- [docs/DEPLOY.md](docs/DEPLOY.md): setting it up, backups, upgrades, troubleshooting, limits
+- [docs/API.md](docs/API.md): the same data for your scripts
+- [SECURITY.md](SECURITY.md): what is protected, and what is not
+
+Everything is stored in one SQLite file. Measured with 5,000 companies on a 4-core machine: the list answers in about 10 ms, a company page
+in about 50 ms, and with 12 people clicking at once the slowest request took 0.3 s.
+
+**Privacy.** Your data stays in `~/.levi/levi.db`, or on your own server. Questions and evidence go to the AI provider you choose.
 
 ## How it works
 

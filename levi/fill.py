@@ -286,7 +286,7 @@ def probe_theses(levi, rows: list[dict]) -> list[tuple[dict, int]]:
 def fill(levi, rows: list[dict], limit: int = 6, probe: bool = True, collect: bool = True, retry_days: float = RETRY_DAYS) -> dict:
     """rows: leaderboard rows. Works down from the most valuable gaps until done or out of budget."""
     before = {r["id"]: (r["alpha"], r["coverage"]) for r in rows}
-    touched, stopped = set(), None
+    stopped = None
     if collect:
         for r in rows:
             if not _collected_recently(levi, r["id"]):

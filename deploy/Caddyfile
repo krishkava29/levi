@@ -1,0 +1,8 @@
+# Caddy gets and renews the certificate by itself. For a private network without public DNS, add `tls internal`.
+{$LEVI_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 6MB
+	}
+	reverse_proxy levi:8765
+}

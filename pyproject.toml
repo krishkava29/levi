@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "levi"
-version = "0.2.0"
+dynamic = ["version"]
 description = "Levi: a momentum-first deal sourcing agent for private equity. Finds businesses by their characteristics before they show up on anyone's EBITDA screen."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -14,8 +14,11 @@ dependencies = []  # stdlib only on purpose: installs anywhere, no supply-chain 
 [project.scripts]
 levi = "levi.cli:main"
 
+[tool.setuptools.dynamic]
+version = { attr = "levi.__version__" }
+
 [tool.setuptools.packages.find]
 include = ["levi*"]
 
 [tool.setuptools.package-data]
-levi = ["theses/*.toml", "buyers.toml", "dashboard.html"]
+levi = ["theses/*.toml", "buyers.toml", "static/*"]
