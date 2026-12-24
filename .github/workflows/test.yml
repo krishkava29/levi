@@ -28,7 +28,7 @@ jobs:
           ruff check levi tests --select E9,F
   # a person's working day in a real browser
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: 22
       - run: |
-          npm install --no-save --no-package-lock playwright@1.56
+          npm install --no-save --no-package-lock playwright@1.63.0
           npx playwright install --with-deps chromium
       - run: node tests/e2e/app.js
         env:
@@ -55,13 +55,14 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sed -i 's/encode gzip/tls internal\n\tencode gzip/' deploy/Caddyfile
+          sed -i 's/"80:80", "443:443"/"8080:80", "8443:443"/' compose.yml  # some runners use 443 themselves
           echo LEVI_DOMAIN=levi.test > .env
           docker compose up -d --build
           docker compose exec -T levi levi user add ci@levi.test --role admin > /dev/null
           for i in 1 2 3 4 5; do
             docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > root.crt && break; sleep 2
           done
-          curl -sSf --retry 5 --retry-all-errors --cacert root.crt --resolve levi.test:443:127.0.0.1 https://levi.test/healthz
-          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert root.crt --resolve levi.test:443:127.0.0.1 https://levi.test/api/board)" = 401
+          curl -sSf --retry 5 --retry-all-errors --cacert root.crt --connect-to levi.test:443:127.0.0.1:8443 https://levi.test/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert root.crt --connect-to levi.test:443:127.0.0.1:8443 https://levi.test/api/board)" = 401
       - if: failure()
         run: docker compose logs
