@@ -17,6 +17,16 @@ Options: `--lookback-months 18` (how far before the deal to look), `--max-review
 (SerpAPI pages per company when counting reviews back), `--offline` (use only hand-entered
 `sig_` columns, no network), `--allow-ai-signals` (include hand-checked AI-tier values).
 
+A ready deal set of 59 bought companies and 59 controls ships in
+`data/backtest/verified/multi_site_home_trades.csv`. Its header says how it was built and what was not checked.
+
+**Time.** The Internet Archive blocks addresses that ask too fast, so Levi waits 4.5 seconds between requests to it.
+Expect about 40 seconds per company the first time, or roughly an hour and a half for the full set.
+Everything fetched is cached, so you can stop and run the same command again to continue.
+
+**When the archive does not answer**, the company is left out and named in the report. It is never scored as
+"no history". After three failures in a row Levi stops asking for the rest of that run.
+
 Output: `backtest_report.md` (verdict, AUC, how many bought companies stood out, which signals
 separated the groups, every company with its as-of date) and `backtest_results.json` (all
 values, dropped evidence and source notes, for audit).
@@ -43,6 +53,7 @@ region and rough size, still independent today, so the only systematic differenc
 | --- | --- | --- |
 | Wayback Machine captures of the website | `site_expansion` (site growth in the year before) | nothing |
 | Archived homepage and job board | `open_roles`, `finance_hire` | nothing |
+| Rating the company published on its archived homepage | `review_count`, `review_rating` | nothing (many sites publish none) |
 | Hacker News stories in the year before | `community_mentions` | nothing |
 | Wikipedia article creation date | `wikipedia_page` | nothing |
 | Google Trends for the year before | `search_interest_trend` | `SERPAPI_API_KEY` |

@@ -213,6 +213,8 @@ def calibrate(results: dict, folds: int = 5, repeats: int = 5) -> dict:
     from .backtest import auc
     data = []
     for c in results["companies"]:
+        if (c.get("notes") or {}).get("incomplete"):
+            continue  # its evidence was never collected, which says nothing about the company
         card = score(c["values"])
         # coverage share per pillar is recovered so this matches scoring.score exactly
         cover = {p: sum(s.weight for s in BY_ID.values() if s.pillar == p and s.id not in card.missing) /

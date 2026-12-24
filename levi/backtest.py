@@ -47,6 +47,11 @@ DEAL_FIELDS = ["name", "website", "city", "region", "category", "outcome", "even
                "pair_id", "acquirer", "source_url", "notes"]
 OUTCOMES = {"acquired", "control"}
 WAYBACK = "https://web.archive.org"
+GIVE_UP_AFTER = 3  # failed answers in a row before the run leaves the archive alone
+
+
+class ArchiveDown(Exception):
+    """The Wayback Machine did not answer. That is not the same as having no copy of the site."""
 
 
 # ---------------------------------------------------------------- dates
@@ -193,25 +198,62 @@ class PointInTime:
         self.max_serpapi_calls = max_serpapi_calls
         self.skip_trends = skip_trends
         self.serpapi_calls = 0
+        self.archive_failures = 0  # in a row
         http.add_secret(serpapi_key)
 
     def _serp(self, params: dict):
-        """One SerpAPI search, counted against the run's budget. None once the budget is spent."""
+        """One SerpAPI search, counted against the run's budget unless an earlier run already paid for it.
+        None once the budget is spent."""
+        url = f"https://serpapi.com/search.json?{urllib.parse.urlencode({**params, 'api_key': self.key})}"
+        if getattr(self.http, "cached", lambda *a: False)(url, 365):
+            return self.http.json(url, cache_days=365) or {}
         if self.max_serpapi_calls is not None and self.serpapi_calls >= self.max_serpapi_calls:
             return None
         self.serpapi_calls += 1
-        q = urllib.parse.urlencode({**params, "api_key": self.key})
-        return self.http.json(f"https://serpapi.com/search.json?{q}", cache_days=365) or {}
+        return self.http.json(url, cache_days=365) or {}
+
+    @property
+    def archive_down(self) -> bool:
+        return self.archive_failures >= GIVE_UP_AFTER
+
+    def _archive_get(self, url: str) -> str | None:
+        """The page, or None when the archive says it has none. Anything else is ArchiveDown."""
+        if self.archive_down:
+            raise ArchiveDown("not asked: the Wayback Machine stopped answering earlier in this run")
+        status, text = self.http.get(url, cache_days=365, timeout=40)
+        if status in (200, 404):
+            self.archive_failures = 0
+            return text if status == 200 else None
+        if status in (403, 451):  # this site is excluded from the archive: an answer, not an outage
+            self.archive_failures = 0
+            return None
+        self.archive_failures += 1
+        raise ArchiveDown({0: "no connection", 429: "rate limited"}.get(status, f"HTTP {status}"))
+
+    def _archive_json(self, url: str) -> list:
+        text = self._archive_get(url)
+        if not (text or "").strip():
+            return []
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            self.archive_failures += 1
+            raise ArchiveDown("unreadable answer") from None
 
     def collect(self, deal: Deal, as_of: date) -> tuple[list[Evidence], dict]:
         if self.offline:
             return [], {"offline": True}
+        if self.archive_down:  # the company is left out anyway, so spend no searches on it now
+            return [], {"incomplete": "Wayback Machine: stopped answering earlier in this run"}
         ev: list[Evidence] = []
         notes: dict = {}
         for fn in (self.website_history, self.homepage_then, self.hn_mentions, self.wikipedia_then,
                    self.trends_then, self.reviews_then):
             try:
                 got, info = fn(deal, as_of)
+            except ArchiveDown as e:
+                got, info = [], {"unavailable": str(e)}
+                notes["incomplete"] = f"Wayback Machine: {e}"
             except Exception as e:  # one broken source must not sink the run
                 msg = f"{type(e).__name__}: {e}"
                 got, info = [], {"error": msg.replace(self.key, "[redacted]") if self.key else msg}
@@ -225,8 +267,8 @@ class PointInTime:
         d = domain_of(deal.website)
         if not d:
             return [], {}
-        j = self.http.json(f"{WAYBACK}/cdx/search/cdx?url={d}&output=json&fl=timestamp"
-                           f"&to={stamp(as_of)}&collapse=timestamp:6&limit=5000", cache_days=365, timeout=40)
+        j = self._archive_json(f"{WAYBACK}/cdx/search/cdx?url={d}&output=json&fl=timestamp"
+                               f"&to={stamp(as_of)}&collapse=timestamp:6&limit=5000")
         if not j or len(j) < 2:
             return [], {"archived": False}
         months = sorted({row[0][:6] for row in j[1:] if row[0][:8] <= stamp(as_of)})
@@ -266,11 +308,17 @@ class PointInTime:
                     ev.append(Evidence("open_roles", len(titles), bday, "wayback-ats", {"roles": titles[:30]}))
                     ev.append(Evidence("finance_hire", bool(fin), bday, "wayback-ats", {"finance_roles": fin}))
         if raw.get("site_rating"):
+            # the rating the company published about itself on that day; dated, but self-reported, and often
+            # missing, so reviews_then() replaces it when Google's own count is available
             r, c = raw["site_rating"]
             try:
-                info["site_rating"] = [float(r), int(float(c))]
+                r, c = float(r), int(float(str(c).replace(",", "")))
             except (TypeError, ValueError):
-                pass
+                r = c = 0
+            if 1 <= r <= 5 and c > 0:
+                info["site_rating"] = [r, c]
+                ev.append(Evidence("review_count", c, snap_day, "wayback-site-rating", {"rating": r, "count": c}))
+                ev.append(Evidence("review_rating", round(bayesian_rating(r, c), 3), snap_day, "wayback-site-rating", {}))
         info["snapshot_age_days"] = (as_of - snap_day).days
         # multi-site growth: locations listed on the site at as-of versus a year earlier
         now = self._location_count(d, as_of, html)
@@ -294,15 +342,14 @@ class PointInTime:
     def _archived(self, url: str, as_of: date) -> tuple[str | None, str | None]:
         """The newest successful Wayback capture of ``url`` on or before ``as_of``."""
         q = urllib.parse.quote(url, safe="/:")
-        j = self.http.json(f"{WAYBACK}/cdx/search/cdx?url={q}&output=json&fl=timestamp,statuscode"
-                           f"&filter=statuscode:200&to={stamp(as_of)}&limit=-3", cache_days=365, timeout=40)
+        j = self._archive_json(f"{WAYBACK}/cdx/search/cdx?url={q}&output=json&fl=timestamp,statuscode"
+                               f"&filter=statuscode:200&to={stamp(as_of)}&limit=-3")
         rows = [r for r in (j or [])[1:] if r[0][:8] <= stamp(as_of)]
         if not rows:
             return None, None
         ts = rows[-1][0]
-        status, html = self.http.get(f"{WAYBACK}/web/{ts}id_/{url if '://' in url else 'https://' + url}",
-                                     cache_days=365, timeout=40)
-        return (ts, html) if status == 200 and html else (None, None)
+        html = self._archive_get(f"{WAYBACK}/web/{ts}id_/{url if '://' in url else 'https://' + url}")
+        return (ts, html) if html else (None, None)
 
     # Hacker News stories naming the company in the 12 months before as-of
     def hn_mentions(self, deal: Deal, as_of: date):
@@ -495,12 +542,20 @@ def bootstrap_auc(pos: list[float], neg: list[float], n: int = 2000, seed: int =
 
 
 def summarise(results: list[Result]) -> dict:
+    """Statistics over the companies whose evidence could be collected. 'Did not answer' must not score as 'has nothing'."""
+    incomplete = [r for r in results if r.notes.get("incomplete")]
+    results = [r for r in results if not r.notes.get("incomplete")]
+    if not results:
+        return {"n_acquired": 0, "n_control": 0, "incomplete": len(incomplete), "auc_score": None, "signals": [],
+                "acquired_flagged": 0, "median_coverage": None,
+                "warnings": [f"No company could be collected: the Wayback Machine did not answer for {len(incomplete)}. "
+                             "Try again later, from a connection it does not block."]}
     acq = [r for r in results if r.deal.outcome == "acquired"]
     ctl = [r for r in results if r.deal.outcome == "control"]
     ranked = sorted(results, key=lambda r: r.score, reverse=True)
     k = max(1, math.ceil(len(ranked) / 4))
     top = ranked[:k]
-    cutoff = top[-1].score
+    cutoff = top[-1].score if top else None
     base = len(acq) / len(results) if results else 0
     top_rate = sum(r.deal.outcome == "acquired" for r in top) / len(top) if top else 0
     # "flagged" = stood out from comparable companies: scored above 3 in 4 of the controls
@@ -509,7 +564,7 @@ def summarise(results: list[Result]) -> dict:
     flagged = [r for r in acq if bar is not None and r.score > bar]
 
     out = {
-        "n_acquired": len(acq), "n_control": len(ctl),
+        "n_acquired": len(acq), "n_control": len(ctl), "incomplete": len(incomplete),
         "auc_score": _r(auc([r.score for r in acq], [r.score for r in ctl])),
         "auc_score_ci95": _rr(bootstrap_auc([r.score for r in acq], [r.score for r in ctl])),
         "auc_raw": _r(auc([r.raw for r in acq], [r.raw for r in ctl])),
@@ -556,6 +611,9 @@ def summarise(results: list[Result]) -> dict:
 
 def warnings(s: dict) -> list[str]:
     w = []
+    if s.get("incomplete"):
+        w.append(f"{s['incomplete']} companies are left out because the Wayback Machine did not answer for them. "
+                 "Run the same command again later: finished companies come from the cache.")
     if min(s["n_acquired"], s["n_control"]) < 20:
         w.append(f"Small sample ({s['n_acquired']} acquired, {s['n_control']} controls): treat the result as "
                  "directional. Aim for 50 of each.")
@@ -593,6 +651,8 @@ def _median(xs):
 # ---------------------------------------------------------------- report
 def verdict(s: dict) -> str:
     a = s["auc_score"]
+    if a is None and s.get("incomplete"):
+        return "Not finished: " + s["warnings"][0]
     if a is None:
         return "Not enough data: the deal set needs both acquired companies and controls."
     if s.get("distinct_scores") == 1 or (s.get("median_coverage") or 0) < 0.04:
@@ -613,6 +673,8 @@ def report_md(results: list[Result], s: dict, *, lookback: int, thesis: str | No
     L = []
     L.append(f"# Levi backtest\n\nRun {created} · look-back {lookback} months · thesis: {thesis or 'default weights'}\n")
     L.append(f"**{verdict(s)}**\n")
+    if not s["n_acquired"] + s["n_control"]:
+        return "\n".join(L)
     if s["auc_score"] is not None:
         ci = s.get("auc_score_ci95")
         L.append(f"- **AUC {s['auc_score']}**" + (f" (95% interval {ci[0]} to {ci[1]})" if ci else "")
@@ -646,10 +708,13 @@ def report_md(results: list[Result], s: dict, *, lookback: int, thesis: str | No
     L.append("## Every company\n")
     L.append("| Company | Outcome | Deal date | As of | Score | Coverage | Signals used |")
     L.append("| --- | --- | --- | --- | --- | --- | --- |")
-    for r in sorted(results, key=lambda r: r.score, reverse=True):
+    left_out = [r for r in results if r.notes.get("incomplete")]
+    for r in sorted((r for r in results if not r.notes.get("incomplete")), key=lambda r: r.score, reverse=True):
         name = f"[{r.deal.name}]({r.deal.source_url})" if r.deal.source_url else r.deal.name
         L.append(f"| {name} | {r.deal.outcome} | {r.deal.event_date} | {r.as_of} | {r.score} | "
                  f"{r.coverage:.0%} | {', '.join(sorted(r.values)) or '-'} |")
+    if left_out:
+        L.append("\nLeft out, not collected yet: " + ", ".join(r.deal.name for r in left_out) + ".")
     L.append("\n## Method\n")
     L.append("Each company is scored only on evidence dated on or before its as-of date (deal date minus the "
              "look-back). Sources: Wayback Machine copies of the website and job board, Hacker News stories, "
@@ -666,6 +731,10 @@ def run(deals: list[Deal], collector: PointInTime, *, lookback: int = 18, pillar
         as_of = d.as_of(lookback)
         ev, notes = collector.collect(d, as_of)
         r = score_deal(d, as_of, ev, pillar_weights, allow_ai_signals, notes)
+        if notes.get("incomplete"):
+            log(f"[{i}/{len(deals)}] {d.outcome:8} {d.name}: left out for now ({notes['incomplete']})")
+            out.append(r)
+            continue
         log(f"[{i}/{len(deals)}] {d.outcome:8} {d.name}: score {r.score}, coverage {r.coverage:.0%}, "
             f"{len(r.values)} signals as of {as_of}")
         out.append(r)

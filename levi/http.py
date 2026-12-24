@@ -27,7 +27,8 @@ API_HOSTS = {
 # Not exempt from robots.txt, but reported by name when it does not answer.
 NAMED_SOURCES = API_HOSTS | {"www.reddit.com"}
 MIN_GAP_SECONDS = 1.0  # at most one request per second to any one site
-HOST_GAP = {"api.gdeltproject.org": 5.5}  # GDELT asks for at most one request every five seconds
+HOST_GAP = {"api.gdeltproject.org": 5.5,  # GDELT asks for at most one request every five seconds
+            "web.archive.org": 4.5}  # the Internet Archive blocks addresses that go much faster than 15 a minute
 MAX_DOWNLOAD = 80_000_000
 
 
@@ -126,6 +127,10 @@ class Http:
             # a "slow down" page served with status 200 must not be remembered as the answer
             self.db.cache_put(key, [status, text])
         return status, text
+
+    def cached(self, url: str, cache_days: float) -> bool:
+        """True when get(url) would answer from the cache, so it costs nothing."""
+        return self.db.cache_get(DB.key("http", url, None, None), cache_days) is not None
 
     def json(self, url: str, **kw):
         status, text = self.get(url, only_json=True, **kw)
