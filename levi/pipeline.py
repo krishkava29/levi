@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import collectors as C
+from . import intel
 from . import prompts as P
 from .config import Settings
 from .db import DB, slugify
@@ -39,8 +41,9 @@ def load_thesis(name_or_path: str) -> dict:
                 "keywords": [], "ai_prompts": [f"What are the best {name_or_path}?"], "pillar_weights": {}}
     with open(p, "rb") as f:
         t = tomllib.load(f)
-    t.setdefault("pillar_weights", {})
-    return t
+    defaults = {"name": slugify(p.stem), "description": "", "geo": "United States", "revenue_band": [5e6, 100e6],
+                "model": "default", "keywords": [], "pillar_weights": {}}
+    return defaults | t
 
 
 def list_theses() -> list[str]:
@@ -55,9 +58,17 @@ class Levi:
         self.llm = LLM(self.s, self.db)
         self.log = log
 
+    def thesis(self, name: str) -> dict:
+        """Built-in thesis, file, saved ad-hoc thesis, or free text - in that order."""
+        t = load_thesis(name)
+        builtin = Path(name).exists() or (THESIS_DIR / f"{name.replace('-', '_')}.toml").exists()
+        return t if builtin else (self.db.thesis(t["name"]) or t)
+
     # ------------------------------------------------------------------ discover
     def discover(self, thesis: dict, per_angle: int = 8, angles: list[str] | None = None) -> list[int]:
-        known = [r["name"] for r in self.db.companies()]
+        self.db.save_thesis(thesis)
+        known = [r["name"] for r in self.db.companies()] + [k["name"] for k in self.db.known()]
+        in_crm = self.db.known_matcher()
         ids = []
         for angle in angles or P.DISCOVERY_ANGLES:
             self.log(f"  discover [{angle.split(':')[0]}]")
@@ -68,7 +79,7 @@ class Levi:
                 self.log(f"    ! {e}")
                 break
             for c in out.get("companies", []):
-                if not c.get("name") or c["name"] in known:
+                if not c.get("name") or c["name"] in known or in_crm(c["name"], c.get("website")):
                     continue
                 known.append(c["name"])
                 ids.append(self.db.upsert_company({
@@ -144,6 +155,7 @@ class Levi:
                 "reddit": ex.submit(run, C.reddit, self.http, name),
                 "wiki": ex.submit(run, C.wikipedia, self.http, name),
                 "places": ex.submit(run, C.google_places, self.http, self.s.google_places_key, name, row["city"]),
+                "news": ex.submit(run, C.news, self.http, name),
                 "trends": ex.submit(run, C.trends, self.http, self.s.serpapi_key, name),
             }
             results = {k: f.result() for k, f in fut.items() if f}
@@ -163,6 +175,8 @@ class Levi:
             vals, raw = run(C.serp_rank, self.http, self.s.serpapi_key, C.domain_of(site), thesis["keywords"])
             found.update(vals)
             raw_all["serp"] = raw
+        if self.db.signal_source(cid, "press_velocity") in ("llm", "seed"):
+            found.pop("press_velocity", None)  # a researched count beats our deliberately strict headline count
         for sid, v in found.items():
             self.db.snap(cid, sid, v, source="free")
         self.db.snap(cid, "_raw_free", None, raw={k: {kk: vv for kk, vv in v.items() if kk != "text"}
@@ -171,25 +185,29 @@ class Levi:
                 "first_archived": raw_all.get("wayback", {}).get("first_archived"),
                 "site_text": raw_all.get("website", {}).get("text")}
         self.db.upsert_company({"name": row["name"], "profile": {k: v for k, v in prof.items() if v}})
+        self.db.save_places(cid, raw_all.get("places", {}).get("places", []))
         self._velocity(cid)
+        intel.detect(self.db, cid, raw_all)
         return found
 
     def _velocity(self, cid: int) -> None:
-        """Turn repeated snapshots into growth signals (the reason to keep watching)."""
+        """Turn repeated snapshots into growth signals (the reason to keep watching).
+
+        Only like is compared with like: a G2 count from a seed file and a Google count from the live
+        collector are different things, and their difference is not growth."""
         for level, growth, per_month in (("social_followers", "social_growth_90d", False),
-                                         ("review_count", "review_velocity", True),
-                                         ("open_roles", None, False)):
-            h = self.db.history(cid, level)
-            if len(h) < 2:
+                                         ("review_count", "review_velocity", True)):
+            src = self.db.signal_source(cid, level)
+            h = intel.window(self.db.history(cid, level, src)) if src else None
+            if not h:
                 continue
-            (t0, v0), (t1, v1) = h[0], h[-1]
+            (t0, v0), (t1, v1) = h
             days = (t1 - t0) / 86400
-            if days < 7 or not v0:
-                continue
-            if growth and not per_month:
+            if per_month:
+                rate = intel.review_velocity(self.db.place_sweeps(cid))  # per location beats brand totals
+                self.db.snap(cid, growth, max(0.0, (v1 - v0) / days * 30) if rate is None else rate, source="derived")
+            elif v0:
                 self.db.snap(cid, growth, (v1 / v0 - 1) * (90 / days), source="derived")
-            elif growth:
-                self.db.snap(cid, growth, (v1 - v0) / days * 30, source="derived")
 
     # ------------------------------------------------------------------ LLM enrichment (shortlist)
     def enrich(self, cid: int) -> dict:
@@ -292,28 +310,38 @@ class Levi:
         row = self.db.company(cid)
         facts = self.db.latest_signals(cid).get("_facts") or {}
         view = triangulate(facts, row["model"])
+        filed = (self.db.latest_signals(cid).get("_fdd") or {}).get("financials") or {}
+        if view.pnl and filed.get("revenue") and filed.get("net_income") is not None:
+            view.pnl["filed_net_income"] = filed["net_income"]  # what the company itself reported beats any benchmark
+            view.pnl["filed_net_margin"] = round(filed["net_income"] / filed["revenue"], 3)
+            view.pnl["filed_year"] = filed.get("year")
         self.db.snap(cid, "_financials", None, raw=view.as_dict(), source="levi")
         return view.as_dict()
 
     def _thesis_for(self, row) -> dict:
         try:
-            return load_thesis(row["thesis"]) if row["thesis"] else load_thesis("adhoc")
+            return self.thesis(row["thesis"] or "adhoc")
         except Exception:
             return load_thesis("adhoc")
 
-    def score_company(self, cid: int):
-        row = self.db.company(cid)
-        thesis = self._thesis_for(row)
-        fin = self.financials(cid)
-        vals = {k: v for k, v in self.db.latest_signals(cid).items() if not k.startswith("_")}
-        facts = self.db.latest_signals(cid).get("_facts") or {}
+    def score_inputs(self, cid: int, fin: dict | None = None) -> dict:
+        """Everything the scorer sees for a company, including values derived from the revenue estimate."""
+        sig = self.db.latest_signals(cid)
+        fin = fin if fin is not None else sig.get("_financials") or {}
+        vals = {k: v for k, v in sig.items() if not k.startswith("_")}
         if fin.get("mid"):
-            band = tuple(thesis.get("revenue_band", (5e6, 100e6)))
-            vals["revenue_fit"] = revenue_fit(fin["mid"], facts.get("growth"), band)
+            band = tuple(self._thesis_for(self.db.company(cid)).get("revenue_band", (5e6, 100e6)))
+            vals["revenue_fit"] = revenue_fit(fin["mid"], (sig.get("_facts") or {}).get("growth"), band)
             vals["revenue_confidence"] = fin["confidence"]
-            vals["margin_profile"] = fin["indicative_pnl"]["ebitda_margin"] / 0.35
+            pnl = fin["indicative_pnl"]
+            vals["margin_profile"] = pnl.get("filed_net_margin", pnl["ebitda_margin"]) / 0.35
         if "founder_owned" in vals:
             vals["founder_owned"] = bool(vals["founder_owned"])
+        return vals
+
+    def score_company(self, cid: int):
+        thesis = self._thesis_for(self.db.company(cid))
+        vals = self.score_inputs(cid, self.financials(cid))
         card = score(vals, thesis.get("pillar_weights"))
         self.db.save_score(cid, card)
         return card
@@ -331,7 +359,7 @@ class Levi:
         sig = self.db.latest_signals(cid)
         prof = json.loads(row["profile"] or "{}")
         prof.pop("site_text", None)
-        lb = [r for r in self.db.leaderboard(limit=100000) if r["id"] == cid]
+        lb = self.db.leaderboard(cid=cid)
         return {
             "company": {k: row[k] for k in ("name", "website", "city", "state", "category", "model", "ownership",
                                             "thesis", "status")},
@@ -341,17 +369,35 @@ class Levi:
             "financials": sig.get("_financials"),
             "profile": prof,
             "memo": sig.get("_memo"),
+            "fdd": sig.get("_fdd"),
+            "events": [{k: e[k] for k in ("kind", "title", "url", "ts")} for e in self.db.events(cid)][:30],
         }
+
+    # ------------------------------------------------------------------ monitoring
+    def watch(self, thesis: str | None = None) -> dict:
+        """Re-collect zero-token signals for everything not passed. Returns movers and newly seen events."""
+        started = time.time()
+        before = {r["id"]: r["alpha"] for r in self.db.leaderboard(thesis, limit=100_000)}
+        rows = [r for r in self.db.companies(thesis) if r["status"] != "passed"]
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            list(ex.map(lambda r: self.collect_free(r["id"]), rows))
+        for r in rows:
+            self.score_company(r["id"])
+        after = self.db.leaderboard(thesis, limit=100_000, include_passed=False)
+        movers = sorted(({"name": r["name"], "alpha": r["alpha"], "delta": round(r["alpha"] - before[r["id"]], 1)}
+                         for r in after if r["id"] in before), key=lambda m: -abs(m["delta"]))
+        return {"collected": len(rows), "movers": movers, "events": self.db.events(since=started - 1, thesis=thesis)}
 
     # ------------------------------------------------------------------ the whole funnel
     def run(self, thesis_name: str, discover: bool = True, enrich_top: int = 10, memo_top: int = 3,
             per_angle: int = 8) -> list[dict]:
-        thesis = load_thesis(thesis_name)
+        thesis = self.thesis(thesis_name)
+        self.db.save_thesis(thesis)
         self.log(f"[levi] thesis={thesis['name']} backend={self.llm.backend} budget={self.s.max_llm_calls} calls")
         if discover:
             self.log("[1/6] discovery (LLM + web)")
             self.discover(thesis, per_angle=per_angle)
-        rows = self.db.companies(thesis["name"])
+        rows = [r for r in self.db.companies(thesis["name"]) if r["status"] != "passed"]
         self.log(f"[2/6] AI share-of-voice probe across {len(rows)} companies")
         self.ai_probe(thesis)
         self.log("[3/6] free signal collection (0 tokens)")
@@ -360,7 +406,7 @@ class Levi:
         self.log("[4/6] screening score")
         for r in rows:
             self.score_company(r["id"])
-        shortlist = self.db.leaderboard(thesis["name"], by="score", limit=enrich_top)
+        shortlist = self.db.leaderboard(thesis["name"], by="score", limit=enrich_top, include_passed=False)
         self.log(f"[5/6] deep enrichment for top {len(shortlist)}")
         for r in shortlist:
             try:
@@ -371,7 +417,7 @@ class Levi:
             except LLMError as e:
                 self.log(f"    ! {r['name']}: {e}")
             self.score_company(r["id"])
-        final = self.db.leaderboard(thesis["name"], by="alpha", limit=memo_top)
+        final = self.db.leaderboard(thesis["name"], by="alpha", limit=memo_top, include_passed=False)
         self.log(f"[6/6] memos for top {len(final)}")
         for r in final:
             try:

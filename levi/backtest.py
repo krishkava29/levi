@@ -37,7 +37,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from .collectors import ATS_PATTERNS, FINANCE_ROLE, domain_of, parse_homepage
+from .collectors import ATS_PATTERNS, FINANCE_ROLE, parse_homepage
+from .db import domain_of
 from .http import Http
 from .scoring import bayesian_rating, score
 from .signals import BY_ID

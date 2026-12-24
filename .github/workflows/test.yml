@@ -1,0 +1,25 @@
+name: tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m unittest discover -s tests
+      # a normal install, not an editable one: catches data files missing from the package
+      - run: |
+          pip install .
+          cd "$RUNNER_TEMP"
+          LEVI_HOME="$RUNNER_TEMP/levi" levi theses
+          python -c "from importlib.resources import files; assert files('levi').joinpath('dashboard.html').is_file()"

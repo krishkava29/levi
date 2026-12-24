@@ -6,6 +6,7 @@ from unittest import mock
 
 from levi.config import Settings
 from levi.db import DB
+from levi import collectors
 from levi.http import Http
 
 
@@ -35,6 +36,12 @@ class Robots(unittest.TestCase):
             self.assertTrue(h.allowed("https://open.example/"))
         with mock.patch("urllib.request.urlopen", fake_robots(code=403)):
             self.assertFalse(h.allowed("https://closed.example/"))
+
+    def test_reddit_is_asked_like_any_website(self):
+        h = self.http()
+        with mock.patch("urllib.request.urlopen", fake_robots("User-agent: *\nDisallow: /\n")):
+            self.assertEqual(collectors.reddit(h, "Acme"), ({}, {}))
+        self.assertIn("www.reddit.com (robots.txt says no", h.quiet_sources())
 
     def test_documented_apis_skip_robots(self):
         h = self.http()

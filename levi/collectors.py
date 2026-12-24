@@ -1,6 +1,6 @@
 """Signal collectors. All of these cost ZERO LLM tokens.
 
-free collectors: website, ATS job boards, Wayback, Hacker News, Reddit, Wikipedia
+free collectors: website, ATS job boards, Wayback, Hacker News, Reddit, Wikipedia, GDELT news
 key collectors:  Google Places (GOOGLE_PLACES_API_KEY), SerpAPI (SERPAPI_API_KEY)
 
 Each collector returns {signal_id: value} plus a raw dict for the audit trail, and
@@ -12,8 +12,9 @@ import json
 import re
 import time
 import urllib.parse
-from urllib.parse import urlparse
+from urllib.parse import urljoin
 
+from .db import core_name, domain_of, slugify
 from .http import Http, html_to_text
 from .scoring import bayesian_rating
 
@@ -26,7 +27,7 @@ SOCIAL_PATTERNS = {
     "x": r"https?://(?:www\.)?(?:twitter|x)\.com/[\w]+",
 }
 ATS_PATTERNS = {
-    "greenhouse": r"(?:boards|job-boards)\.greenhouse\.io/(?:embed/job_board\?for=)?([\w\-]+)",
+    "greenhouse": r"(?:boards|job-boards)\.greenhouse\.io/(?:embed/job_board(?:/js)?\?for=)?([\w\-]+)",
     "lever": r"jobs\.lever\.co/([\w\-]+)",
     "ashby": r"jobs\.ashbyhq\.com/([\w\-]+)",
     "workable": r"apply\.workable\.com/([\w\-]+)",
@@ -34,13 +35,24 @@ ATS_PATTERNS = {
 FINANCE_ROLE = re.compile(r"\b(cfo|chief financial|controller|fp&a|vp,? finance|head of finance|director of finance)\b", re.I)
 
 
-def domain_of(url: str | None) -> str | None:
-    if not url:
-        return None
-    if "://" not in url:
-        url = "https://" + url
-    host = urlparse(url).netloc.lower()
-    return host[4:] if host.startswith("www.") else host or None
+# What a mix of openings says about the stage of the business. First match wins.
+ROLE_FAMILIES = [
+    ("finance", FINANCE_ROLE),
+    ("operations", re.compile(r"\b(general manager|district manager|regional manager|area manager|operations|coo|"
+                              r"store manager|site manager|supply chain|logistics)\b", re.I)),
+    ("commercial", re.compile(r"\b(sales|account executive|marketing|growth|partnerships|business development|"
+                              r"customer success|account manager)\b", re.I)),
+    ("product", re.compile(r"\b(engineer|developer|product|design|data|scientist|r&d)\b", re.I)),
+    ("people", re.compile(r"\b(recruit\w*|talent|people|human resources|hr)\b", re.I)),
+]
+
+
+def role_mix(titles: list[str]) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for t in titles:
+        fam = next((k for k, pat in ROLE_FAMILIES if pat.search(t)), "frontline & other")
+        out[fam] = out.get(fam, 0) + 1
+    return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
 
 # ---------------------------------------------------------------- website
@@ -53,7 +65,21 @@ def website(http: Http, url: str) -> tuple[dict, dict]:
         status, html = http.get(f"https://www.{d}/")
     if status != 200 or not html:
         return {}, {"error": f"homepage status {status}"}
-    return {}, parse_homepage(html)
+    raw = parse_homepage(html)
+    link = re.search(r'href="([^"]*(?:careers|jobs|join-us|work-with-us)[^"]*)"', html, re.I)
+    if not raw["ats"] and link:  # the job board is usually linked from the careers page, not the homepage
+        page = urljoin(f"https://{d}/", link.group(1))
+        if domain_of(page) == d:
+            raw["ats"] = find_ats(http.get(page)[1])
+    return {}, raw
+
+
+def find_ats(html: str) -> tuple[str, str] | None:
+    for k, pat in ATS_PATTERNS.items():
+        m = re.search(pat, html or "")
+        if m:
+            return k, m.group(1)
+    return None
 
 
 def parse_homepage(html: str) -> dict:
@@ -64,11 +90,7 @@ def parse_homepage(html: str) -> dict:
         m = re.search(pat, html)
         if m:
             raw["socials"][k] = m.group(0).rstrip("/")
-    for k, pat in ATS_PATTERNS.items():
-        m = re.search(pat, html)
-        if m:
-            raw["ats"] = (k, m.group(1))
-            break
+    raw["ats"] = find_ats(html)
     # schema.org JSON-LD: address & aggregateRating if the site publishes them
     for block in re.findall(r'(?is)<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html):
         try:
@@ -106,11 +128,14 @@ def jobs(http: Http, ats: tuple[str, str] | None) -> tuple[dict, dict]:
     elif kind == "ashby":
         j = http.json(f"https://api.ashbyhq.com/posting-api/job-board/{token}")
         titles = [x.get("title", "") for x in (j or {}).get("jobs", [])]
+    elif kind == "workable":
+        j = http.json(f"https://apply.workable.com/api/v1/widget/accounts/{token}")
+        titles = [x.get("title", "") for x in (j or {}).get("jobs", [])]
     if not titles:
         return {}, {"ats": kind}
     fin = [t for t in titles if FINANCE_ROLE.search(t)]
     return ({"open_roles": len(titles), "finance_hire": bool(fin)},
-            {"ats": kind, "roles": titles[:40], "finance_roles": fin})
+            {"ats": kind, "roles": titles[:40], "finance_roles": fin, "mix": role_mix(titles)})
 
 
 # ---------------------------------------------------------------- Wayback Machine
@@ -165,6 +190,26 @@ def wikipedia(http: Http, name: str) -> tuple[dict, dict]:
     return {"wikipedia_page": exists}, {}
 
 
+def news(http: Http, name: str) -> tuple[dict, dict]:
+    """Headlines naming the company in the last six months, from GDELT (free, no key).
+
+    Only headlines that contain the full name count. That undercounts, on purpose: a full-text hit for
+    'Summer Moon' is mostly astronomy. No headlines therefore means unknown, never zero."""
+    q = urllib.parse.urlencode({"query": f'"{name}" sourcelang:english', "mode": "artlist", "format": "json",
+                                "timespan": "6m", "maxrecords": 100, "sort": "datedesc"})
+    j = http.json(f"https://api.gdeltproject.org/api/v2/doc/doc?{q}", timeout=30)
+    if not isinstance(j, dict):
+        return {}, {}
+    want, seen, arts = f"-{slugify(name)}-", set(), []
+    for a in j.get("articles", []):
+        title = re.sub(r"\s+", " ", a.get("title") or "").strip()
+        t = f"-{slugify(title)}-"
+        if want in t and t not in seen:  # the same wire story runs on many sites
+            seen.add(t)
+            arts.append({"title": title, "url": a.get("url"), "date": (a.get("seendate") or "")[:8]})
+    return ({"press_velocity": len(arts)} if arts else {}), {"articles": arts}
+
+
 # ---------------------------------------------------------------- key-based
 def google_places(http: Http, key: str | None, name: str, city: str | None) -> tuple[dict, dict]:
     """Aggregates rating & review count across a brand's locations (Places API New)."""
@@ -173,19 +218,22 @@ def google_places(http: Http, key: str | None, name: str, city: str | None) -> t
     body = json.dumps({"textQuery": f"{name} {city or ''}".strip(), "pageSize": 20}).encode()
     status, text = http.get("https://places.googleapis.com/v1/places:searchText", data=body, headers={
         "Content-Type": "application/json", "X-Goog-Api-Key": key,
-        "X-Goog-FieldMask": "places.displayName,places.rating,places.userRatingCount,places.formattedAddress"})
+        "X-Goog-FieldMask": "places.id,places.displayName,places.rating,places.userRatingCount,places.formattedAddress"})
     if status != 200:
         return {}, {"places_error": status}
     places = json.loads(text).get("places", [])
-    token = name.lower().split()[0]
-    mine = [p for p in places if token in p.get("displayName", {}).get("text", "").lower()]
+    want = core_name(name)  # every identifying word, so 'The Peach Cobbler Factory' never matches on 'the'
+    mine = [p for p in places if want <= core_name(p.get("displayName", {}).get("text", ""))]
     if not mine:
         return {}, {"places_found": 0}
     cnt = sum(p.get("userRatingCount", 0) for p in mine)
     rating = sum(p.get("rating", 0) * p.get("userRatingCount", 0) for p in mine) / max(cnt, 1)
     return ({"review_rating": round(bayesian_rating(rating, cnt), 3), "review_count": cnt},
             {"places_found": len(mine), "places_raw_rating": round(rating, 2),
-             "addresses": [p.get("formattedAddress") for p in mine][:20]})
+             "addresses": [p.get("formattedAddress") for p in mine][:20],
+             "truncated": len(places) >= 20,  # the search returns 20 at most, so we may not have seen every location
+             "places": [{"id": p["id"], "address": p.get("formattedAddress"), "rating": p.get("rating"),
+                         "reviews": p.get("userRatingCount", 0)} for p in mine if p.get("id")]})
 
 
 def serp_rank(http: Http, key: str | None, domain: str | None, keywords: list[str]) -> tuple[dict, dict]:

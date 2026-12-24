@@ -51,6 +51,9 @@ region and rough size, still independent today, so the only systematic differenc
 Reviews are counted back: today's total minus every review posted after the as-of date. If the
 page limit runs out before reaching the as-of date, the value is reported as unknown, never guessed.
 
+Since v0.2, finding *no* Wikipedia page or *no* community mentions counts as unknown rather than as the worst
+score, here and in live scoring. Scores from earlier backtest reports are not directly comparable; rerun them.
+
 ## Guarding against leaks from the future
 
 - Every value carries the date of its evidence; anything dated after the as-of date is dropped and listed.
@@ -68,3 +71,6 @@ page limit runs out before reaching the as-of date, the value is reported as unk
 - **Lift**: how much richer in bought companies the top quarter is than the list as a whole.
 - **Signals table**: which signals separated the groups. Use it to set thesis weights, then confirm on a
   fresh deal set, not the one used to tune them.
+
+To let Levi do that step, run `levi calibrate backtest_results.json`. It fits pillar weights, tests them on deals
+held out of the fit, and recommends them only when they clearly beat the current weights there.

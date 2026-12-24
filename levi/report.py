@@ -6,6 +6,7 @@ import io
 import json
 
 from .financials import fmt_usd
+from .intel import KINDS
 from .signals import BY_ID, PILLARS
 
 
@@ -13,9 +14,16 @@ def _loc(r) -> str:
     return ", ".join(x for x in (r.get("city"), r.get("state")) if x) or "n/a"
 
 
-def leaderboard_rows(levi, thesis: str | None = None, by: str = "alpha", limit: int = 50) -> list[dict]:
-    out = []
-    for r in levi.db.leaderboard(thesis, by=by, limit=limit):
+def leaderboard_rows(levi, thesis: str | None = None, by: str = "alpha", limit: int = 50,
+                     include_passed: bool = True, hide_known: bool = False) -> list[dict]:
+    out, in_crm = [], levi.db.known_matcher()
+    for r in levi.db.leaderboard(thesis, by=by, limit=limit if not hide_known else 100_000,
+                                 include_passed=include_passed):
+        crm = in_crm(r["name"], r["website"])
+        if hide_known and crm:
+            continue
+        if len(out) >= limit:
+            break
         sig = levi.db.latest_signals(r["id"])
         fin = sig.get("_financials") or {}
         facts = sig.get("_facts") or {}
@@ -23,7 +31,7 @@ def leaderboard_rows(levi, thesis: str | None = None, by: str = "alpha", limit: 
         prof = json.loads(r["profile"] or "{}")
         out.append({
             "id": r["id"], "name": r["name"], "location": _loc(r), "category": r["category"], "thesis": r["thesis"],
-            "ownership": r["ownership"], "website": r["website"],
+            "ownership": r["ownership"], "website": r["website"], "status": r["status"], "in_crm": crm,
             "levi_score": r["score"], "levi_alpha": r["alpha"], "coverage": r["coverage"],
             "rev_low": fin.get("low"), "rev_mid": fin.get("mid"), "rev_high": fin.get("high"),
             "rev_confidence": fin.get("confidence"),
@@ -61,8 +69,31 @@ def to_csv(rows: list[dict]) -> str:
     w = csv.DictWriter(buf, fieldnames=keys, extrasaction="ignore")
     w.writeheader()
     for r in rows:
-        w.writerow({k: ("; ".join(map(str, r[k])) if isinstance(r.get(k), list) else r.get(k)) for k in keys})
+        w.writerow({k: _cell("; ".join(map(str, r[k])) if isinstance(r.get(k), list) else r.get(k)) for k in keys})
     return buf.getvalue()
+
+
+CRM_FORMATS = {  # column names each CRM's company importer recognises
+    "hubspot": {"Name": "name", "Company Domain Name": "website", "City": "city", "State/Region": "state", "Description": "note"},
+    "affinity": {"Name": "name", "Website": "website", "Location": "location", "Notes": "note"},
+}
+
+
+def to_crm_csv(rows: list[dict], fmt: str) -> str:
+    """Only identity and a one-line reason: estimates belong in Levi, next to their confidence, not in CRM fields."""
+    cols, buf = CRM_FORMATS[fmt], io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(cols)
+    for r in rows:
+        city, _, state = (r["location"] if r["location"] != "n/a" else "").partition(", ")
+        note = f"Levi alpha {r['levi_alpha']}. " + "; ".join(r["reasons"])
+        w.writerow([_cell({**r, "city": city, "state": state, "note": note, "location": f"{city}, {state}".strip(", ")}[k]) for k in cols.values()])
+    return buf.getvalue()
+
+
+def _cell(v):
+    """Text from the web that starts like a formula must not run when the sheet is opened."""
+    return "'" + v if isinstance(v, str) and v.startswith(("=", "+", "-", "@", "\t", "\r")) else v
 
 
 def dossier_md(d: dict) -> str:
@@ -83,12 +114,39 @@ def dossier_md(d: dict) -> str:
               f"Revenue **{fmt_usd(fin['low'])} - {fmt_usd(fin['high'])}** (mid {fmt_usd(fin['mid'])}, "
               f"confidence {fin['confidence']:.0%})", "", "| Method | Range | Confidence | Basis |", "|---|---|---|---|"]
         for m in fin["methods"]:
-            src = f" [source]({m['source']})" if m.get("source") else ""
+            src = f" [source]({m['source']})" if str(m.get("source") or "").startswith("http") else ""
             L.append(f"| {m['method']} | {fmt_usd(m['low'])}-{fmt_usd(m['high'])} | {m['confidence']:.2f} | {m['note']}{src} |")
         p = fin["indicative_pnl"]
+        if "filed_net_income" in p:
+            word = "loss" if p["filed_net_income"] < 0 else "income"
+            L += ["", f"**The company's own filing shows a net {word} of {fmt_usd(abs(p['filed_net_income']))}"
+                  f"{' in ' + str(p['filed_year']) if p['filed_year'] else ''}.** Trust that over the benchmark below."]
         L += ["", f"Indicative P&L ({p['basis']}): revenue {fmt_usd(p['revenue'])}, gross profit {fmt_usd(p['gross_profit'])} "
               f"({p['gross_margin']:.0%}), EBITDA ~{fmt_usd(p['ebitda'])} (range {fmt_usd(p['ebitda_range'][0])}-"
               f"{fmt_usd(p['ebitda_range'][1])})", ""]
+    fdd = d.get("fdd")
+    if fdd:
+        f, o = fdd["financials"], fdd["outlets"]
+        L += [f"## Franchise disclosure document (issued {fdd['issued'] or 'date not found'})", ""]
+        if f.get("revenue"):
+            L.append(f"- Franchisor revenue {fmt_usd(f['revenue'])}{' in ' + str(f['year']) if f['year'] else ''}, "
+                     f"{'audited' if f['audited'] else 'not confirmed as audited'} ({f['where']}). This is the legal entity that files, "
+                     "which may cover more than one brand.")
+        if f.get("net_income") is not None:
+            L.append(f"- Net {'loss' if f['net_income'] < 0 else 'income'} {fmt_usd(abs(f['net_income']))}")
+        for y, t in (o.get("total") or {}).items():
+            L.append(f"- {y}: {t['start']} outlets at the start, {t['end']} at the end")
+        if o.get("latest_year"):
+            ly = o["latest_year"]
+            L.append(f"- Franchised outlets in {ly['year']}: {ly['opened']} opened, {ly['terminated'] + ly['not_renewed'] + ly['ceased_other']} "
+                     f"closed, {ly['reacquired']} bought back")
+        L += [f"- To check: {w}" for w in fdd["warnings"]]
+        if fdd["item19_lines"]:
+            L += ["", "Item 19 lines to read (what outlets sell):", ""] + [f"    {x}" for x in fdd["item19_lines"]]
+        L.append("")
+    if d.get("events"):
+        L += ["## What happened", ""] + [f"- {KINDS.get(e['kind'], (e['kind'],))[0]}: {e['title']}" + (f" ({e['url']})" if e["url"] else "")
+                                         for e in d["events"]] + [""]
     sig = {k: v for k, v in (d.get("signals") or {}).items() if k in BY_ID}
     if sig:
         L += ["## Signals", "", "| Signal | Value |", "|---|---|"]

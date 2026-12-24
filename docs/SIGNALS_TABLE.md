@@ -20,8 +20,8 @@ Tier: `free` = public data, zero tokens · `key` = bring-your-own API key · `ll
 | Follower growth (90d) | free | 2.0 | Growth rate matters more than size: we want the curve, not the plateau. | Diff of follower counts between snapshots. |
 | Engagement rate | key | 1.0 | High engagement on a small base beats a large dead audience. | Avg (likes+comments)/followers on recent posts. |
 | Branded search trend | key | 2.0 | Google Trends slope on the brand name: people typing your name is pure demand. | Google Trends (SerpAPI key) - 12m slope. |
-| Press mentions (last 6m) | llm | 1.0 | Earned media velocity; also feeds AI model recommendations. | News search count. |
-| Reddit / HN / forum mentions | free | 1.5 | Unprompted peer recommendations are the purest signal of product love. | Reddit search + Hacker News Algolia API (free). |
+| Press mentions (last 6m) | llm | 1.0 | Earned media velocity; also feeds AI model recommendations. | LLM research, or a strict headline count from GDELT (free) when there is none. |
+| Reddit / HN / forum mentions | free | 1.5 | Unprompted peer recommendations are the purest signal of product love. | Hacker News Algolia API (free), plus Reddit search when its robots.txt allows it. Not found counts as unknown, never as a bad score. |
 
 ## Discoverability - does Google and AI recommend it?
 
@@ -31,7 +31,7 @@ Tier: `free` = public data, zero tokens · `key` = bring-your-own API key · `ll
 | Average rank when AI recommends it | llm | 1.0 | First-named recommendation captures most of the click. | Mean position in AI answers (1 = first). |
 | Google organic rank for category terms | key | 1.5 | Owning page one for '<category> <city>' is compounding free demand. | SerpAPI / Google CSE position for thesis keywords. |
 | Google local 3-pack presence | key | 1.0 | For local businesses the map pack is the storefront. | SerpAPI local results. |
-| Has a Wikipedia page | free | 0.5 | Notability marker and a top source for LLM training data. | Wikipedia API. |
+| Has a Wikipedia page | free | 0.5 | Notability marker and a top source for LLM training data. | Wikipedia API. Not found counts as unknown, never as a bad score. |
 
 ## Operating velocity - is the business visibly scaling?
 

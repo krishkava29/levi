@@ -14,33 +14,35 @@ partner in front of a great founder-owned business earlier, with better informat
 - **Time-series snapshots**, so a second run measures *velocity*, not just levels. `levi watch` reports the movers.
 - **Pipeline states** (new, watching, contacted, passed, pipeline) and CSV export.
 
-## Next 90 days: highest ROI
+## Shipped in v0.2
 
-1. **FDD harvester.** Pull franchise disclosure documents from state registries and parse Item 19 (unit revenue), Item 20 (openings and closures) and Item 21 (**audited franchisor financial statements**). This gives *real* financials for every franchisor in the US, for free. No competitor does this well.
-2. **Review-velocity engine.** Weekly Google Places and Yelp snapshots per location to compute review velocity, rating drift and integrity anomalies. This is the strongest single leading indicator for local and multi-site businesses.
-3. **Hiring intelligence.** Pull Greenhouse, Lever, Ashby and Workable feeds and careers pages, and classify roles. Alert on a **first CFO or controller hire** (pre-transaction) or a jump in GM and ops hiring (scaling).
-4. **List ingestion.** Annual Inc. 5000, Deloitte Fast 500, Future 50, Franchise 500, G2 grids and the PCT Top 100, matched to entities. Verified growth for thousands of private companies at once.
-5. **Multi-model AI share of voice.** Track ChatGPT, Claude, Perplexity and Gemini by city and category over time. "Moved from 0/10 to 6/10 AI recommendations in 90 days" is a new kind of momentum signal.
-6. **Weekly digest.** A Slack or email summary: new entrants above the threshold, biggest movers, pre-transaction tells, and companies that just raised or hired a banker (drop them).
+- **FDD reader** (`levi fdd`). Outlets, openings and closures (Item 20) and the franchisor's income statement (Item 21) replace estimates. Tried on five public filings: outlet tables read in all five, income statements in three, and it reported the two it could not read. Item 19 unit revenue is passed by hand with `--auv`.
+- **Honest velocity.** Review and follower growth compares readings from the same source over a sensible window.
+- **Hiring intelligence.** Greenhouse, Lever, Ashby and Workable boards found from the careers page, a role mix, and an alert on a first finance hire.
+- **List ingestion** (`levi ingest`) for any published ranking saved as CSV, matched by domain and name.
+- **Digest** (`levi digest`), with Slack. **News tells**: possible sale process, funding, acquisition, expansion, from free GDELT headlines.
+- **Calibration** (`levi calibrate`). Fits pillar weights to a backtest and recommends them only if they hold on held-out deals.
+- **Lookalikes** (`levi similar`), **add-on mapper** (`levi addons`), `levi explain` and `levi compare`.
+- **CRM files**: `levi known` reads an export so known companies aren't rediscovered; HubSpot and Affinity import files.
+- **Outreach** (`levi outreach`): sourced reasons to call and an optional draft. **Notes and follow-ups** (`levi note`).
+- **Dashboard** (`levi serve`) and **MCP server** (`levi mcp`).
 
-## 6 months: compounding edge
+## Next: highest ROI
 
-7. **Backtesting and calibration.** Replay snapshots against companies that later sold to PE or strategics, then fit pillar weights per thesis. The pitch becomes: "Levi would have flagged Bachan's 14 months before the Marzetti deal."
-8. **Lookalikes.** "Find me 20 more like Branch Basics": nearest neighbours on signal vectors and descriptions across the whole database.
-9. **Category radar.** Detect emerging *categories* before companies, such as Yemeni coffee, sauna studios or tinned fish, from search trends, AI answers and opening velocity. Then sweep each category for the leaders.
-10. **Proprietary-ness detector.** Flag banker processes (Axial teasers, "exploring strategic alternatives", Latka M&A flags, sell-side hires) so the team avoids auctions and prioritizes first-call opportunities.
-11. **Add-on mapper.** For each portfolio company, map bolt-ons by geography, adjacency and signal fit, and rank them by integration ease.
-12. **CRM sync** (DealCloud, Affinity, Salesforce, HubSpot). Dedupe against "already known" targets, push qualified ones, and log touches.
+1. **FDD harvester.** Fetch filings from the state registries that allow it, so nobody has to find the PDF. Parse Item 19 and more statement layouts.
+2. **Per-location review velocity.** Snapshots per site, rating drift and integrity anomalies. Levi already stores the place ids it needs.
+3. **Multi-model AI share of voice.** Track ChatGPT, Claude, Perplexity and Gemini by city and category over time.
+4. **Category radar.** Detect emerging *categories* before companies, from search trends, AI answers and opening velocity. Then sweep each one for the leaders.
+5. **Live CRM sync** (DealCloud, Affinity, Salesforce, HubSpot) through their APIs, in place of files.
 
-## 12 months: own the category
+## Later: own the category
 
-13. **Warm-path finder.** Join the founder graph (LinkedIn, CRM, portfolio CEOs, LPs) to find the shortest warm intro to each founder.
-14. **Outreach copilot.** Founder-specific first lines built on real signals ("congrats on the Costco rollout"). Trigger-based timing (just hit 100 units, just made the Inc. 5000), sequencing and reply tracking.
-15. **Alternative-data connectors** (bring your own license): Similarweb traffic, bill-of-lading import volumes (CPG), card-spend panels, app rankings, Placer.ai foot traffic, Meta Ad Library.
-16. **Government data spine.** PPP payroll baselines, UCC liens (who is lending to them), trademark filings, building and liquor permits (new locations before they open), health inspections and court records.
-17. **MCP server.** Expose Levi's tools to Codex, Claude and any agent, so analysts can ask questions in whatever assistant they use.
-18. **Team mode.** A shared Postgres database, coverage assignment, notes, IC-ready one-pagers, and an audit trail for every number.
-19. **Opt-in network effect.** Anonymized signal snapshots pooled across Levi users make velocity data denser over time. The time-series database *is* the moat.
+6. **Warm-path finder.** Shortest warm intro to each founder from the CRM, portfolio CEOs and LPs.
+7. **Outreach sequencing** and reply tracking.
+8. **Alternative-data connectors** (bring your own license): Similarweb traffic, bill-of-lading import volumes (CPG), card-spend panels, app rankings, Placer.ai foot traffic, Meta Ad Library.
+9. **Government data spine.** PPP payroll baselines, UCC liens, trademark filings, building and liquor permits, health inspections and court records.
+10. **Team mode.** A shared database, coverage assignment, IC-ready one-pagers, and an audit trail for every number.
+11. **Opt-in network effect.** Anonymized signal snapshots pooled across Levi users make velocity data denser over time.
 
 ## Guardrails (part of the product, not an afterthought)
 

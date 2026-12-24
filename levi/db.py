@@ -13,6 +13,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS companies (
@@ -37,6 +38,22 @@ CREATE TABLE IF NOT EXISTS scores (
 );
 CREATE TABLE IF NOT EXISTS cache (
   key TEXT PRIMARY KEY, value BLOB, ts REAL
+);
+CREATE TABLE IF NOT EXISTS theses (       -- ad-hoc and custom theses, so later commands score with the same rules
+  name TEXT PRIMARY KEY, body JSON, ts REAL
+);
+CREATE TABLE IF NOT EXISTS places (       -- one row per location per sweep: the review-velocity engine
+  company_id INTEGER, place_id TEXT, address TEXT, rating REAL, reviews INTEGER, ts REAL,
+  PRIMARY KEY (company_id, place_id, ts)
+);
+CREATE TABLE IF NOT EXISTS events (       -- dated things that happened: tells, openings, spikes
+  id INTEGER PRIMARY KEY, company_id INTEGER, kind TEXT, title TEXT, url TEXT, ts REAL, ukey TEXT UNIQUE
+);
+CREATE TABLE IF NOT EXISTS touches (      -- the team's own notes, calls and follow-up dates
+  id INTEGER PRIMARY KEY, company_id INTEGER, kind TEXT, body TEXT, due REAL, ts REAL
+);
+CREATE TABLE IF NOT EXISTS known (        -- companies already in the fund's CRM
+  slug TEXT, domain TEXT, name TEXT, source TEXT, ts REAL, PRIMARY KEY (slug, source)
 );
 CREATE TABLE IF NOT EXISTS usage (
   ts REAL, backend TEXT, purpose TEXT, cached INTEGER, in_chars INTEGER, out_chars INTEGER, seconds REAL
@@ -78,12 +95,35 @@ def slugify(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
+STATUSES = ["new", "watching", "contacted", "pipeline", "passed"]
+LEGAL = {"inc", "llc", "ltd", "co", "corp", "corporation", "company", "holdings", "group", "the", "usa", "lp", "pllc"}
+# pages many unrelated businesses share: the same host says nothing about being the same company
+SHARED_HOSTS = {"facebook.com", "instagram.com", "linkedin.com", "tiktok.com", "youtube.com", "x.com", "linktr.ee",
+                "sites.google.com", "yelp.com", "etsy.com", "amazon.com", "apps.apple.com", "play.google.com"}
+
+
+def domain_of(url: str | None) -> str | None:
+    if not url:
+        return None
+    if "://" not in url:
+        url = "https://" + url
+    host = urlparse(url).netloc.lower()
+    return host[4:] if host.startswith("www.") else host or None
+
+
+def core_name(name: str) -> frozenset:
+    """The words that identify a company, without 'Inc.', 'The', 'Group'..."""
+    words = [w for w in slugify(name).split("-") if w]
+    return frozenset(w for w in words if w not in LEGAL) or frozenset(words)
+
+
 class DB:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         # collectors run in threads; one connection guarded by a lock is plenty for this write volume
         self.conn = _Locked(sqlite3.connect(str(path), check_same_thread=False, timeout=30))
         self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode=WAL")  # dashboard, MCP server and CLI can share one file
         self.conn.executescript(SCHEMA)
 
     # ------------------------------------------------------------ cache
@@ -116,7 +156,8 @@ class DB:
     def upsert_company(self, c: dict) -> int:
         slug = slugify(c["name"])
         now = time.time()
-        row = self.conn.execute("SELECT id, profile FROM companies WHERE slug=?", (slug,)).fetchone()
+        row = self.conn.execute("SELECT id, profile FROM companies WHERE slug=?", (slug,)).fetchone() or \
+            self._same_company(c["name"], c.get("website"))
         cols = ["website", "city", "state", "country", "category", "model", "thesis", "ownership"]
         if row:
             prof = json.loads(row["profile"] or "{}")
@@ -134,6 +175,19 @@ class DB:
         self.conn.commit()
         return cid
 
+    def _same_company(self, name: str, website: str | None):
+        """'Anchor Heating' and 'Anchor Heating Inc.' on one domain are one company. Same domain alone is not
+        enough: a parent and its brands can share a site, so one name must also contain the other."""
+        d = domain_of(website)
+        if not d or d in SHARED_HOSTS:
+            return None
+        mine = core_name(name)
+        for r in self.conn.execute("SELECT id, name, website, profile FROM companies WHERE website LIKE ?", (f"%{d}%",)):
+            theirs = core_name(r["name"])
+            if domain_of(r["website"]) == d and (mine <= theirs or theirs <= mine):
+                return r
+        return None
+
     def company(self, ident) -> sqlite3.Row | None:
         if isinstance(ident, int) or str(ident).isdigit():
             return self.conn.execute("SELECT * FROM companies WHERE id=?", (int(ident),)).fetchone()
@@ -144,6 +198,77 @@ class DB:
         if thesis:
             return list(self.conn.execute("SELECT * FROM companies WHERE thesis=?", (thesis,)))
         return list(self.conn.execute("SELECT * FROM companies"))
+
+    def search(self, text: str, limit: int = 10) -> list[dict]:
+        like = f"%{text}%"
+        return [dict(r) for r in self.conn.execute(
+            """SELECT id, name, website, city, state, category, thesis, status FROM companies
+               WHERE name LIKE ? OR category LIKE ? OR website LIKE ? ORDER BY name LIMIT ?""",
+            (like, like, like, limit))]
+
+    # ------------------------------------------------------------ theses
+    def save_thesis(self, t: dict) -> None:
+        self.conn.execute("INSERT OR REPLACE INTO theses VALUES (?,?,?)", (t["name"], json.dumps(t), time.time()))
+        self.conn.commit()
+
+    def thesis(self, name: str) -> dict | None:
+        r = self.conn.execute("SELECT body FROM theses WHERE name=?", (name,)).fetchone()
+        return json.loads(r["body"]) if r else None
+
+    # ------------------------------------------------------------ locations
+    def save_places(self, cid: int, places: list[dict], ts: float | None = None) -> None:
+        ts = ts or time.time()
+        for p in places:
+            self.conn.execute("INSERT OR REPLACE INTO places VALUES (?,?,?,?,?,?)",
+                              (cid, p["id"], p.get("address"), p.get("rating"), p.get("reviews") or 0, ts))
+        self.conn.commit()
+
+    def place_sweeps(self, cid: int) -> list[tuple[float, dict]]:
+        """[(ts, {place_id: row})], oldest first."""
+        out: dict[float, dict] = {}
+        for r in self.conn.execute("SELECT * FROM places WHERE company_id=? ORDER BY ts", (cid,)):
+            out.setdefault(r["ts"], {})[r["place_id"]] = dict(r)
+        return sorted(out.items())
+
+    # ------------------------------------------------------------ events, touches, CRM matches
+    def add_event(self, cid: int, kind: str, title: str, url: str | None = None, ts: float | None = None,
+                  key: str | None = None) -> bool:
+        """True when this is news to us. The key makes re-collection idempotent."""
+        ukey = f"{cid}|{kind}|{key or url or title}"
+        cur = self.conn.execute("INSERT OR IGNORE INTO events (company_id,kind,title,url,ts,ukey) VALUES (?,?,?,?,?,?)",
+                                (cid, kind, title, url, ts or time.time(), ukey))
+        self.conn.commit()
+        return cur.rowcount > 0
+
+    def events(self, cid: int | None = None, since: float = 0, thesis: str | None = None) -> list[dict]:
+        q = """SELECT e.*, c.name, c.status, c.thesis FROM events e JOIN companies c ON c.id=e.company_id
+               WHERE e.ts>=? AND (? IS NULL OR e.company_id=?) AND (? IS NULL OR c.thesis=?) ORDER BY e.ts DESC"""
+        return [dict(r) for r in self.conn.execute(q, (since, cid, cid, thesis, thesis))]
+
+    def add_touch(self, cid: int, kind: str, body: str, due: float | None = None) -> None:
+        self.conn.execute("INSERT INTO touches (company_id,kind,body,due,ts) VALUES (?,?,?,?,?)",
+                          (cid, kind, body, due, time.time()))
+        self.conn.commit()
+
+    def touches(self, cid: int | None = None) -> list[dict]:
+        q = """SELECT t.*, c.name, c.status, c.thesis FROM touches t JOIN companies c ON c.id=t.company_id
+               WHERE ? IS NULL OR t.company_id=? ORDER BY t.ts DESC"""
+        return [dict(r) for r in self.conn.execute(q, (cid, cid))]
+
+    def add_known(self, name: str, website: str | None, source: str) -> None:
+        self.conn.execute("INSERT OR REPLACE INTO known VALUES (?,?,?,?,?)",
+                          (slugify(name), domain_of(website), name, source, time.time()))
+        self.conn.commit()
+
+    def known(self) -> list[dict]:
+        return [dict(r) for r in self.conn.execute("SELECT * FROM known ORDER BY name")]
+
+    def known_matcher(self):
+        """A function (name, website) -> CRM source or None, built once so a long leaderboard stays fast."""
+        rows = self.known()
+        slugs = {r["slug"]: r["source"] for r in rows}
+        domains = {r["domain"]: r["source"] for r in rows if r["domain"] and r["domain"] not in SHARED_HOSTS}
+        return lambda name, website: slugs.get(slugify(name)) or domains.get(domain_of(website))
 
     def set_status(self, cid: int, status: str) -> None:
         self.conn.execute("UPDATE companies SET status=?, updated=? WHERE id=?", (status, time.time(), cid))
@@ -170,10 +295,26 @@ class DB:
             out[r["signal"]] = r["value"] if r["value"] is not None else json.loads(r["raw"])
         return out
 
-    def history(self, cid: int, signal: str) -> list[tuple[float, float]]:
+    def history(self, cid: int, signal: str, source: str | None = None) -> list[tuple[float, float]]:
         return [(r["ts"], r["value"]) for r in self.conn.execute(
-            "SELECT ts, value FROM snapshots WHERE company_id=? AND signal=? AND value IS NOT NULL ORDER BY ts",
-            (cid, signal))]
+            """SELECT ts, value FROM snapshots WHERE company_id=? AND signal=? AND value IS NOT NULL
+               AND (? IS NULL OR source=?) ORDER BY ts""", (cid, signal, source, source))]
+
+    def signal_source(self, cid: int, signal: str) -> str | None:
+        r = self.conn.execute("SELECT source FROM snapshots WHERE company_id=? AND signal=? ORDER BY ts DESC LIMIT 1",
+                              (cid, signal)).fetchone()
+        return r["source"] if r else None
+
+    def score_history(self, cid: int) -> list[dict]:
+        return [dict(r) for r in self.conn.execute(
+            "SELECT ts, score, alpha, coverage FROM scores WHERE company_id=? ORDER BY ts", (cid,))]
+
+    def scores_at(self, ts: float) -> dict[int, float]:
+        """{company_id: alpha} as it stood at a moment in the past."""
+        q = """SELECT s.company_id, s.alpha FROM scores s
+               JOIN (SELECT company_id, MAX(ts) ts FROM scores WHERE ts<=? GROUP BY company_id) m
+                 ON m.company_id=s.company_id AND m.ts=s.ts"""
+        return {r["company_id"]: r["alpha"] for r in self.conn.execute(q, (ts,))}
 
     def save_score(self, cid: int, card) -> None:
         self.conn.execute("INSERT OR REPLACE INTO scores VALUES (?,?,?,?,?,?)",
@@ -182,13 +323,13 @@ class DB:
                                        "concerns": card.concerns()})))
         self.conn.commit()
 
-    def leaderboard(self, thesis: str | None = None, by: str = "alpha", limit: int = 50) -> list[dict]:
+    def leaderboard(self, thesis: str | None = None, by: str = "alpha", limit: int = 50,
+                    include_passed: bool = True, cid: int | None = None) -> list[dict]:
         by = "alpha" if by not in ("alpha", "score") else by
         q = f"""SELECT c.*, s.score, s.alpha, s.coverage, s.card FROM companies c
                 JOIN scores s ON s.company_id=c.id
                 JOIN (SELECT company_id, MAX(ts) ts FROM scores GROUP BY company_id) m
                   ON m.company_id=s.company_id AND m.ts=s.ts
-                {'WHERE c.thesis=?' if thesis else ''}
+                WHERE (? IS NULL OR c.thesis=?) AND (? OR c.status!='passed') AND (? IS NULL OR c.id=?)
                 ORDER BY s.{by} DESC LIMIT ?"""
-        args = (thesis, limit) if thesis else (limit,)
-        return [dict(r) for r in self.conn.execute(q, args)]
+        return [dict(r) for r in self.conn.execute(q, (thesis, thesis, int(include_passed), cid, cid, limit))]

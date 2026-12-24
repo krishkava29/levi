@@ -9,7 +9,9 @@ import time
 import urllib.error
 import urllib.request
 import urllib.robotparser
+from collections import Counter
 from html import unescape
+from pathlib import Path
 from urllib.parse import urlparse
 
 from .config import Settings
@@ -20,9 +22,13 @@ from .db import DB
 # robots.txt is for crawlers reading web pages, which is everything else Levi fetches.
 API_HOSTS = {
     "serpapi.com", "places.googleapis.com", "hn.algolia.com", "en.wikipedia.org", "web.archive.org",
-    "boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "www.reddit.com",
+    "boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "api.gdeltproject.org",
 }
+# Not exempt from robots.txt, but reported by name when it does not answer.
+NAMED_SOURCES = API_HOSTS | {"www.reddit.com"}
 MIN_GAP_SECONDS = 1.0  # at most one request per second to any one site
+HOST_GAP = {"api.gdeltproject.org": 5.5}  # GDELT asks for at most one request every five seconds
+MAX_DOWNLOAD = 80_000_000
 
 
 class Http:
@@ -35,6 +41,7 @@ class Http:
         self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
         self._last: dict[str, float] = {}
         self._lock = threading.Lock()
+        self.refused: Counter = Counter()  # (host, why) -> times, so a run can say which sources went quiet
 
     def allowed(self, url: str) -> bool:
         """False when the site's robots.txt asks bots like Levi not to read this page."""
@@ -67,10 +74,17 @@ class Http:
 
     def _pace(self, host: str):
         with self._lock:
-            wait = self._last.get(host, 0) + MIN_GAP_SECONDS - time.monotonic()
+            wait = self._last.get(host, -1e9) + HOST_GAP.get(host, MIN_GAP_SECONDS) - time.monotonic()
             self._last[host] = time.monotonic() + max(wait, 0)
         if wait > 0:
             time.sleep(wait)
+
+    def quiet_sources(self) -> str:
+        """'Missing' and 'refused' look the same in a score, so say it out loud."""
+        api = [(h, why, n) for (h, why), n in self.refused.most_common() if h in NAMED_SOURCES]
+        sites = len({h for h, _ in self.refused if h not in NAMED_SOURCES})
+        parts = [f"{h} ({why}, {n}x)" for h, why, n in api] + ([f"{sites} company websites"] if sites else [])
+        return "did not answer, treated as unknown: " + ", ".join(parts) if parts else ""
 
     secrets: set = set()
 
@@ -79,7 +93,7 @@ class Http:
             self.secrets = self.secrets | {value}
 
     def get(self, url: str, *, headers: dict | None = None, data: bytes | None = None,
-            cache_days: float | None = None, timeout: int = 20) -> tuple[int, str]:
+            cache_days: float | None = None, timeout: int = 20, only_json: bool = False) -> tuple[int, str]:
         ttl = self.s.http_cache_days if cache_days is None else cache_days
         key = DB.key("http", url, headers, data)
         if ttl > 0:
@@ -87,6 +101,7 @@ class Http:
             if hit is not None:
                 return hit[0], hit[1]
         if not self.allowed(url):
+            self.refused[(urlparse(url).netloc.lower(), "robots.txt says no")] += 1
             return 999, ""  # the site asked bots not to read this page: treat as no data
         self._pace(urlparse(url).netloc.lower())
         h = {"User-Agent": self.s.user_agent, "Accept-Encoding": "gzip"}
@@ -100,22 +115,44 @@ class Http:
                 status, text = r.status, body.decode("utf-8", "replace")
         except urllib.error.HTTPError as e:
             status, text = e.code, ""
+            if e.code != 404:
+                self.refused[(urlparse(url).netloc.lower(), "rate limited" if e.code == 429 else f"HTTP {e.code}")] += 1
         except Exception:  # network errors are data, not crashes
+            self.refused[(urlparse(url).netloc.lower(), "no connection")] += 1
             return 0, ""
         for secret in self.secrets:  # never cache or hand back an API key a response echoed
             text = text.replace(secret, "[redacted]")
-        if ttl > 0 and status == 200:
+        if ttl > 0 and status == 200 and not (only_json and _parse(text) is None):
+            # a "slow down" page served with status 200 must not be remembered as the answer
             self.db.cache_put(key, [status, text])
         return status, text
 
     def json(self, url: str, **kw):
-        status, text = self.get(url, **kw)
-        if status != 200 or not text:
-            return None
+        status, text = self.get(url, only_json=True, **kw)
+        return _parse(text) if status == 200 else None
+
+    def download(self, url: str, dest: Path, timeout: int = 60) -> bool:
+        """Save a public document (an FDD, say) to disk. Same manners as get(); False if refused or failed."""
+        if urlparse(url).scheme not in ("http", "https") or not self.allowed(url):
+            return False
+        self._pace(urlparse(url).netloc.lower())
         try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            return None
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": self.s.user_agent}),
+                                        timeout=timeout) as r:
+                body = r.read(MAX_DOWNLOAD + 1)
+        except Exception:
+            return False
+        if len(body) > MAX_DOWNLOAD:
+            return False
+        dest.write_bytes(body)
+        return True
+
+
+def _parse(text: str):
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return None
 
 
 def html_to_text(html: str, limit: int = 6000) -> str:

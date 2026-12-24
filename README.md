@@ -20,13 +20,55 @@ levi show "Branch Basics" --md               # full dossier
 levi run multi-site-services                 # discover -> AI probe -> collect -> score -> enrich -> memo
 levi run "independent veterinary clinics in Texas" --max-llm-calls 25
 levi backtest data/backtest/deals.csv        # would Levi have flagged past PE deals early?
+levi serve                                   # the same data as a dashboard on this computer
 ```
 
 Or just open `codex` in this repo and ask, for example "find me founder-owned HVAC companies in Florida
 that are blowing up on Google reviews". `AGENTS.md` teaches Codex to use Levi as its toolset.
 
 Optional keys that unlock more signals: `GOOGLE_PLACES_API_KEY` (ratings and review velocity across
-locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends).
+locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_WEBHOOK_URL` lets
+`levi digest --slack` post to a channel.
+
+## Working a deal list
+
+| You want to | Command |
+|---|---|
+| See targets, pipeline and this week's changes in a browser | `levi serve` |
+| Know why a company scores as it does, and which missing fact matters most | `levi explain "Branch Basics"` |
+| Put companies side by side | `levi compare "Summer Moon Coffee" "Ziggi's Coffee"` |
+| Find lookalikes, already tracked or new | `levi similar "Branch Basics"`, add `--discover 10` to search the web (one LLM call) |
+| Find bolt-ons for a platform | `levi addons "Anchor Heating & Air"` |
+| Replace a franchisor's estimates with filed numbers | `levi fdd "Perspire Sauna Studio" filing.pdf` |
+| Attach a published ranking | `levi ingest list.csv --source "Inc. 5000 2026"` |
+| Stop rediscovering companies already in your CRM | `levi known crm.csv` |
+| Get sourced reasons to call, or a draft email | `levi outreach "Branch Basics"`, add `--draft` (one LLM call) |
+| Log a call and a follow-up date | `levi note "Branch Basics" "Spoke to the founder" --kind call --follow-up 2027-01-15` |
+| Load the shortlist into a CRM | `levi export --csv out.csv --format hubspot` (or `affinity`) |
+| Fit pillar weights to a backtest | `levi calibrate backtest_results.json` |
+
+**Franchise filings.** `levi fdd` reads a franchise disclosure document from a file or URL: outlet counts,
+openings and closures (Item 20) and the franchisor's income statement (Item 21). PDFs need `pdftotext`
+(`apt install poppler-utils` or `brew install poppler`). Layouts vary: what it can't read, it says it can't read.
+
+**Weekly routine.** Run these from cron. `watch` re-collects the free signals and looks for news;
+`digest` lists follow-ups due, first calls, possible sale processes, finance hires and movers.
+
+```cron
+0 6 * * 1  levi watch && levi digest --slack
+```
+
+**Inside Claude or Codex (MCP).** `claude mcp add levi -- levi mcp`, or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.levi]
+command = "levi"
+args = ["mcp"]
+```
+
+Tools that spend your LLM budget are hidden unless you start it with `levi mcp --allow-llm`.
+
+**Privacy.** The dashboard only answers this computer, and everything is stored in `~/.levi/levi.db`.
 
 ## How it works
 
@@ -34,7 +76,8 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends).
 discover (LLM + web, 6 angles)  ──┐
 AI share-of-voice probe          ─┤   ~10 LLM calls per thesis
 free collectors (0 tokens):       │   website, socials, ATS job boards, Wayback,
-  every company                   │   Reddit, Hacker News, Wikipedia, Places, SerpAPI
+  every company                   │   Hacker News, Wikipedia, GDELT news, Places, SerpAPI,
+                                  │   Reddit (only if its robots.txt allows)
 score (0 tokens)                 ─┤
 deep enrich top-K (LLM + web)    ─┤   1 call per shortlisted company
 revenue triangulation (0 tokens) ─┤
