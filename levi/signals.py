@@ -105,7 +105,7 @@ SIGNALS: list[Signal] = [
       "LLM research, or a strict headline count from GDELT (free) when there is none.", "llm", "log", 1, 100, 1.0),
     S("community_mentions", "heat", "Reddit / HN / forum mentions",
       "Unprompted peer recommendations are the purest signal of product love.",
-      "Reddit search + Hacker News Algolia API (free).", "free", "log", 3, 500, 1.5, absence_is_unknown=True),
+      "Hacker News Algolia API (free), plus Reddit search when its robots.txt allows it.", "free", "log", 3, 500, 1.5, absence_is_unknown=True),
     # ---------------------------------------------------------------- discover
     S("ai_share_of_voice", "discover", "AI assistant share of voice",
       "Buyers increasingly ask ChatGPT/Claude/Perplexity 'best X near me'. Being the answer is a new moat.",

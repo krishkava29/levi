@@ -22,9 +22,10 @@ from .db import DB
 # robots.txt is for crawlers reading web pages, which is everything else Levi fetches.
 API_HOSTS = {
     "serpapi.com", "places.googleapis.com", "hn.algolia.com", "en.wikipedia.org", "web.archive.org",
-    "boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "www.reddit.com",
-    "api.gdeltproject.org",
+    "boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "api.gdeltproject.org",
 }
+# Not exempt from robots.txt, but reported by name when it does not answer.
+NAMED_SOURCES = API_HOSTS | {"www.reddit.com"}
 MIN_GAP_SECONDS = 1.0  # at most one request per second to any one site
 HOST_GAP = {"api.gdeltproject.org": 5.5}  # GDELT asks for at most one request every five seconds
 MAX_DOWNLOAD = 80_000_000
@@ -80,8 +81,8 @@ class Http:
 
     def quiet_sources(self) -> str:
         """'Missing' and 'refused' look the same in a score, so say it out loud."""
-        api = [(h, why, n) for (h, why), n in self.refused.most_common() if h in API_HOSTS]
-        sites = len({h for h, _ in self.refused if h not in API_HOSTS})
+        api = [(h, why, n) for (h, why), n in self.refused.most_common() if h in NAMED_SOURCES]
+        sites = len({h for h, _ in self.refused if h not in NAMED_SOURCES})
         parts = [f"{h} ({why}, {n}x)" for h, why, n in api] + ([f"{sites} company websites"] if sites else [])
         return "did not answer, treated as unknown: " + ", ".join(parts) if parts else ""
 

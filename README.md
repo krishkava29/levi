@@ -76,7 +76,8 @@ Tools that spend your LLM budget are hidden unless you start it with `levi mcp -
 discover (LLM + web, 6 angles)  ──┐
 AI share-of-voice probe          ─┤   ~10 LLM calls per thesis
 free collectors (0 tokens):       │   website, socials, ATS job boards, Wayback,
-  every company                   │   Reddit, Hacker News, Wikipedia, GDELT news, Places, SerpAPI
+  every company                   │   Hacker News, Wikipedia, GDELT news, Places, SerpAPI,
+                                  │   Reddit (only if its robots.txt allows)
 score (0 tokens)                 ─┤
 deep enrich top-K (LLM + web)    ─┤   1 call per shortlisted company
 revenue triangulation (0 tokens) ─┤

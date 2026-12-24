@@ -21,7 +21,7 @@ Tier: `free` = public data, zero tokens · `key` = bring-your-own API key · `ll
 | Engagement rate | key | 1.0 | High engagement on a small base beats a large dead audience. | Avg (likes+comments)/followers on recent posts. |
 | Branded search trend | key | 2.0 | Google Trends slope on the brand name: people typing your name is pure demand. | Google Trends (SerpAPI key) - 12m slope. |
 | Press mentions (last 6m) | llm | 1.0 | Earned media velocity; also feeds AI model recommendations. | LLM research, or a strict headline count from GDELT (free) when there is none. |
-| Reddit / HN / forum mentions | free | 1.5 | Unprompted peer recommendations are the purest signal of product love. | Reddit search + Hacker News Algolia API (free). Not found counts as unknown, never as a bad score. |
+| Reddit / HN / forum mentions | free | 1.5 | Unprompted peer recommendations are the purest signal of product love. | Hacker News Algolia API (free), plus Reddit search when its robots.txt allows it. Not found counts as unknown, never as a bad score. |
 
 ## Discoverability - does Google and AI recommend it?
 
