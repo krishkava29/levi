@@ -30,10 +30,11 @@ partner in front of a great founder-owned business earlier, with better informat
 ## Shipped since v0.2
 
 - **Evidence filler** (`levi fill`). Asks for the missing facts that would move a score most, within the call budget, and scores only what Levi finds word for word on the cited page.
+- **Franchise filings** (`levi filings`). Finds openly hosted filings, matches companies to their legal names on Wisconsin's list, reads a folder of saved PDFs, and spots new franchisors and renewals. The registries checked in December 2026 (Wisconsin, Minnesota, California, Indiana, NASAA) don't let programs download, so that step stays with a person.
 
 ## Next: highest ROI
 
-1. **FDD harvester.** Fetch filings from the state registries that allow it, so nobody has to find the PDF. Parse Item 19 and more statement layouts.
+1. **Deeper FDD reading.** Parse Item 19 and more statement layouts.
 2. **Per-location review velocity.** Snapshots per site, rating drift and integrity anomalies. Levi already stores the place ids it needs.
 3. **Multi-model AI share of voice.** Track ChatGPT, Claude, Perplexity and Gemini by city and category over time.
 4. **Category radar.** Detect emerging *categories* before companies, from search trends, AI answers and opening velocity. Then sweep each one for the leaders.

@@ -40,6 +40,7 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 | Put companies side by side | `levi compare "Summer Moon Coffee" "Ziggi's Coffee"` |
 | Find lookalikes, already tracked or new | `levi similar "Branch Basics"`, add `--discover 10` to search the web (one LLM call) |
 | Find bolt-ons for a platform | `levi addons "Anchor Heating & Air"` |
+| Find franchise filings, and sort the ones you save onto the right companies | `levi filings`, then `levi filings --inbox ~/Downloads` |
 | Replace a franchisor's estimates with filed numbers | `levi fdd "Perspire Sauna Studio" filing.pdf` |
 | Attach a published ranking | `levi ingest list.csv --source "Inc. 5000 2026"` |
 | Stop rediscovering companies already in your CRM | `levi known crm.csv` |
@@ -53,7 +54,15 @@ companies where they matter most. The model must give a page and a word-for-word
 and scores the fact only if the quote is there, contains the number and is recent enough. Anything else is listed under
 "not scored" with the reason and link, for you to check. This proves the page says it, not that the page is right.
 
-**Franchise filings.** `levi fdd` reads a franchise disclosure document from a file or URL: outlet counts,
+**Finding franchise filings.** `levi filings` looks for each tracked franchisor's newest filing on its own site,
+then by web search (with a SerpAPI key), then with one AI search per company (`--no-ai` skips it). It uses a filing only
+if the cover names the company and it is recent. State registries refuse programs: Wisconsin, Indiana and NASAA put
+their searches behind bot checks, and Levi does not work around them. For what it can't find, Levi gives you the legal
+name to search in Wisconsin, taken from the state's open list of about 1,800 registrations. Save the PDFs in a folder and
+`levi filings --inbox <folder>` reads each one onto the right company. `levi filings --new` lists franchisors that joined
+Wisconsin's list since Levi first read it, and a renewal shows up in the digest, because it means new numbers are out.
+
+**Reading franchise filings.** `levi fdd` reads a franchise disclosure document from a file or URL: outlet counts,
 openings and closures (Item 20) and the franchisor's income statement (Item 21). PDFs need `pdftotext`
 (`apt install poppler-utils` or `brew install poppler`). Layouts vary: what it can't read, it says it can't read.
 

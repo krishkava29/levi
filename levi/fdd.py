@@ -175,7 +175,7 @@ def item19_lines(text: str, limit: int = 8) -> list[str]:
 def parse(text: str) -> dict:
     if len(re.findall(r"disclosure\s+document", text, re.I)) < 3:
         raise FDDError("this does not look like a franchise disclosure document")
-    iss = re.search(r"issuance\s+date(?:\s+of\s+this\s+disclosure\s+document)?\s*(?:is)?\s*:?\s*([A-Z][a-z]+\s+\d{1,2},\s+20\d\d)",
+    iss = re.search(r"issuance\s+date(?:\s+of\s+this\s+(?:franchise\s+)?disclosure\s+document)?\s*(?:is)?\s*:?\s*([A-Z][a-z]+\s+\d{1,2},\s+20\d\d)",
                     text, re.I)
     out, w1 = outlets(text)
     fin, w2 = statements(text)
