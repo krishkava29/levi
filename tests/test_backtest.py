@@ -265,6 +265,78 @@ class Collectors(unittest.TestCase):
         self.assertEqual(B.job_titles("greenhouse", "acme", html), ["Senior Controller", "Store Manager"])
 
 
+class ArchiveOutage(unittest.TestCase):
+    """'The archive did not answer' must never be scored as 'this company has no history'."""
+
+    class Down(FakeHttp):
+        def __init__(self, routes, bad=lambda url: True, status=429):
+            super().__init__(routes)
+            self.bad, self.status = bad, status
+
+        def get(self, url, **kw):
+            if "web.archive.org" in url and self.bad(url):
+                self.urls.append(url)
+                return self.status, ""
+            return super().get(url, **kw)
+
+    def run_with(self, http, n=6, **kw):
+        deals = [deal(f"C{i}", ("acquired", "control")[i % 2], website=f"c{i}.com") for i in range(n)]
+        pit = B.PointInTime(http, **kw)
+        return pit, B.run(deals, pit, log=lambda m: None)
+
+    def test_outage_leaves_companies_out_and_stops_asking(self):
+        http = self.Down({"hn.algolia.com": {"nbHits": 0}})
+        pit, results = self.run_with(http, serpapi_key=None)
+        s = B.summarise(results)
+        self.assertEqual((s["incomplete"], s["n_acquired"], s["auc_score"]), (6, 0, None))
+        self.assertIn("Not finished", B.verdict(s))
+        self.assertEqual(sum("web.archive.org" in u for u in http.urls), B.GIVE_UP_AFTER)
+        B.save(results, s, tempfile.mkdtemp(), lookback=18, thesis=None)
+
+    def test_one_unanswered_company_does_not_spoil_the_rest(self):
+        http = self.Down({"hn.algolia.com": {"nbHits": 0}, "cdx": [["timestamp"]]}, bad=lambda u: "c0.com" in u, status=0)
+        s = B.summarise(self.run_with(http)[1])
+        self.assertEqual((s["incomplete"], s["n_acquired"], s["n_control"]), (1, 2, 3))
+        self.assertTrue(any("Run the same command again" in w for w in s["warnings"]))
+
+    def test_no_copies_is_an_answer(self):
+        for status in (404, 403):
+            s = B.summarise(self.run_with(self.Down({"hn.algolia.com": {"nbHits": 0}}, status=status))[1])
+            self.assertEqual((s["incomplete"], s["n_acquired"]), (0, 3))
+
+    def test_searches_already_paid_for_do_not_count_against_the_cap(self):
+        http = FakeHttp({"serpapi.com": {"ok": 1}})
+        http.cached = lambda url, days: "old" in url
+        pit = B.PointInTime(http, "KEY", max_serpapi_calls=1)
+        self.assertTrue(pit._serp({"q": "old"}) and pit._serp({"q": "old"}) and pit._serp({"q": "new"}))
+        self.assertIsNone(pit._serp({"q": "newer"}))
+        self.assertEqual(pit.serpapi_calls, 1)
+
+    def test_published_rating_is_used_with_the_date_of_the_copy(self):
+        ld = '<script type="application/ld+json">{"aggregateRating":{"ratingValue":"4.8","reviewCount":"1,250"}}</script>'
+        http = FakeHttp({"cdx/search/cdx": [["timestamp", "statuscode"], ["20220901000000", "200"]], "/web/": ld})
+        d = deal(website="acme.com")
+        got = {e.signal: e for e in B.PointInTime(http).homepage_then(d, d.as_of(18))[0]}
+        self.assertEqual((got["review_count"].value, str(got["review_count"].evidence_date)), (1250, "2022-09-01"))
+        self.assertLess(got["review_rating"].value, 4.8)
+
+
+class ShippedDealSet(unittest.TestCase):
+    def test_home_trades_set_is_balanced_and_sourced(self):
+        deals = B.load_deals(Path(__file__).parents[1] / "data/backtest/verified/multi_site_home_trades.csv")
+        sold = [d for d in deals if d.outcome == "acquired"]
+        self.assertEqual((len(sold), len(deals)), (59, 118))
+        self.assertEqual(len({d.website for d in deals}), 118)
+        self.assertTrue(all(d.source_url.startswith("https://") and d.acquirer for d in sold))
+        pairs = {}
+        for d in deals:
+            if d.pair_id:
+                pairs.setdefault(d.pair_id, []).append((d.outcome, d.event_date))
+        for pid, rows in pairs.items():
+            self.assertEqual(sorted(o for o, _ in rows), ["acquired", "control"], pid)
+            self.assertEqual(len({day for _, day in rows}), 1, pid)
+
+
 class EndToEnd(unittest.TestCase):
     def test_offline_cli_writes_report(self):
         tmp = Path(tempfile.mkdtemp())

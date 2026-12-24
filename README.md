@@ -19,7 +19,7 @@ levi top                                     # leaderboard by Levi Alpha
 levi show "Branch Basics" --md               # full dossier
 levi run multi-site-services                 # discover -> AI probe -> collect -> score -> enrich -> memo
 levi run "independent veterinary clinics in Texas" --max-llm-calls 25
-levi backtest data/backtest/deals.csv        # would Levi have flagged past PE deals early?
+levi backtest data/backtest/verified/multi_site_home_trades.csv   # would Levi have flagged past PE deals early?
 levi serve                                   # the same data as a dashboard on this computer
 ```
 

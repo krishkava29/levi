@@ -437,7 +437,8 @@ def cmd_backtest(a):
     summary = B.summarise(results)
     md, js = B.save(results, summary, a.out, lookback=a.lookback_months, thesis=a.thesis)
     print(B.verdict(summary))
-    print(f"AUC {summary['auc_score']}  ·  {summary['acquired_flagged']} of {summary['n_acquired']} bought companies scored above 3 in 4 controls")
+    if summary["auc_score"] is not None:
+        print(f"AUC {summary['auc_score']}  ·  {summary['acquired_flagged']} of {summary['n_acquired']} bought companies scored above 3 in 4 controls")
     if pit.key and not a.offline:
         print(f"SerpAPI searches used: {pit.serpapi_calls} (cap {a.max_serpapi_calls})")
     for w in summary["warnings"]:
