@@ -13,7 +13,7 @@ import os
 import secrets
 import time
 import urllib.request
-from urllib.parse import urlencode, urlparse
+from urllib.parse import quote_plus, urlencode, urlparse
 
 
 class Refused(Exception):
@@ -39,9 +39,9 @@ class Sso:
             if u.path.strip("/").split("/")[0] in ("common", "organizations", "consumers"):  # anyone's tenant could claim any email there
                 raise ValueError("use your own tenant's Microsoft address in LEVI_OIDC_ISSUER, not the shared one")
 
-    def _fetch(self, url: str, data: dict | None = None) -> dict:
+    def _fetch(self, url: str, data: dict | None = None, auth: str = "") -> dict:
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, urlencode(data).encode() if data else None, {"Accept": "application/json"}), timeout=15) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, urlencode(data).encode() if data else None, {"Accept": "application/json"} | ({"Authorization": auth} if auth else {})), timeout=15) as r:
                 return json.loads(r.read(1_000_000))
         except (OSError, ValueError) as e:
             raise Refused(f"{urlparse(url).netloc}: {e}") from None
@@ -69,11 +69,19 @@ class Sso:
             raise Refused("the answer does not belong to a sign-in started in this browser")
         if "code" not in q:
             raise Refused(f"the provider said: {q.get('error', 'nothing')[:80]}")
-        t = self._fetch(self.conf()["token_endpoint"], {"grant_type": "authorization_code", "code": q["code"], "redirect_uri": self.back,
-                                                        "client_id": self.client, "client_secret": self.secret, "code_verifier": parts[2]})
+        ask, auth = {"grant_type": "authorization_code", "code": q["code"], "redirect_uri": self.back, "code_verifier": parts[2]}, ""
+        if "client_secret_post" in self.conf().get("token_endpoint_auth_methods_supported", ["client_secret_post"]):
+            ask |= {"client_id": self.client, "client_secret": self.secret}
+        else:
+            auth = "Basic " + base64.b64encode(f"{quote_plus(self.client)}:{quote_plus(self.secret)}".encode()).decode()
+        t = self._fetch(self.conf()["token_endpoint"], ask, auth)
         try:
             body = t["id_token"].split(".")[1]
             c = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+            if "email" not in c and t.get("access_token") and self.conf().get("userinfo_endpoint"):  # some providers give it only there
+                more = self._fetch(self.conf()["userinfo_endpoint"], auth="Bearer " + t["access_token"])
+                if c.get("sub") and more.get("sub") == c["sub"]:
+                    c |= {k: more[k] for k in ("email", "email_verified") if k in more}
             aud = c["aud"] if isinstance(c["aud"], list) else [c["aud"]]
             good = {"issuer": c["iss"].rstrip("/") == self.conf()["issuer"].rstrip("/"), "audience": self.client in aud and c.get("azp", self.client) == self.client,
                     "time": float(c["exp"]) > time.time() - 60, "nonce": c.get("nonce") == parts[1], "email": bool(c.get("email")) and c.get("email_verified", True) in (True, "true")}

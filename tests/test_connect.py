@@ -77,7 +77,7 @@ class SsoTests(ServerCase):
 
     def setUp(self):
         case = self
-        self.claims, self.codes = {}, {}
+        self.claims, self.codes, self.conf, self.me = {}, {}, {}, {}
 
         class Idp(BaseHTTPRequestHandler):
             def answer(self, obj):
@@ -88,16 +88,22 @@ class SsoTests(ServerCase):
                 self.wfile.write(body)
 
             def do_GET(self):
-                self.answer({"issuer": case.issuer, "authorization_endpoint": case.issuer + "/auth", "token_endpoint": case.issuer + "/token"})
+                if self.path == "/me":
+                    return self.answer(case.me if self.headers["Authorization"] == "Bearer at" else {})
+                self.answer(case.conf | {"issuer": case.issuer, "authorization_endpoint": case.issuer + "/auth", "token_endpoint": case.issuer + "/token"})
 
             def do_POST(self):
                 f = {k: v[0] for k, v in parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode()).items()}
                 asked = case.codes.pop(f["code"], None)
+                if case.conf.get("token_endpoint_auth_methods_supported") == ["client_secret_basic"]:
+                    assert "client_secret" not in f
+                    f["client_secret"] = base64.b64decode(self.headers["Authorization"][6:]).decode().partition(":")[2]
                 proof = base64.urlsafe_b64encode(hashlib.sha256(f["code_verifier"].encode()).digest()).decode().rstrip("=")
                 if not asked or proof != asked["code_challenge"] or f["client_secret"] != "shh" or f["redirect_uri"] != asked["redirect_uri"]:
                     return self.answer({"error": "invalid_grant"})
                 c = {"iss": case.issuer, "aud": "levi", "exp": time.time() + 300, "nonce": asked["nonce"], "email": "Ana@fund.test", "email_verified": True} | case.claims
-                self.answer({"id_token": "x." + base64.urlsafe_b64encode(json.dumps(c).encode()).decode().rstrip("=") + ".y"})
+                c = {k: v for k, v in c.items() if v is not None}
+                self.answer({"access_token": "at", "id_token": "x." + base64.urlsafe_b64encode(json.dumps(c).encode()).decode().rstrip("=") + ".y"})
 
             def log_message(self, *a):
                 pass
@@ -141,6 +147,15 @@ class SsoTests(ServerCase):
             self.assertEqual(self.go()[0], "/?signin=failed", bad)
         self.claims = {}
         self.assertEqual(self.go()[0], "/")
+
+    def test_a_provider_that_keeps_the_email_apart(self):
+        self.api.auth.add_user("ana@fund.test", "Ana", "admin")
+        self.conf = {"userinfo_endpoint": self.issuer + "/me", "token_endpoint_auth_methods_supported": ["client_secret_basic"]}
+        self.claims = {"sub": "7", "email": None, "email_verified": None}
+        for me, where in (({"sub": "7", "email": "ana@fund.test"}, "/"), ({"sub": "8", "email": "ana@fund.test"}, "/?signin=failed"),
+                          ({"sub": "7", "email": "ana@fund.test", "email_verified": False}, "/?signin=failed"), ({}, "/?signin=failed")):
+            self.me = me
+            self.assertEqual(self.go()[0], where, me)
 
     def test_passwords_can_be_switched_off(self):
         self.assertEqual(self.req("GET", "/api/signin")[1], {"sso": True, "password": True})
