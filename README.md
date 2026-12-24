@@ -36,6 +36,7 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 |---|---|
 | See targets, pipeline and this week's changes in a browser | `levi serve` |
 | Know why a company scores as it does, and which missing fact matters most | `levi explain "Branch Basics"` |
+| Look up the missing facts that matter most | `levi fill --plan` to see the questions, then `levi fill --top 20` (about one LLM call per company) |
 | Put companies side by side | `levi compare "Summer Moon Coffee" "Ziggi's Coffee"` |
 | Find lookalikes, already tracked or new | `levi similar "Branch Basics"`, add `--discover 10` to search the web (one LLM call) |
 | Find bolt-ons for a platform | `levi addons "Anchor Heating & Air"` |
@@ -46,6 +47,11 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 | Log a call and a follow-up date | `levi note "Branch Basics" "Spoke to the founder" --kind call --follow-up 2027-01-15` |
 | Load the shortlist into a CRM | `levi export --csv out.csv --format hubspot` (or `affinity`) |
 | Fit pillar weights to a backtest | `levi calibrate backtest_results.json` |
+
+**Filling the gaps.** `levi fill` asks only for the missing facts that would move each score most, starting with the
+companies where they matter most. The model must give a page and a word-for-word quote. Levi then opens the page itself,
+and scores the fact only if the quote is there, contains the number and is recent enough. Anything else is listed under
+"not scored" with the reason and link, for you to check. This proves the page says it, not that the page is right.
 
 **Franchise filings.** `levi fdd` reads a franchise disclosure document from a file or URL: outlet counts,
 openings and closures (Item 20) and the franchisor's income statement (Item 21). PDFs need `pdftotext`

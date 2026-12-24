@@ -410,7 +410,7 @@ class MCPTests(Case):
     def test_spending_tools_are_opt_in_and_errors_explain(self):
         self.co("Acme Coffee")
         names = lambda s: {t["name"] for t in self.ask(s, "tools/list")["result"]["tools"]}  # noqa: E731
-        self.assertEqual(names(mcp.Server(self.levi, allow_llm=True)) - names(mcp.Server(self.levi)), {"levi_enrich"})
+        self.assertEqual(names(mcp.Server(self.levi, allow_llm=True)) - names(mcp.Server(self.levi)), {"levi_enrich", "levi_fill"})
         r = self.ask(mcp.Server(self.levi), "tools/call", name="levi_show", arguments={"company": "acme"})["result"]
         self.assertTrue(r["isError"])
         self.assertIn("Acme Coffee", r["content"][0]["text"])

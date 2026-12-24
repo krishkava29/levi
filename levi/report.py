@@ -144,6 +144,10 @@ def dossier_md(d: dict) -> str:
         if fdd["item19_lines"]:
             L += ["", "Item 19 lines to read (what outlets sell):", ""] + [f"    {x}" for x in fdd["item19_lines"]]
         L.append("")
+    ck = d.get("checked")
+    if ck and (ck["added"] or ck["held"]):
+        from .fill import facts_md
+        L += ["## Checked facts", ""] + facts_md(list(ck["added"].values()), list(ck["held"].values())) + [""]
     if d.get("events"):
         L += ["## What happened", ""] + [f"- {KINDS.get(e['kind'], (e['kind'],))[0]}: {e['title']}" + (f" ({e['url']})" if e["url"] else "")
                                          for e in d["events"]] + [""]
