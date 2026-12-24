@@ -45,7 +45,7 @@ Revenue is always an **estimate** with a range and a confidence. Keep them toget
 | `/api/company/delete` | `id` (admins) |
 | `/api/import` | `csv` (the text), `source`, `url`, `thesis`; `crm: true` for companies you already have |
 | `/api/views/save`, `/seen`, `/delete` | `name`, `filters`; `id`; `id` |
-| `/api/jobs/add` | `kind` and `params`: `run` (`thesis`, `enrich_top`, `memo_top`, `max_calls`), `watch` (`thesis`), `enrich` and `memo` (`company`), `fill` (`company` or `top`), `owner` (`company` or `top`, `ai`), `backup` (admins) |
+| `/api/jobs/add` | `kind` and `params`: `run` (`thesis`, `enrich_top`, `memo_top`, `max_calls`), `watch` (`thesis`), `enrich` and `memo` (`company`), `fill` (`company` or `top`), `owner` (`company` or `top`, `ai`), `register` (`sector`, `state`, `least`, `top`), `hubspot` (`company`, or none for all), `backup` (admins) |
 | `/api/jobs/stop` | `id` |
 
-There is no webhook out and no live CRM sync yet. Poll `/api/views` or `/api/digest`, or use the CSV formats.
+There is no webhook out. Poll `/api/views` or `/api/digest`, or use the CSV formats.

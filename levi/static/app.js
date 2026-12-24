@@ -39,11 +39,11 @@ async function api(path, body) {
     .catch(() => { throw Error("Levi is not answering. Check your connection, or that `levi serve` is still running."); });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && path !== "/api/login") throw new SignedOut(j.error);
-  if (!r.ok) throw Error(j.error || "Something went wrong (" + r.status + ")");
+  if (!r.ok) throw Object.assign(Error(j.error || "Something went wrong (" + r.status + ")"), {code: j.code, told: r.status < 500});
   return j;
 }
 const guard = f => async (...a) => {
-  try { return await f(...a); } catch (e) { if (e instanceof SignedOut) signIn(e.message === "please sign in" ? "" : e.message); else { console.error(e); say(e.message); } }
+  try { return await f(...a); } catch (e) { if (e instanceof SignedOut) signIn(e.message === "please sign in" ? "" : e.message); else { if (!e.told) console.error(e); say(e.message); } }
 };
 /* a button that cannot be pressed twice while it works */
 const act = f => guard(async e => { const b = e.currentTarget; if (b.disabled) return; b.disabled = true; try { await f(e); } finally { b.disabled = false; } });
@@ -105,16 +105,22 @@ const thesisInput = (value, required) => [el("input", {name: "thesis", list: "th
   el("datalist", {id: "theses"}, [...new Set([...S.me.theses, ...(S.board?.facets.thesis || []).map(t => t.value)])].map(t => el("option", {value: t})))];
 
 /* ---------- signing in ---------- */
-function signIn(message) {
+async function signIn(message) {
   document.querySelectorAll("dialog").forEach(d => d.close()); S.me = null;
-  $("#app").replaceChildren(el("main", {class: "signin"}, el("h1", {}, "Levi"),
+  const how = await fetch("/api/signin").then(r => r.json()).catch(() => ({password: true}));
+  const back = new URLSearchParams(location.search).get("signin"); if (back) history.replaceState(null, "", "/" + location.hash);
+  const single = how.sso && el("a", {class: "btn", href: "/sso/start"}, "Sign in with your work account");
+  const came = back && el("p", {class: "bad", role: "alert", style: {margin: "0 0 14px"}}, back === "unknown" ? "Your work account is fine, but nobody has added it here. Ask an admin." : "That did not work. Try again, or ask whoever runs Levi to look at its log.");
+  if (!message && !how.password) return $("#app").replaceChildren(el("main", {class: "signin"}, el("h1", {}, "Levi"), came, single));
+  $("#app").replaceChildren(el("main", {class: "signin"}, el("h1", {}, "Levi"), came,
     message ? el("p", {class: "notice"}, message) : el("form", {onsubmit: submit(async (v, form) => {
       const note = form.querySelector("[role=alert]"); note.textContent = "";
-      try { S.me = await api("/api/login", v); } catch (e) { note.textContent = e.message; form.password.value = ""; form.password.focus(); return; }
+      try { S.me = await api("/api/login", v); } catch (e) { if (e.code) { form.querySelector("[data-code]").hidden = false; note.textContent = e.message; form.code.value = ""; form.code.focus(); return; } note.textContent = e.message; form.password.value = ""; form.password.focus(); return; }
       await start();
     })}, field("Email", el("input", {name: "email", type: "email", required: true, autocomplete: "username", autofocus: true})),
       field("Password", el("input", {name: "password", type: "password", required: true, autocomplete: "current-password"})),
-      el("p", {class: "bad", role: "alert"}), el("button", {class: "btn"}, "Sign in"), el("p", {class: "soft"}, "Forgot it? An admin can reset it for you."))));
+      el("div", {"data-code": true, hidden: true}, field("Code from your app, or a recovery code", el("input", {name: "code", inputmode: "numeric", autocomplete: "one-time-code"}))),
+      el("p", {class: "bad", role: "alert"}), el("button", {class: how.sso ? "btn quiet" : "btn"}, "Sign in"), single, el("p", {class: "soft"}, "Forgot it? An admin can reset it for you."))));
   $("input")?.focus();
 }
 const passwordForm = done => el("form", {onsubmit: submit(async (v, form) => {
@@ -128,13 +134,26 @@ function firstPassword() {
     passwordForm(guard(async () => { S.me = await api("/api/me"); await start(); }))));
 }
 
+/* ---------- two-factor ---------- */
+async function twoFactorForm(done) {
+  const k = await api("/api/2fa/start", {});
+  return el("form", {onsubmit: submit(async v => { const r = await api("/api/2fa/on", {secret: k.secret, code: v.code}); $("#say").hidden = true; done(r.codes); })},
+    el("p", {}, "1. In your authenticator app, add an account by key and type this in. On this phone, ", el("a", {href: k.link}, "open the app directly"), "."), el("p", {class: "secret"}, k.secret.match(/.{4}/g).join(" ")),
+    field("2. The six digits it shows now", el("input", {name: "code", required: true, inputmode: "numeric", autocomplete: "one-time-code"})), el("div", {}, el("button", {class: "btn"}, "Turn on")));
+}
+const recovery = (codes, done) => dialog("Keep these recovery codes", "Each signs you in once if you lose your phone. They are shown only now. Store them away from the phone.", el("pre", {class: "secret", style: {margin: "14px 0"}}, codes.join("\n")), el("div", {class: "end"}, el("button", {class: "btn", onclick: guard(async e => { closing(e); await done(); })}, "I have saved them")));
+async function firstTwoFactor() {
+  const form = await twoFactorForm(codes => recovery(codes, async () => { S.me = await api("/api/me"); await start(); }));
+  $("#app").replaceChildren(el("main", {class: "signin"}, el("h1", {}, "Levi"), el("p", {style: {marginBottom: "16px"}}, "Your team requires a second step at sign-in."), form));
+}
+
 /* ---------- the frame ---------- */
 function frame() {
   const pages = [["targets", "Targets"], ["pipeline", "Pipeline"], ["week", "This week"], ["activity", "Activity"]];
   $("#app").replaceChildren(el("div", {class: "shell"}, el("header", {}, el("h1", {}, "Levi"),
     el("nav", {"aria-label": "Pages"}, pages.map(([k, t]) => el("button", {"data-page": k, onclick: () => go(k, k === S.page ? {} : S.page === "targets" || S.page === "pipeline" ? S.f : {})}, t))),
     el("div", {class: "right"}, can("analyst") && el("button", {class: "btn", onclick: findCompanies}, "Find companies"),
-      can("analyst") && menu("Add", [el("button", {onclick: addCompany}, "One company"), el("button", {onclick: () => importList(false)}, "A list (CSV)"), el("button", {onclick: () => importList(true)}, "Companies already in our CRM")]),
+      can("analyst") && menu("Add", [el("button", {onclick: addCompany}, "One company"), el("button", {onclick: searchRegister}, "Groups from the health-care register"), el("button", {onclick: () => importList(false)}, "A list (CSV)"), el("button", {onclick: () => importList(true)}, "Companies already in our CRM")]),
       menu(S.me.user.local ? "Settings" : S.me.user.name, [el("button", {onclick: () => go("settings", {})}, "Settings"),
         !S.me.user.local && el("button", {onclick: guard(async () => { await api("/api/logout", {}); signIn(); })}, "Sign out")]))),
     el("div", {class: "body", id: "body"}, el("aside", {id: "side", "aria-label": "Saved views"}), el("main", {id: "list", tabindex: "-1"}), el("aside", {id: "detail", hidden: true, "aria-label": "Company"}))));
@@ -234,6 +253,12 @@ function findCompanies() {
     el("div", {class: "pair"}, field("Research the best", el("input", {name: "enrich_top", type: "number", min: 0, max: 50, value: 10})), field("Write memos for", el("input", {name: "memo_top", type: "number", min: 0, max: 20, value: 3})), field("Most AI calls to spend", el("input", {name: "max_calls", type: "number", min: 1, max: 500, value: Math.min(60, S.jobs?.cap || 60)}))),
     buttons("Start searching")));
 }
+function searchRegister() {
+  const d = dialog("Search the health-care register", "The official US list of providers, free and without AI. Levi adds the groups with several locations. It takes a few minutes for a large state.", el("form", {onsubmit: submit(async v => {
+    await api("/api/jobs/add", {kind: "register", params: v}); d.close(); say("Searching. Follow it under Activity"); await go("activity", {}); })},
+    el("div", {class: "pair"}, field("What", el("select", {name: "sector"}, S.me.sectors.map(s => option(s)))), field("State", el("input", {name: "state", required: true, maxlength: 2, pattern: "[A-Za-z]{2}", placeholder: "TX"})), field("At least, locations", el("input", {name: "least", type: "number", min: 2, max: 1000, value: 3})), field("Add at most", el("input", {name: "top", type: "number", min: 1, max: 1000, value: 200}))),
+    buttons("Search")));
+}
 function addCompany() {
   const d = dialog("Add a company", null, el("form", {onsubmit: submit(async v => {
     const r = await api("/api/company/add", v); d.close(); say(r.already ? "Levi already tracks this company" : "Added"); await load(); await openCo(r.id); })}, companyFields({}, true), buttons("Add company")));
@@ -277,6 +302,7 @@ function activity() {
   const when = s => (s.every === "day" ? "Every day" : "Every " + WEEKDAYS[s.weekday]) + " at " + String(s.hour).padStart(2, "0") + ":00";
   return el("div", {class: "page"}, el("div", {class: "top"}, el("h2", {}, "Activity"), analyst && menu("Start", [
       el("button", {onclick: act(() => startJob("watch", {}, "Refreshing signals and news"))}, "Refresh signals and news"), el("button", {onclick: act(() => startJob("owner", {top: 500}, "Checking who owns the top companies"))}, "Check who owns the top 500 (free)"),
+      S.me.hubspot && el("button", {onclick: act(() => startJob("hubspot", {}, "Syncing with HubSpot"))}, "Sync with HubSpot: read its companies, add our pipeline"),
       J.ai && el("button", {onclick: act(() => startJob("fill", {top: 20}, "Filling missing facts"))}, "Fill missing facts for the top 20"), admin && el("button", {onclick: act(() => startJob("backup", {}, "Backing up"))}, "Back up the database")])),
     !J.working && el("p", {class: "notice"}, "Background work is off: another copy of Levi is using this folder, or it stopped. Restart the server."),
     !J.jobs.length && el("p", {class: "soft", style: {padding: "20px 0"}}, "Nothing has run yet."),
@@ -293,7 +319,7 @@ function activity() {
 }
 const took = s => s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
 function addSchedule() {
-  const kinds = Object.entries(S.jobs.kinds).filter(([k, v]) => ["watch", "run", "owner", "digest"].includes(k) && (!v.ai || S.jobs.ai));
+  const kinds = Object.entries(S.jobs.kinds).filter(([k, v]) => ["watch", "run", "owner", "digest", S.me.hubspot && "hubspot"].includes(k) && (!v.ai || S.jobs.ai));
   const d = dialog("Add a schedule", null, el("form", {onsubmit: submit(async v => { const params = v.kind === "owner" ? {top: 500, thesis: v.thesis} : {thesis: v.thesis};
     await api("/api/schedules/add", {kind: v.kind, params, every: v.every, weekday: v.weekday, hour: v.hour}); d.close(); say("Scheduled"); await loadJobs(); render(); })},
     field("What", el("select", {name: "kind"}, kinds.map(([k, v]) => option(k, v.label)))), field("Thesis (leave empty for all companies; needed for Find companies)", thesisInput("")),
@@ -307,7 +333,7 @@ function settings() {
   const team = admin && [el("h2", {}, "People"), el("p", {}, S.me.accounts ? "Everyone here sees the same companies." : "Nobody has an account, so Levi only answers this computer and asks for no password. The first account you add must be an admin, and from then on everyone signs in."),
     X.users.length ? el("table", {class: "simple"}, el("thead", {}, el("tr", {}, ["Name", "Role", "Last signed in", ""].map(h => el("th", {}, h)))), el("tbody", {}, X.users.map(p => el("tr", {}, el("td", {}, p.name, el("div", {class: "soft"}, p.email)),
       el("td", {}, el("select", {"aria-label": "Role of " + p.name, value: p.role, disabled: !!p.disabled, onchange: guard(async e => { try { await api("/api/users/update", {id: p.id, role: e.target.value}); say("Role changed"); } finally { await load(); } })}, S.me.roles.map(r => option(r)))),
-      el("td", {class: "num"}, p.disabled ? "Turned off" : p.last_login ? moment(p.last_login) : "Not yet"), el("td", {class: "r"}, el("div", {class: "row", style: {justifyContent: "flex-end"}},
+      el("td", {class: "num"}, p.disabled ? "Turned off" : p.last_login ? moment(p.last_login) : "Not yet", p.two_factor ? el("div", {class: "soft"}, "Two-factor on") : ""), el("td", {class: "r"}, el("div", {class: "row", style: {justifyContent: "flex-end"}},
         !p.disabled && p.id !== u.id && el("button", {class: "link", onclick: () => confirmBox("Reset this password?", p.name + " is signed out and gets a new password from you.", "Reset", async () => { const r = await api("/api/users/reset", {id: p.id}); secretBox("New password for " + p.name, "Shown once. Pass it on privately; they choose their own when they sign in.", r.password); await load(); })}, "Reset password"),
         p.id !== u.id && el("button", {class: "link", onclick: act(async () => { await api("/api/users/update", {id: p.id, disabled: !p.disabled}); await load(); })}, p.disabled ? "Turn on" : "Turn off"))))))) : "",
     el("div", {style: {marginTop: "14px"}}, el("button", {class: "btn quiet", onclick: () => {
@@ -315,6 +341,9 @@ function settings() {
         dialog("Password for " + v.email, "Shown once. Pass it on privately; they choose their own when they sign in.", el("p", {class: "secret", style: {margin: "14px 0"}}, r.password), el("div", {class: "end"}, el("button", {class: "btn", onclick: guard(async e => { closing(e); await load(); })}, "I have copied it"))); })},
         field("Email", el("input", {name: "email", type: "email", required: true, autofocus: true})), field("Name", el("input", {name: "name", required: true, maxlength: 80})), field("Role", el("select", {name: "role", value: S.me.accounts ? "analyst" : "admin"}, S.me.roles.filter(r => S.me.accounts || r === "admin").map(r => option(r, roles[r])))), buttons("Add person"))); }}, "Add a person"))];
   const mine = u.id != null && [el("h2", {}, "Your password"), el("p", {}, "Changing it signs you out everywhere else."), el("div", {style: {maxWidth: "340px"}}, passwordForm()),
+    el("h2", {}, "Two-factor sign-in"), el("p", {}, u.sso ? "You signed in with your work account, which has its own second step." : u.two_factor ? "On. Signing in with your password also needs a code from your phone." : "Off. With it, a stolen password is not enough to get in."),
+    u.two_factor ? el("button", {class: "btn quiet", onclick: () => { const d = dialog("Turn off two-factor sign-in?", null, el("form", {onsubmit: submit(async v => { await api("/api/2fa/off", v); d.close(); say("Turned off"); await load(); })}, field("Your password", el("input", {name: "password", type: "password", required: true, autocomplete: "current-password"})), buttons("Turn off", "danger"))); }}, "Turn off")
+      : el("button", {class: "btn quiet", onclick: act(async () => { const d = dialog("Two-factor sign-in", null, await twoFactorForm(codes => { d.close(); recovery(codes, load); })); })}, "Turn on"),
     el("h2", {}, "API tokens"), el("p", {}, "Let a script or spreadsheet use Levi as you, with your role. See docs/API.md."),
     X.tokens.length ? el("table", {class: "simple"}, el("tbody", {}, X.tokens.map(t => el("tr", {}, el("td", {}, t.name), el("td", {class: "soft num"}, t.used ? "Last used " + moment(t.used) : "Never used"), el("td", {class: "r"}, el("button", {class: "link", onclick: () => confirmBox("Delete this token?", `Whatever uses "${t.name}" stops working at once.`, "Delete", async () => { await api("/api/tokens/delete", {id: t.id}); await load(); })}, "Delete")))))) : "",
     el("form", {class: "line", style: {display: "flex", marginTop: "12px"}, onsubmit: submit(async v => { const r = await api("/api/tokens/add", v); await load(); secretBox("Your new token", "Shown once. Keep it like a password.", r.token); })}, el("input", {name: "name", required: true, maxlength: 80, placeholder: "What is it for?", "aria-label": "Token name"}), el("button", {class: "btn quiet"}, "Create token"))];
@@ -353,7 +382,7 @@ function company(d) {
   const move = e => { const i = tabs.findIndex(t => t[0] === S.tab) + ({ArrowRight: 1, ArrowLeft: -1}[e.key] || 0); if (e.key.startsWith("Arrow") && tabs[i]) { S.tab = tabs[i][0]; render(); $(".tabs [aria-selected=true]").focus(); } };
   return [el("div", {class: "top"}, el("div", {}, el("h2", {}, name), el("p", {class: "soft"}, [c.category, place(c)].filter(Boolean).join(" · ")),
       c.website && el("p", {}, link(c.website.replace(/^https?:\/\/(www\.)?|\/$/g, ""), /^http/.test(c.website) ? c.website : "https://" + c.website))),
-      el("div", {class: "row noprint"}, menu("More", [el("a", {href: "/api/report?id=" + id}, "Download the report"), el("button", {onclick: () => print()}, "Print"), analyst && el("button", {onclick: () => editCompany(d)}, "Edit details"),
+      el("div", {class: "row noprint"}, menu("More", [el("a", {href: "/api/report?id=" + id}, "Download the report"), el("button", {onclick: () => print()}, "Print"), analyst && el("button", {onclick: () => editCompany(d)}, "Edit details"), analyst && S.me.hubspot && el("button", {onclick: act(() => startJob("hubspot", {company: id}, "Sending " + name + " to HubSpot"))}, "Send to HubSpot"),
         can("admin") && el("button", {class: "bad", onclick: () => confirmBox("Delete " + name + "?", "Its scores, notes and history go too. This cannot be undone. To keep it but hide it, use the status Passed.", "Delete for good", async () => { await api("/api/company/delete", {id}); S.open = S.detail = null; writeHash(); say(name + " deleted"); await load(); })}, "Delete")]), el("button", {class: "btn quiet", onclick: shut}, "Close"))),
     d.hooks.already_in_crm && el("p", {}, el("span", {class: "flag"}, "Already in your CRM: " + d.hooks.already_in_crm)),
     flagged && el("div", {class: "notice"}, el("b", {}, sale.label), sale.evidence.map(e => el("p", {}, e.buyer + (e.backing ? ` (owned by ${e.backing})` : "") + ": " + e.says + (e.why ? ". Not proven: " + e.why : "") + " ", e.url && link("Source", e.url))),
@@ -385,7 +414,7 @@ function overview(d) {
 }
 function evidence(d) {
   const f = d.financials || {}, fd = d.fdd;
-  const out = [lines("Checked facts", d.checked.added, i => [el("b", {}, cap(i.text)), i.as_of && el("span", {class: "soft"}, " " + i.as_of), el("br"), link("“" + i.quote + "”", i.url)]),
+  const reg = d.register, out = [reg && [el("h3", {}, "Official register"), el("p", {}, `${reg.locations} registered locations in ${reg.state}, as ${reg.legal_name}. `, link("Registration", reg.url)), el("p", {class: "soft"}, "The register keeps old addresses, so the real number may be lower. No score uses it.")], lines("Checked facts", d.checked.added, i => [el("b", {}, cap(i.text)), i.as_of && el("span", {class: "soft"}, " " + i.as_of), el("br"), link("“" + i.quote + "”", i.url)]),
     lines("Not scored, check these yourself", d.checked.held, i => [link(cap(i.text), i.url), el("br"), el("span", {class: "soft"}, cap(i.why))]),
     f.mid && [el("h3", {}, "How revenue was estimated"), el("table", {class: "mini num"}, el("thead", {}, el("tr", {}, ["Method", "Range", "Basis"].map(h => el("th", {}, h)))), el("tbody", {}, f.methods.map(m => el("tr", {}, el("td", {}, cap(m.method.replaceAll("_", " "))), el("td", {}, usd(m.low) + " – " + usd(m.high)), el("td", {}, link(m.note, m.source)))))), (f.conflicts || []).map(x => el("p", {class: "soft"}, "Disagrees with the blend: " + x))],
     fd && [el("h3", {}, "Franchise filing"), el("p", {class: "soft"}, "Issued " + (fd.issued || "date not found") + ". ", link("Source", fd.source)), el("ul", {class: "lines num"}, fd.financials.revenue && el("li", {}, `Franchisor revenue ${usd(fd.financials.revenue)}` + (fd.financials.year ? ` in ${fd.financials.year}` : "") + (fd.financials.audited ? ", audited" : ", not confirmed as audited") + (fd.financials.net_income != null ? `; net ${fd.financials.net_income < 0 ? "loss" : "income"} ${usd(Math.abs(fd.financials.net_income))}` : "")),
@@ -463,5 +492,5 @@ addEventListener("keydown", e => {
   if (e.key === "/" && !typing && $("#find")) { e.preventDefault(); $("#find").focus(); }
   if ((e.key === "j" || e.key === "k") && !typing && S.page === "targets" && S.board?.rows.length) { const ids = S.board.rows.map(r => r.id), i = ids.indexOf(S.open), n = ids[i < 0 ? 0 : i + (e.key === "j" ? 1 : -1)]; if (n) openCo(n).then(() => $(`tr[data-id="${n}"]`)?.scrollIntoView({block: "nearest"})); }
 });
-const start = guard(async () => { if (S.me.user.must_change) return firstPassword(); readHash(); frame(); await load(); });
+const start = guard(async () => { if (S.me.user.must_change) return firstPassword(); if (S.me.user.must_2fa) return firstTwoFactor(); readHash(); frame(); await load(); });
 guard(async () => { S.me = await api("/api/me"); await start(); })();

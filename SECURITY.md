@@ -5,6 +5,8 @@ Please report a problem privately through GitHub: the repository's Security tab,
 ## What Levi does
 
 - **Passwords** are stored with scrypt; sessions and API tokens only as hashes. A session ends after a day unused, or a week.
+- **Two-factor** with an authenticator app, optional or required for everyone. A code works once; recovery codes are stored as hashes.
+- **Single sign-on** (OpenID Connect, code flow with PKCE, state and nonce) lets in only people who already have an account.
 - **Guessing** is slowed per account and address. A wrong password and an unknown account look and take the same.
 - **Other websites** cannot act for you: strict same-site cookie, a check of `Origin` and `Host` on every request, JSON-only writes.
 - **Text from the web** is shown as text, never as HTML, and the content security policy allows no inline or foreign script.
@@ -18,7 +20,7 @@ Please report a problem privately through GitHub: the repository's Security tab,
 
 ## What it does not do
 
-- No single sign-on or two-factor sign-in (docs/DEPLOY.md says what to put in front).
+- The key behind each person's two-factor codes is in the database, so a stolen backup needs new ones.
 - The database is not encrypted by Levi. Use an encrypted disk.
 - Anyone who can run commands as Levi's user can read everything.
 - API keys come from environment variables; whoever administers the server can read them.

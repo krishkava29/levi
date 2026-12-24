@@ -31,6 +31,8 @@
   levi calibrate <results.json>       fit pillar weights to a backtest, and test whether they generalise
   levi serve                          the web app, on this computer (--public-url for a team: docs/DEPLOY.md)
   levi user add <email> --role admin  accounts for the web app (also: list, reset, off, on)
+  levi register dental TX             multi-location groups from the US health-provider register (free, no AI)
+  levi hubspot                        read HubSpot's companies, add the ones in your pipeline (HUBSPOT_TOKEN)
   levi backup <file>                  a safe copy of the database, even while Levi runs (restore puts one back)
   levi mcp                            MCP server, so Claude, Codex or any assistant can use Levi
   levi usage                          LLM calls, cache hits, chars in/out
@@ -479,6 +481,22 @@ def cmd_user(a):
     print(f"password: {pw}\nIt is shown once. They choose their own at the first sign-in." if pw else "ok")
 
 
+def cmd_register(a):
+    from . import register
+    try:
+        print(register.to_text(register.add(_levi(a), a.sector, a.state, a.least, a.top, a.thesis)))
+    except (ValueError, RuntimeError) as e:
+        sys.exit(str(e))
+
+
+def cmd_hubspot(a):
+    from . import hubspot
+    try:
+        print(hubspot.sync(_levi(a)))
+    except (ValueError, RuntimeError) as e:
+        sys.exit(str(e))
+
+
 def cmd_backup(a):
     print(f"saved {_levi(a).db.backup(Path(a.file))}")
 
@@ -594,6 +612,9 @@ def main(argv=None):
     add("user", cmd_user, (["action"], {"choices": ["add", "list", "reset", "off", "on"]}), (["email"], {"nargs": "?"}),
         (["--name"], {}), (["--role"], {"default": "analyst", "choices": ["viewer", "analyst", "admin"]}))
     add("backup", cmd_backup, (["file"], {}))
+    add("register", cmd_register, (["sector"], {}), (["state"], {}), (["--least"], {"type": int, "default": 2}),
+        (["--top"], {"type": int, "default": 200}), (["--thesis"], {}))
+    add("hubspot", cmd_hubspot)
     add("restore", cmd_restore, (["file"], {}))
     add("mcp", cmd_mcp, (["--allow-llm"], {"action": "store_true", "help": "expose tools that spend your LLM budget"}))
     add("doctor", cmd_doctor)

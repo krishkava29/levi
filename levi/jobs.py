@@ -15,7 +15,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import fill as F
+from . import hubspot
 from . import owner as OW
+from . import register
 from .http import Cancelled
 from .pipeline import Levi
 
@@ -70,6 +72,15 @@ def _owner(levi, p):
     return OW.to_md(OW.run(levi, _target(levi, p), ai=bool(p.get("ai")) and levi.llm.backend != "none"))
 
 
+def _register(levi, p):
+    r = register.add(levi, p["sector"], p["state"], p.get("least", 2), p.get("top", 200), p.get("thesis"))
+    return register.to_text(r)
+
+
+def _hubspot(levi, p):
+    return hubspot.sync(levi, p.get("company"))
+
+
 def _digest(levi, p):
     from . import digest as D
     hook = os.environ.get("SLACK_WEBHOOK_URL")
@@ -95,6 +106,8 @@ KINDS = {
     "fill": ("Fill missing facts", True, "analyst", _fill, {"company": "id", "thesis": "text", "top": 100}),
     "owner": ("Check who owns it", False, "analyst", _owner, {"company": "id", "thesis": "text", "top": 500, "ai": "flag"}),
     "memo": ("Write a screening memo", True, "analyst", _memo, {"company": "id!"}),
+    "register": ("Search the health-care register", False, "analyst", _register, {"sector": "text!", "state": "text!", "least": 1000, "top": 1000, "thesis": "text"}),
+    "hubspot": ("Sync with HubSpot", False, "analyst", _hubspot, {"company": "id"}),
     "digest": ("Post the digest to Slack", False, "admin", _digest, {"thesis": "text"}),
     "backup": ("Back up the database", False, "admin", _backup, {}),
 }
@@ -189,7 +202,7 @@ class Jobs:
     def _show(self, r: dict) -> dict:
         p = json.loads(r["params"] or "{}")
         co = self.db.company(p["company"]) if p.get("company") else None
-        about = co["name"] if co else p.get("thesis") or (f"top {p['top']}" if p.get("top") else "")
+        about = co["name"] if co else p.get("thesis") or (f"{p['sector']}, {p['state']}" if p.get("sector") else "") or (f"top {p['top']}" if p.get("top") else "")
         if r["status"] == "running" and self._stop.is_set() and r["id"] == self._current:
             r["status"] = "stopping"
         return r | {"params": p, "label": KINDS[r["kind"]][0] if r["kind"] in KINDS else r["kind"], "about": about}

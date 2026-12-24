@@ -25,6 +25,7 @@ from .db import DB
 API_HOSTS = {
     "serpapi.com", "places.googleapis.com", "hn.algolia.com", "en.wikipedia.org", "web.archive.org",
     "boards-api.greenhouse.io", "api.lever.co", "api.ashbyhq.com", "api.gdeltproject.org",
+    "npiregistry.cms.hhs.gov", "api.hubapi.com",
 }
 # Not exempt from robots.txt, but reported by name when it does not answer.
 NAMED_SOURCES = API_HOSTS | {"www.reddit.com"}

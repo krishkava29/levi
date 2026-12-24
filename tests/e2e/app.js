@@ -5,9 +5,21 @@ const fs = require("fs"), os = require("os"), path = require("path"), assert = r
 const root = path.resolve(__dirname, "../.."), home = fs.mkdtempSync(path.join(os.tmpdir(), "levi-e2e-"));
 const env = {...process.env, LEVI_HOME: home, LEVI_BACKEND: "none", PYTHONPATH: root};
 const levi = (...a) => execFileSync("python", ["-m", "levi.cli", ...a], {env, cwd: root, encoding: "utf8"});
+const http = require("http"), crypto = require("crypto");
+const code = (key, ahead = 0) => {  // what an authenticator app shows
+  const bits = [...key].map(c => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join(""), n = Buffer.alloc(8); n.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + ahead));
+  const h = crypto.createHmac("sha1", Buffer.from(bits.match(/.{8}/g).map(b => parseInt(b, 2)))).update(n).digest(), at = h[19] & 15;
+  return String((h.readUInt32BE(at) & 0x7fffffff) % 1e6).padStart(6, "0");
+};
 const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
 
 (async () => {
+  let nonce, who = "ana@fund.test";  // a sign-in provider on another site
+  const idp = http.createServer((q, r) => { const u = new URL(q.url, env.LEVI_OIDC_ISSUER), json = o => r.end(JSON.stringify(o)), me = env.LEVI_OIDC_ISSUER;
+    if (u.pathname === "/auth") { nonce = u.searchParams.get("nonce"); r.writeHead(302, {Location: `${u.searchParams.get("redirect_uri")}?code=c&state=${u.searchParams.get("state")}`}); return r.end(); }
+    if (u.pathname === "/token") return json({id_token: "x." + Buffer.from(JSON.stringify({iss: me, aud: "levi", exp: Date.now() / 1000 + 300, nonce, email: who, email_verified: true})).toString("base64url") + ".y"});
+    json({issuer: me, authorization_endpoint: me + "/auth", token_endpoint: me + "/token"}); });
+  await new Promise(r => idp.listen(0, "127.0.0.1", r)); Object.assign(env, {LEVI_OIDC_ISSUER: `http://127.0.0.1:${idp.address().port}`, LEVI_OIDC_CLIENT_ID: "levi", LEVI_OIDC_CLIENT_SECRET: "x", HUBSPOT_TOKEN: "not-a-real-token"});
   levi("import", ...fs.readdirSync(root + "/data/seeds").filter(f => f.endsWith(".json")).map(f => "data/seeds/" + f)); levi("score");
   const first = levi("user", "add", "ana@fund.test", "--name", "Ana", "--role", "admin").match(/password: (\S+)/)[1];
   const port = 18000 + process.pid % 2000, url = `http://localhost:${port}`;
@@ -23,7 +35,7 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
   };
   const shot = (p, n) => SHOTS && p.screenshot({path: `${SHOTS}/${n}.png`});
   const step = async (name, f) => { const t = Date.now(); await f(); console.log(`ok  ${name} (${Date.now() - t} ms)`); };
-  const signIn = async (p, email, pw) => { await p.goto(url); await p.fill("[name=email]", email); await p.fill("[name=password]", pw); await p.click("button:has-text('Sign in')"); };
+  const signIn = async (p, email, pw) => { await p.goto(url); await p.fill("[name=email]", email); await p.fill("[name=password]", pw); await p.click("button:text-is('Sign in')"); };
   const newPassword = async (p, old, pw) => { await p.fill("[name=old]", old); await p.fill("[name=new]", pw); await p.fill("[name=again]", pw); await p.click("button:has-text('Change password')"); };
   const said = (p, text) => p.waitForFunction(t => !document.querySelector("#say").hidden && document.querySelector("#say").textContent.includes(t), text);
   const rows = (p, lo, hi) => p.waitForFunction(([lo, hi]) => { const n = document.querySelectorAll(".board tbody tr").length; return n >= lo && n <= hi; }, [lo, hi]);
@@ -31,7 +43,7 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
     const p = await open();
     await step("wrong password, then a first sign-in that sets a password", async () => {
       await signIn(p, "ana@fund.test", "nope nope nope"); await p.waitForSelector("text=do not match"); await shot(p, "signin");
-      await p.fill("[name=password]", first); await p.click("button:has-text('Sign in')");
+      await p.fill("[name=password]", first); await p.click("button:text-is('Sign in')");
       await newPassword(p, first, PW); await p.waitForSelector(".board"); await shot(p, "targets");
     });
     await step("search, filter, share the link", async () => {
@@ -83,6 +95,17 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
       assert.equal(await v.evaluate(() => fetch("/api/bulk", {method: "POST", headers: {"Content-Type": "application/json"}, body: '{"ids":[1],"status":"passed"}'}).then(r => r.status)), 403);
       await v.context().close();
     });
+    await step("two-factor: turn on, sign in with a code, sign in with a work account", async () => {
+      await p.click("button:has-text('Turn on')"); const key = (await p.textContent("dialog .secret")).replace(/\s/g, ""); await shot(p, "two-factor");
+      await p.fill("dialog [name=code]", "000"); await p.click("dialog .btn:has-text('Turn on')"); await p.waitForSelector("text=not right");
+      await p.fill("dialog [name=code]", code(key)); await p.click("dialog .btn:has-text('Turn on')"); await p.waitForSelector("text=Keep these recovery codes"); const spare = (await p.textContent("dialog pre")).split("\n"); assert.equal(spare.length, 10); await shot(p, "recovery");
+      await p.click("text=I have saved them"); await p.waitForSelector("button:has-text('Turn off')");
+      const v = await open(); await signIn(v, "ana@fund.test", PW); await v.waitForSelector("text=enter the code"); await shot(v, "signin-code"); await v.fill("[name=code]", spare[3]); await v.click("button:text-is('Sign in')"); await v.waitForSelector(".board"); await v.context().close();
+      const w = await open(); await w.goto(url); await w.click("text=Sign in with your work account"); await w.waitForSelector(".board");
+      await w.click("header button:has-text('Ana')"); await w.click("text=Sign out"); await w.waitForSelector("[name=email]"); who = "stranger@fund.test"; await w.click("text=Sign in with your work account"); await w.waitForSelector("text=nobody has added it here"); await shot(w, "stranger"); await w.context().close();
+      await p.click("header button:has-text('Add')"); await p.click("text=Groups from the health-care register"); await p.waitForSelector("dialog [name=sector]"); await shot(p, "register"); await p.keyboard.press("Escape");
+      await p.click("nav >> text=Activity"); await p.click("#list button:has-text('Start')"); await p.waitForSelector(".menu >> text=Sync with HubSpot"); await p.keyboard.press("Escape"); await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
+    });
     await step("phone and dark", async () => {
       const storageState = await p.context().storageState();
       for (const [name, opts] of [["phone", {viewport: {width: 390, height: 844}}], ["dark", {colorScheme: "dark"}]]) {
@@ -97,5 +120,5 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
     assert.deepEqual(problems, []); assert.ok(!/^error |Traceback/m.test(log), log);
     console.log("all good");
   } catch (e) { console.error(e, "\n", problems, log.slice(-2000)); process.exitCode = 1; }
-  finally { await browser.close(); server.kill(); await new Promise(r => server.exitCode === null ? server.once("exit", r) : r()); fs.rmSync(home, {recursive: true, force: true}); }
+  finally { idp.close(); await browser.close(); server.kill(); await new Promise(r => server.exitCode === null ? server.once("exit", r) : r()); fs.rmSync(home, {recursive: true, force: true}); }
 })();

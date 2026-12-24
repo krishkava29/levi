@@ -17,24 +17,26 @@ import traceback
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from . import __version__, fill, jobs, lists, search
 from . import analysis as A
 from . import digest as D
 from . import outreach as O
 from . import owner as OW
+from . import hubspot, register
 from .auth import ROLES, Auth, AuthError, may
 from .db import STATUSES, slugify
 from .intel import KINDS
 from .pipeline import list_theses
+from .sso import Refused, Sso
 from .report import CRM_FORMATS, dossier_md, leaderboard_rows, to_crm_csv, to_csv
 
 STATIC = Path(__file__).with_name("static")
 FILES = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
          "/icon.svg": ("icon.svg", "image/svg+xml")}
 NOTE_KINDS = ["note", "call", "email", "meeting"]
-YOU = {"id": None, "name": "You", "email": "", "role": "admin", "must_change": False, "local": True}
+YOU = {"id": None, "name": "You", "email": "", "role": "admin", "must_change": False, "must_2fa": False, "local": True}
 PAGE_SIZE = 100
 CSP = ("default-src 'none'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -68,7 +70,7 @@ class Api:
             (g, "/api/users"): (self.users, "admin"), (p, "/api/users/add"): (self.add_user, "admin"),
             (p, "/api/users/update"): (self.update_user, "admin"), (p, "/api/users/reset"): (self.reset_user, "admin"),
             (g, "/api/tokens"): (self.tokens, "viewer"), (p, "/api/tokens/add"): (self.add_token, "viewer"),
-            (p, "/api/tokens/delete"): (self.delete_token, "viewer"), (g, "/api/audit"): (self.audit, "admin"),
+            (p, "/api/tokens/delete"): (self.delete_token, "viewer"), (p, "/api/2fa/off"): (self.off_2fa, "viewer"), (g, "/api/audit"): (self.audit, "admin"),
         }
 
     # ------------------------------------------------ companies
@@ -97,7 +99,7 @@ class Api:
                     "sale": sale and {"verdict": sale["verdict"], "label": OW.LABEL[sale["verdict"]], "evidence": sale["evidence"],
                                       "claim": sale.get("claim"), "checked": sale["checked"], "ts": sale["ts"]},
                     "about": {k: prof.get(k) for k in ("pe_angle", "red_flags", "buzz", "growth_evidence")},
-                    "sources": enr.get("sources") or prof.get("sources") or prof.get("evidence") or []}
+                    "register": prof.get("register"), "sources": enr.get("sources") or prof.get("sources") or prof.get("evidence") or []}
 
     def digest(self, q, user):
         days = min(365, max(1, int(q.get("days") or 7)))
@@ -318,7 +320,29 @@ class Api:
     # ------------------------------------------------ people
     def me(self, user):
         return {"user": user, "roles": ROLES, "statuses": STATUSES, "theses": list_theses(), "ai": self.levi.llm.backend != "none",
-                "version": __version__, "crm_formats": list(CRM_FORMATS), "accounts": self.auth.any_users()}
+                "version": __version__, "crm_formats": list(CRM_FORMATS), "accounts": self.auth.any_users(),
+                "hubspot": hubspot.ready(), "sectors": list(register.SECTORS)}
+
+    def _own(self, user):
+        if user["id"] is None or user.get("token"):  # a stolen token must not be able to change how its owner signs in
+            raise ValueError("sign in with an account first")
+
+    def start_2fa(self, b, user):
+        self._own(user)
+        secret = self.auth.start_2fa()
+        return {"secret": secret, "link": f"otpauth://totp/Levi:{quote(user['email'])}?secret={secret}&issuer=Levi"}
+
+    def on_2fa(self, b, user):
+        self._own(user)
+        codes = self.auth.turn_on_2fa(user["id"], str(b.get("secret") or ""), str(b.get("code") or ""))
+        self.db.log_action(user, "turned on two-factor sign-in")
+        return {"codes": codes}
+
+    def off_2fa(self, b, user):
+        self._own(user)
+        self.auth.turn_off_2fa(user["id"], str(b.get("password") or ""))
+        self.db.log_action(user, "turned off two-factor sign-in")
+        return {"ok": True}
 
     def people(self, q, user):
         return {"people": [{"id": u["id"], "name": u["name"]} for u in self.auth.users() if not u["disabled"]]}
@@ -417,6 +441,7 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
     if not pub and host not in ("127.0.0.1", "localhost"):
         raise ValueError("to serve other computers, give the address people will use: --public-url https://levi.example.com")
     api = Api(levi, shared=bool(pub))
+    sso = Sso(f"{pub.scheme}://{pub.netloc}" if pub else None)
     secure = bool(pub and pub.scheme == "https")
     cookie = "__Host-levi" if secure else "levi"
 
@@ -436,9 +461,9 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
             sent = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip() if pub else ""
             return sent or self.client_address[0]
 
-        def _token(self) -> str:
+        def _token(self, name: str = cookie) -> str:
             try:
-                c = SimpleCookie(self.headers.get("Cookie") or "").get(cookie)
+                c = SimpleCookie(self.headers.get("Cookie") or "").get(name)
             except Exception:
                 c = None
             return c.value if c else ""
@@ -504,9 +529,11 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
                     except ValueError:
                         return self._json(400, {"error": "bad JSON"})
                     arg = arg if isinstance(arg, dict) else {}
+                if u.path in ("/sso/start", "/sso/callback") and method == "GET" and sso.on:
+                    return self._sso(u.path, arg)
                 self._route(method, u.path, arg)
             except AuthError as e:
-                self._json(429 if e.wait else 400, {"error": str(e)}, {"Retry-After": str(e.wait)} if e.wait else None)
+                self._json(429 if e.wait else 400, {"error": str(e)} | ({"code": True} if e.code else {}), {"Retry-After": str(e.wait)} if e.wait else None)
             except PermissionError:
                 self._json(403, {"error": "your role does not allow this. Ask an admin"})
             except ValueError as e:
@@ -518,9 +545,30 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
                 print(f"error {ref} on {method} {u.path}\n{traceback.format_exc()}", file=sys.stderr, flush=True)
                 self._json(500, {"error": f"Something broke on the server. Give this code to whoever runs it: {ref}"})
 
+        def _sso(self, path, arg):
+            keep = "levi-sso={}; Path=/sso; HttpOnly; SameSite=Lax; Max-Age={}" + ("; Secure" if secure else "")  # Lax: the provider sends the browser back
+            try:
+                if path == "/sso/start":
+                    where, remember = sso.start()
+                    return self._send(302, b"", "text/plain", {"Location": where, "Set-Cookie": keep.format(remember, 600)})
+                email = sso.finish(arg, self._token("levi-sso"))
+            except Refused as e:
+                sys.stderr.write(f"single sign-on: {e}\n")
+                return self._send(302, b"", "text/plain", {"Location": "/?signin=failed", "Set-Cookie": keep.format("", 0)})
+            got = api.auth.sso_login(email)
+            if not got:
+                return self._send(302, b"", "text/plain", {"Location": "/?signin=unknown", "Set-Cookie": keep.format("", 0)})
+            self.user, token = got
+            api.db.log_action(self.user, "signed in with single sign-on", "", self._ip())
+            self._send(302, b"", "text/plain", {"Location": "/"} | self._cookie(token, 7 * 86400))
+
         def _route(self, method, path, arg):
+            if (method, path) == ("GET", "/api/signin"):
+                return self._json(200, {"sso": sso.on, "password": not sso.only})
+            if (method, path) == ("POST", "/api/login") and sso.only:
+                raise PermissionError
             if (method, path) == ("POST", "/api/login"):
-                user, token = api.auth.login(str(arg.get("email") or ""), str(arg.get("password") or ""), self._ip())
+                user, token = api.auth.login(str(arg.get("email") or ""), str(arg.get("password") or ""), self._ip(), str(arg.get("code") or ""))
                 self.user = user
                 api.db.log_action(user, "signed in", "", self._ip())
                 return self._json(200, api.me(user), self._cookie(token, 7 * 86400))
@@ -542,6 +590,10 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
                 return self._json(200, {"ok": True}, self._cookie(api.auth.start_session(user["id"]), 7 * 86400))
             if user["must_change"]:
                 return self._json(403, {"error": "choose your own password first"})
+            if method == "POST" and path in ("/api/2fa/start", "/api/2fa/on"):
+                return self._json(200, (api.start_2fa if path.endswith("start") else api.on_2fa)(arg, user))
+            if user["must_2fa"]:
+                return self._json(403, {"error": "set up two-factor sign-in first"})
             fn, role = api.routes.get((method, path), (None, "viewer"))
             if not fn:
                 return self._json(404, {"error": "not found"})

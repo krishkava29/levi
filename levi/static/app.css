@@ -31,6 +31,7 @@ textarea{width:100%;min-height:64px;resize:vertical}
 .btn.quiet{background:none;color:var(--ink);border-color:var(--edge);font-weight:500}
 .btn.quiet:hover{background:var(--hover)}
 .btn.danger{background:none;color:var(--bad);border-color:var(--bad)}
+a.btn{display:inline-block;text-decoration:none;text-align:center}
 .btn:disabled{opacity:.5;cursor:default}
 .plain{border:0;background:none;padding:0;cursor:pointer;text-align:left}
 .link{border:0;background:none;padding:0;cursor:pointer;color:var(--ember);text-decoration:underline;text-underline-offset:2px}

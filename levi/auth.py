@@ -5,8 +5,11 @@ there is nothing to guess). A copy of the database does not let anyone sign in.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
+import json
+import os
 import re
 import secrets
 import threading
@@ -22,9 +25,9 @@ _slots = threading.Semaphore(2)         # a burst of sign-ins must not use up th
 class AuthError(ValueError):
     """Shown to the person as is. wait: seconds until another try is worth it."""
 
-    def __init__(self, text: str, wait: int = 0):
+    def __init__(self, text: str, wait: int = 0, code: bool = False):
         super().__init__(text)
-        self.wait = wait
+        self.wait, self.code = wait, code  # code: the password was right, the second factor is missing
 
 
 def _scrypt(pw: str, salt: bytes, n: int, r: int, p: int) -> bytes:
@@ -57,6 +60,19 @@ def password_problem(pw: str, email: str) -> str:
     return ""
 
 
+def totp(secret: str, step: int) -> str:
+    """RFC 6238, as every authenticator app does it: SHA-1, 30 seconds, six digits."""
+    h = hmac.new(base64.b32decode(secret), step.to_bytes(8, "big"), hashlib.sha1).digest()
+    at = h[-1] & 15
+    return f"{(int.from_bytes(h[at:at + 4], 'big') & 0x7FFFFFFF) % 1_000_000:06}"
+
+
+def totp_step(secret: str, code: str, after: int = 0) -> int:
+    """The 30-second step this code belongs to, or 0. A step up to `after` was used before and does not count again."""
+    now = int(time.time() // 30)
+    return next((s for s in (now, now - 1, now + 1) if s > after and hmac.compare_digest(totp(secret, s), code)), 0)
+
+
 class Auth:
     def __init__(self, db):
         self.db = db
@@ -69,7 +85,7 @@ class Auth:
         return self.db.one("SELECT 1 x FROM users LIMIT 1") is not None
 
     def users(self) -> list[dict]:
-        return self.db.all("SELECT id,email,name,role,disabled,must_change,created,last_login FROM users ORDER BY name COLLATE NOCASE")
+        return self.db.all("SELECT id,email,name,role,disabled,must_change,created,last_login, totp IS NOT NULL two_factor FROM users ORDER BY name COLLATE NOCASE")
 
     def add_user(self, email: str, name: str, role: str, password: str | None = None) -> str:
         """Returns the password: a generated one must be passed on, and changed at the first sign-in."""
@@ -109,7 +125,7 @@ class Auth:
 
     def reset_password(self, uid: int) -> str:
         pw = secrets.token_urlsafe(12)
-        self.db.write("UPDATE users SET pw=?, must_change=1 WHERE id=?", hash_password(pw), uid)
+        self.db.write("UPDATE users SET pw=?, must_change=1, totp=NULL, recovery=NULL WHERE id=?", hash_password(pw), uid)
         self.sign_out_everywhere(uid)
         return pw
 
@@ -125,7 +141,7 @@ class Auth:
         self.sign_out_everywhere(uid)
 
     # ------------------------------------------------------------ signing in
-    def login(self, email: str, password: str, ip: str = "") -> tuple[dict, str]:
+    def login(self, email: str, password: str, ip: str = "", code: str = "") -> tuple[dict, str]:
         email = email.strip().lower()[:200]
         keys = ((email, ip), ("ip", ip))
         for k, free in zip(keys, (5, 30)):
@@ -139,21 +155,78 @@ class Auth:
             for k in keys:
                 self._failed(k)
             raise AuthError("that email and password do not match")
+        if u["totp"]:
+            if not code.strip():
+                raise AuthError("enter the code from your authenticator app", code=True)
+            if not self._second(u, code):
+                for k in keys:
+                    self._failed(k)
+                raise AuthError("that code is not right, or was used already. Wait for the next one", code=True)
         with self._lock:
             self._fails.pop(keys[0], None)
         self.db.write("UPDATE users SET last_login=? WHERE id=?", time.time(), u["id"])
         return self._public(u), self.start_session(u["id"])
 
-    def start_session(self, uid: int) -> str:
+    def start_session(self, uid: int, sso: bool = False) -> str:
         token, now = secrets.token_urlsafe(32), time.time()
-        self.db.write("INSERT INTO sessions VALUES (?,?,?,?)", _digest(token), uid, now, now)
+        self.db.write("INSERT INTO sessions (hash,user_id,created,seen,sso) VALUES (?,?,?,?,?)", _digest(token), uid, now, now, int(sso))
         return token
+
+    def sso_login(self, email: str) -> tuple[dict, str] | None:
+        """For an address the firm's identity provider vouched for. None when nobody here has it."""
+        u = self.db.one("SELECT * FROM users WHERE email=? AND disabled=0", email)
+        if not u:
+            return None
+        if u["must_change"]:  # nobody will need the first password: do not leave it lying around
+            self.db.write("UPDATE users SET pw=?, must_change=0 WHERE id=?", hash_password(secrets.token_urlsafe(32)), u["id"])
+        self.db.write("UPDATE users SET last_login=? WHERE id=?", time.time(), u["id"])
+        return self._public(self.db.one("SELECT * FROM users WHERE id=?", u["id"]) | {"sso": 1}), self.start_session(u["id"], sso=True)
+
+    # ------------------------------------------------------------ second factor
+    def _second(self, u: dict, code: str) -> bool:
+        code = re.sub(r"[\s-]", "", code).upper()
+        with self.db.conn._l:  # two requests at once must not both use one code
+            u = self.db.one("SELECT * FROM users WHERE id=?", u["id"])
+            step = totp_step(u["totp"], code, u["totp_step"] or 0)
+            if step:
+                self.db.write("UPDATE users SET totp_step=? WHERE id=?", step, u["id"])
+                return True
+            left = json.loads(u["recovery"] or "[]")
+            if _digest(code) in left:
+                left.remove(_digest(code))
+                self.db.write("UPDATE users SET recovery=? WHERE id=?", json.dumps(left), u["id"])
+                return True
+        return False
+
+    def start_2fa(self) -> str:
+        return base64.b32encode(secrets.token_bytes(20)).decode()
+
+    def turn_on_2fa(self, uid: int, secret: str, code: str) -> list[str]:
+        """Only once a code proves the app is set up. Returns ten single-use codes for the day the phone is lost."""
+        if not re.fullmatch(r"[A-Z2-7]{32}", secret):
+            raise AuthError("start again: that key is not one Levi made")
+        step = totp_step(secret, re.sub(r"\s", "", code))
+        if not step:
+            raise AuthError("that code is not right. Check that your phone's clock is set automatically")
+        if self.db.one("SELECT totp FROM users WHERE id=?", uid)["totp"]:
+            raise AuthError("it is on already. Turn it off first to change phones")
+        codes = [base64.b32encode(secrets.token_bytes(10)).decode() for _ in range(10)]
+        self.db.write("UPDATE users SET totp=?, totp_step=?, recovery=? WHERE id=?", secret, step, json.dumps([_digest(c) for c in codes]), uid)
+        return ["-".join(c[i:i + 4] for i in range(0, 16, 4)) for c in codes]
+
+    def turn_off_2fa(self, uid: int, password: str) -> None:
+        u = self.db.one("SELECT * FROM users WHERE id=?", uid)
+        self._throttle(("pw", uid))
+        if not check_password(password[:200], u["pw"]):
+            self._failed(("pw", uid))
+            raise AuthError("the password is not right")
+        self.db.write("UPDATE users SET totp=NULL, recovery=NULL WHERE id=?", uid)
 
     def session(self, token: str) -> dict | None:
         if not token:
             return None
         now, h = time.time(), _digest(token)
-        s = self.db.one("SELECT u.*, s.created started, s.seen FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.hash=? AND u.disabled=0", h)
+        s = self.db.one("SELECT u.*, s.created started, s.seen, s.sso FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.hash=? AND u.disabled=0", h)
         if not s or now - s["seen"] > IDLE or now - s["started"] > LONGEST:
             return None
         if now - s["seen"] > 60:
@@ -168,7 +241,9 @@ class Auth:
 
     @staticmethod
     def _public(u) -> dict:
-        return {k: u[k] for k in ("id", "email", "name", "role")} | {"must_change": bool(u["must_change"])}
+        needs = os.environ.get("LEVI_REQUIRE_2FA", "").lower() in ("1", "on", "yes", "true") and not u["totp"] and not u.get("sso")
+        return {k: u[k] for k in ("id", "email", "name", "role")} | {
+            "must_change": bool(u["must_change"]), "two_factor": bool(u["totp"]), "must_2fa": needs, "sso": bool(u.get("sso"))}
 
     def _throttle(self, key, free: int = 5) -> None:
         """After a few misses each new try has to wait: 30 s, 60 s, ... up to 15 minutes."""

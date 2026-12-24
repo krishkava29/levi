@@ -8,10 +8,13 @@ The web app is now the whole product, for a team.
 - **From the browser**: find companies, research, fill facts, check ownership, write memos, import, export. Jobs run in the
   background with a log and a Stop button, and can be scheduled.
 - **Working together**: search and filters, saved views that count new matches, tags, owners, bulk changes, notes with names.
+- **Signing in**: two-factor with an authenticator app, and single sign-on with Google, Microsoft, Okta and others.
+- **HubSpot**: live sync, both ways, through its API.
+- **Finding companies without AI**: multi-location groups from the official US register of health-care providers.
 - **Operations**: `compose.yml` with https, health check, daily checked backups, `levi backup` and `levi restore`, automatic
   database upgrades that keep a copy from before, structured logs.
 - `levi serve` without accounts works as before: this computer only, no password.
-- **Changed**: `levi/dashboard.html` is now `levi/static/`. The database moves to data version 1 at the first start, and
+- **Changed**: `levi/dashboard.html` is now `levi/static/`. The database moves to data version 2 at the first start, and
   Levi 0.2 should not be used on it afterwards.
 - **Fixed**: a thesis phrase that happened to be a folder name was read as a file.
 

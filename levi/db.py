@@ -82,6 +82,12 @@ MIGRATIONS: list[list[str]] = [
         "CREATE INDEX events_by_ts ON events (ts)",
         "CREATE INDEX touches_by_company ON touches (company_id, ts)",
     ],
+    [   # 2: two-factor and single sign-on
+        "ALTER TABLE users ADD COLUMN totp TEXT",
+        "ALTER TABLE users ADD COLUMN totp_step INTEGER DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN recovery JSON",
+        "ALTER TABLE sessions ADD COLUMN sso INTEGER DEFAULT 0",
+    ],
 ]
 
 

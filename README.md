@@ -37,6 +37,8 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 | Do all of this in a browser, alone or as a team | `levi serve`, see below |
 | Know why a company scores as it does, and which missing fact matters most | `levi explain "Branch Basics"` |
 | Look up the missing facts that matter most | `levi fill --plan` to see the questions, then `levi fill --top 20` (about one LLM call per company) |
+| Find health-care groups with several locations, free and without AI | `levi register dental TX --least 4` |
+| Keep HubSpot in step | `levi hubspot` (needs `HUBSPOT_TOKEN`) |
 | Put companies side by side | `levi compare "Summer Moon Coffee" "Ziggi's Coffee"` |
 | Find lookalikes, already tracked or new | `levi similar "Branch Basics"`, add `--discover 10` to search the web (one LLM call) |
 | Find bolt-ons for a platform | `levi addons "Anchor Heating & Air"` |
