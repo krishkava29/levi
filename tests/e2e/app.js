@@ -44,7 +44,7 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
     await step("wrong password, then a first sign-in that sets a password", async () => {
       await signIn(p, "ana@fund.test", "nope nope nope"); await p.waitForSelector("text=do not match"); await shot(p, "signin");
       await p.fill("[name=password]", first); await p.click("button:text-is('Sign in')");
-      await newPassword(p, first, PW); await p.waitForSelector(".board"); await shot(p, "targets");
+      await newPassword(p, first, PW); await p.waitForSelector(".composer"); await shot(p, "home"); await p.click("nav >> text=Targets"); await p.waitForSelector(".board"); await shot(p, "targets");
     });
     await step("search, filter, share the link", async () => {
       await p.fill("#find", "heating"); await rows(p, 1, 9);
@@ -56,7 +56,7 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
     await step("save a view and see new matches in it", async () => {
       await p.click("text=Save as a view"); await p.fill("dialog [name=name]", "Texas"); await p.click("dialog button:has-text('Save view')"); await p.waitForSelector("#side >> text=Texas");
       await p.click("header button:has-text('Add')"); await p.click("text=One company"); await p.fill("dialog [name=name]", "Lone Star Vets"); await p.fill("dialog [name=state]", "tx"); await p.click("dialog button:has-text('Add company')");
-      await p.waitForSelector("#detail h2:has-text('Lone Star Vets')"); await p.click("#detail button:has-text('Close')"); await p.waitForSelector("#side .count:has-text('+1')");
+      await p.waitForSelector("#detail h2:has-text('Lone Star Vets')"); await p.click("#detail [aria-label=Close]"); await p.waitForSelector("#side .count:has-text('+1')");
       await p.click("#side >> text=Texas"); await p.waitForSelector("#side .count", {state: "detached"}); await p.waitForSelector("tr:has-text('Lone Star Vets') .tag.new");
     });
     await step("browse the directory and track two companies from it", async () => {
@@ -67,10 +67,17 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
       await p.fill("#trade", "hvac"); await p.waitForSelector(".suggest button"); await p.keyboard.press("Enter"); await rows(p, 12, 12); await p.fill("[aria-label='People from']", "40"); await p.keyboard.press("Tab"); await rows(p, 2, 2);
       await p.check("[aria-label='Select all on this page']"); await p.click("button:has-text('Add to targets')"); await p.fill("dialog [name=thesis]", "waco heating"); await p.uncheck("dialog [name=sites]"); await p.click("dialog button:has-text('Add to targets')");
       await said(p, "2 companies added"); await rows(p, 2, 2); await p.click(".board .name"); await p.waitForSelector("#detail h2"); await p.click("#detail [role=tab]:has-text('Evidence')"); await p.waitForSelector("text=Payroll record");
-      await p.click("#detail button:has-text('Close')"); await p.click("nav >> text=Directory"); await p.waitForSelector(".board .tag:has-text('Tracked')"); await p.click("nav >> text=Targets");
+      await p.click("#detail [aria-label=Close]"); await p.click("nav >> text=Directory"); await p.waitForSelector(".board .tag:has-text('Tracked')"); await p.click("nav >> text=Targets");
+    });
+    await step("ask in plain words, jump with the keyboard, change colours", async () => {
+      await p.click("nav >> text=Home"); await p.fill("#ask", "Heating companies in Texas"); await p.keyboard.press("Enter"); await p.waitForSelector(".chip:has-text('Plumbing')"); await rows(p, 12, 12);
+      assert.equal(await p.inputValue(".filters label:has-text('State') input"), "TX");
+      await p.keyboard.press("Control+k"); await p.waitForSelector("dialog.palette"); await p.keyboard.type("summer moon"); await p.waitForSelector("#found [aria-selected=true]:has-text('Summer Moon Coffee')"); await shot(p, "palette"); await p.keyboard.press("Enter"); await p.waitForSelector("#detail h2:has-text('Summer Moon Coffee')");
+      await p.keyboard.press("Control+k"); await p.keyboard.type("dark"); await p.waitForSelector("#found [aria-selected=true]:has-text('dark')"); await p.keyboard.press("Enter"); assert.equal(await p.evaluate(() => document.documentElement.style.colorScheme), "dark"); await p.reload(); await p.waitForSelector("#detail h2");
+      assert.equal(await p.evaluate(() => document.documentElement.style.colorScheme), "dark"); await p.click("button.who"); await p.click(".seg >> text=System"); await p.keyboard.press("Escape"); await p.click("#detail [aria-label=Close]");
     });
     await step("tag several at once", async () => {
-      await p.click("text=All targets"); await rows(p, 30, 100);
+      await rows(p, 30, 100);
       for (const i of [1, 2, 3]) await p.check(`.board tbody tr:nth-child(${i}) input[type=checkbox]`);
       await shot(p, "bulk"); await p.fill(".selected [name=tag]", "Q1 calls"); await p.click(".selected form button"); await said(p, "Tagged"); await p.waitForSelector("#side >> text=Q1 calls");
     });
@@ -85,7 +92,8 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
     });
     await step("pipeline and this week", async () => {
       await p.selectOption(".board tbody tr:nth-child(1) td:last-child select", "contacted"); await said(p, "contacted");
-      await p.click("nav >> text=Pipeline"); await p.waitForSelector(".cols .card"); await shot(p, "pipeline"); await p.click("nav >> text=This week"); await p.waitForSelector("text=The last 7 days"); await shot(p, "week");
+      await p.click("nav >> text=Pipeline"); await p.waitForSelector(".cols .card"); await shot(p, "pipeline");
+      await p.dragAndDrop(".card", "section[aria-label=Pipeline]"); await said(p, "is now pipeline"); await p.waitForSelector("section[aria-label=Pipeline] .card"); await p.click("nav >> text=Home"); await p.waitForSelector("text=The last 7 days"); await shot(p, "week");
     });
     await step("import a list, export it", async () => {
       await p.click("header button:has-text('Add')"); await p.click("text=A list (CSV)"); await p.setInputFiles("dialog [name=file]", {name: "l.csv", mimeType: "text/csv", buffer: Buffer.from("Company,Website,State\nZed Plumbing,zed.test,TX\n")});
@@ -98,9 +106,9 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
       await p.click("text=Add a schedule"); await p.click("dialog button:has-text('Add schedule')"); await p.waitForSelector("text=Every Monday at 06:00"); await shot(p, "activity");
     });
     await step("invite a viewer, who cannot change anything", async () => {
-      await p.click("header button:has-text('Ana')"); await p.click(".menu >> text=Settings"); await p.click("text=Add a person"); await p.fill("dialog [name=email]", "vic@fund.test"); await p.fill("dialog [name=name]", "Vic"); await p.selectOption("dialog [name=role]", "viewer");
+      await p.click("button.who:has-text('Ana')"); await p.click(".menu >> text=Settings"); await p.click("text=Add a person"); await p.fill("dialog [name=email]", "vic@fund.test"); await p.fill("dialog [name=name]", "Vic"); await p.selectOption("dialog [name=role]", "viewer");
       await p.click("dialog button:has-text('Add person')"); const pw = await p.textContent(".secret"); await p.click("text=I have copied it"); await p.waitForSelector("td:has-text('vic@fund.test')"); await shot(p, "settings");
-      const v = await open(); await signIn(v, "vic@fund.test", pw); await newPassword(v, pw, PW + "!");
+      const v = await open(); await signIn(v, "vic@fund.test", pw); await newPassword(v, pw, PW + "!"); await v.click("nav >> text=Targets");
       await v.waitForSelector(".board"); assert.equal(await v.locator("text=Find companies").count(), 0); assert.ok(await v.locator(".board tbody select").first().isDisabled());
       assert.equal(await v.evaluate(() => fetch("/api/bulk", {method: "POST", headers: {"Content-Type": "application/json"}, body: '{"ids":[1],"status":"passed"}'}).then(r => r.status)), 403);
       await v.context().close();
@@ -110,23 +118,23 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
       await p.fill("dialog [name=code]", "000"); await p.click("dialog .btn:has-text('Turn on')"); await p.waitForSelector("text=not right");
       await p.fill("dialog [name=code]", code(key)); await p.click("dialog .btn:has-text('Turn on')"); await p.waitForSelector("text=Keep these recovery codes"); const spare = (await p.textContent("dialog pre")).split("\n"); assert.equal(spare.length, 10); await shot(p, "recovery");
       await p.click("text=I have saved them"); await p.waitForSelector("button:has-text('Turn off')");
-      const v = await open(); await signIn(v, "ana@fund.test", PW); await v.waitForSelector("text=enter the code"); await shot(v, "signin-code"); await v.fill("[name=code]", spare[3]); await v.click("button:text-is('Sign in')"); await v.waitForSelector(".board"); await v.context().close();
-      const w = await open(); await w.goto(url); await w.click("text=Sign in with your work account"); await w.waitForSelector(".board");
-      await w.click("header button:has-text('Ana')"); await w.click("text=Sign out"); await w.waitForSelector("[name=email]"); who = "stranger@fund.test"; await w.click("text=Sign in with your work account"); await w.waitForSelector("text=nobody has added it here"); await shot(w, "stranger"); await w.context().close();
+      const v = await open(); await signIn(v, "ana@fund.test", PW); await v.waitForSelector("text=enter the code"); await shot(v, "signin-code"); await v.fill("[name=code]", spare[3]); await v.click("button:text-is('Sign in')"); await v.waitForSelector(".composer"); await v.context().close();
+      const w = await open(); await w.goto(url); await w.click("text=Sign in with your work account"); await w.waitForSelector(".composer");
+      await w.click("button.who:has-text('Ana')"); await w.click("text=Sign out"); await w.waitForSelector("[name=email]"); who = "stranger@fund.test"; await w.click("text=Sign in with your work account"); await w.waitForSelector("text=nobody has added it here"); await shot(w, "stranger"); await w.context().close();
       await p.click("header button:has-text('Add')"); await p.click("text=Groups from the health-care register"); await p.waitForSelector("dialog [name=sector]"); await shot(p, "register"); await p.keyboard.press("Escape");
       await p.click("nav >> text=Activity"); await p.click("#list button:has-text('Start')"); await p.waitForSelector(".menu >> text=Sync with HubSpot"); await p.keyboard.press("Escape"); await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
     });
     await step("phone and dark", async () => {
       const storageState = await p.context().storageState();
       for (const [name, opts] of [["phone", {viewport: {width: 390, height: 844}}], ["dark", {colorScheme: "dark"}]]) {
-        const q = await open({...opts, storageState}); await q.goto(url); await q.waitForSelector(".board"); await shot(q, name);
+        const q = await open({...opts, storageState}); await q.goto(url); await q.waitForSelector(".stats"); await shot(q, name + "-home"); await q.goto(url + "/#targets"); await q.waitForSelector(".board"); await shot(q, name);
         const wide = await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] : [...document.querySelectorAll("body *")].filter(n => n.getBoundingClientRect().right > innerWidth + 1).map(n => n.tagName + "." + n.className + " " + n.textContent.slice(0, 30)).slice(0, 8));
         assert.deepEqual(wide, [], name + " scrolls sideways");
         await q.click(".board tbody tr:nth-child(2) .name"); await q.waitForSelector("#detail >> text=Pillars"); await shot(q, name + "-company");
         assert.ok(await q.evaluate(() => { const d = document.querySelector("#detail"); return d.scrollWidth <= d.clientWidth; }), name + " company scrolls sideways"); await q.context().close();
       }
     });
-    await step("sign out", async () => { await p.click("header button:has-text('Ana')"); await p.click("text=Sign out"); await p.waitForSelector("[name=email]"); assert.equal((await p.request.get(url + "/api/board")).status(), 401); });
+    await step("sign out", async () => { await p.click("button.who:has-text('Ana')"); await p.click("text=Sign out"); await p.waitForSelector("[name=email]"); assert.equal((await p.request.get(url + "/api/board")).status(), 401); });
     assert.deepEqual(problems, []); assert.ok(!/^error |Traceback/m.test(log), log);
     console.log("all good");
   } catch (e) { console.error(e, "\n", problems, log.slice(-2000)); process.exitCode = 1; }

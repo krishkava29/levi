@@ -111,7 +111,8 @@ Tools that spend your LLM budget are hidden unless you start it with `levi mcp -
 
 ## The web app
 
-`levi serve` opens Levi in a browser: search and filter, saved views that count new matches, tags, a pipeline, notes with
+`levi serve` opens Levi in a browser. Say what you want in plain words ("HVAC companies in Austin, TX"), or press Ctrl K (⌘K on a
+Mac) to reach any company, page or action. It has search and filters, saved views that count new matches, tags, a pipeline, notes with
 follow-ups, and a page per company with its evidence and sources. Finding companies, research, ownership checks and memos
 start from a button, run in the background with a log and a Stop button, and can run on a schedule.
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+- **New look**: a sidebar with your views and tags, quieter tables, a clearer company panel, and light, dark or system colours.
+- **Home** replaces "This week": say what you want in plain words ("HVAC companies in Austin, TX") and Levi searches the
+  directory. Below it, your numbers, running jobs and the last 7 days.
+- **Search from anywhere** with Ctrl K (⌘K on a Mac): companies, pages and actions. Press ? for all shortcuts.
+- **Pipeline**: drag a company to another stage. The status menu still works, also by keyboard.
+
 ## 1.1.0
 
 - **Company directory**: search about 690,000 US companies by industry, state, city, people, revenue and name, see how a market
