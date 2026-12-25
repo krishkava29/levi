@@ -33,13 +33,19 @@ and it leaves an audit trail in `~/.levi/levi.db`.
    Log what happened with `levi note`. Levi drafts, a person sends.
 
 10. For health-care groups in a US state, start with `levi register <sector> <state>`: free, official, no AI. It counts registered
-   locations, which can be out of date: say so, and never call a group independent because of it. `levi hubspot` writes to the
+   locations, which can be out of date: say so, and never call a group independent because of it. `levi crm <name>` and `levi hubspot` write to the
    firm's CRM: run it only when asked.
    For any other US industry, start with `levi directory <industry> --state <ST>` (free, no AI; `--load` once if it asks). Say that its
    headcount and payroll are from 2020-21, that revenue is an estimate, and that some companies have since closed or been sold.
    Add only what the user wants with `--add "<thesis>"`, then `levi sites --thesis "<thesis>"` for websites and `levi owner` for sales.
 11. If the user wants a browser or a team set-up, use `levi serve` and docs/DEPLOY.md. Do not create accounts or change
    roles (`levi user`) unless asked, and never repeat a printed password anywhere but to the person who asked for it.
+12. "Who should I call first?" is `levi read --thesis <name>` (free, slow and polite), then `levi calls`. Pass on the quote and link of each
+   fact. What a site says about its owner is a claim. "What is near our company?" is `levi near "<Company>"` after `levi own "<Company>"`.
+13. When the user passes on a company, record their reason with `levi status "<Company>" passed --why <reason>`; never guess one. `levi taste`
+   shows what was learned: it needs at least 30 decisions, usually about 100, and says so when it has no clear pattern.
+14. Drafts come from `levi outreach "<Company>" --save`. A person sends them; run `levi sent <no.>` or `--answer` only when the user says it happened.
+   Never contact a company marked do not contact, and send email (`levi digest --email`) only to an address the user gave you.
 
 ## Rules
 

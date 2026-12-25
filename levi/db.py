@@ -88,6 +88,19 @@ MIGRATIONS: list[list[str]] = [
         "ALTER TABLE users ADD COLUMN recovery JSON",
         "ALTER TABLE sessions ADD COLUMN sso INTEGER DEFAULT 0",
     ],
+    [   # 3: why the team decided, outreach, the weekly email, companies the fund owns
+        "CREATE TABLE prefs (k TEXT PRIMARY KEY, v JSON)",
+        "CREATE TABLE decisions (id INTEGER PRIMARY KEY, company_id INTEGER, status TEXT, reasons JSON, note TEXT, who TEXT, ts REAL)",
+        "CREATE INDEX decisions_by_company ON decisions (company_id, ts)",
+        "INSERT INTO decisions (company_id,status,reasons,ts) SELECT id,status,'[]',updated FROM companies WHERE status IN ('contacted','pipeline','passed')",
+        """CREATE TABLE messages (id INTEGER PRIMARY KEY, company_id INTEGER, kind TEXT, subject TEXT, body TEXT, state TEXT NOT NULL,
+             answer TEXT, who TEXT, created REAL, changed REAL, sent REAL, answered REAL)""",
+        "CREATE INDEX messages_by_company ON messages (company_id, state)",
+        "ALTER TABLE companies ADD COLUMN owned INTEGER DEFAULT 0",
+        "ALTER TABLE companies ADD COLUMN no_contact INTEGER DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN weekly INTEGER DEFAULT 0",
+        "ALTER TABLE users ADD COLUMN mailed REAL",
+    ],
 ]
 
 
@@ -238,6 +251,13 @@ class DB:
             self.conn.commit()
             return cur
 
+    def pref(self, k: str, default=None):
+        r = self.one("SELECT v FROM prefs WHERE k=?", k)
+        return json.loads(r["v"]) if r else default
+
+    def set_pref(self, k: str, v) -> None:
+        self.write("INSERT OR REPLACE INTO prefs VALUES (?,?)", k, json.dumps(v))
+
     def log_action(self, user: dict, action: str, target: str = "", detail: str = "") -> None:
         self.write("INSERT INTO audit (ts,user_id,who,action,target,detail) VALUES (?,?,?,?,?,?)",
                    time.time(), user.get("id"), user.get("name"), action, target, detail[:500])
@@ -247,7 +267,7 @@ class DB:
 
     def delete_company(self, cid: int) -> None:
         with self.conn._l:
-            for table in ("snapshots", "scores", "places", "events", "touches", "tags"):
+            for table in ("snapshots", "scores", "places", "events", "touches", "tags", "decisions", "messages"):
                 self.conn.execute(f"DELETE FROM {table} WHERE company_id=?", (cid,))
             self.conn.execute("DELETE FROM companies WHERE id=?", (cid,))
             self.conn.commit()
@@ -404,9 +424,14 @@ class DB:
         domains = {r["domain"]: r["source"] for r in rows if r["domain"] and r["domain"] not in SHARED_HOSTS}
         return lambda name, website: slugs.get(slugify(name)) or domains.get(domain_of(website))
 
-    def set_status(self, cid: int, status: str) -> None:
-        self.conn.execute("UPDATE companies SET status=?, updated=? WHERE id=?", (status, time.time(), cid))
-        self.conn.commit()
+    def set_status(self, cid: int, status: str, reasons: list[str] | tuple = (), note: str = "", who: str | None = None) -> None:
+        with self.conn._l:
+            was = self.conn.execute("SELECT status FROM companies WHERE id=?", (cid,)).fetchone()
+            self.conn.execute("UPDATE companies SET status=?, updated=? WHERE id=?", (status, time.time(), cid))
+            if was and (was["status"] != status or reasons):
+                self.conn.execute("INSERT INTO decisions (company_id,status,reasons,note,who,ts) VALUES (?,?,?,?,?,?)",
+                                  (cid, status, json.dumps(list(reasons)), note, who, time.time()))
+            self.conn.commit()
 
     # ------------------------------------------------------------ signals
     def snap(self, cid: int, signal: str, value, raw=None, source: str = "") -> None:

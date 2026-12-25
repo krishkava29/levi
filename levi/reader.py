@@ -1,0 +1,221 @@
+"""Read a company's own website for the facts that decide who to call first. No AI: fixed patterns, a handful of pages per site,
+and every fact keeps the words it came from and the page they are on. What a site says about its owner is a claim, so none of
+this changes a score. It orders the call list, with the points shown."""
+from __future__ import annotations
+
+import json
+import re
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from html import unescape
+
+from . import collectors as C
+from . import sites
+from .db import SHARED_HOSTS, core_name, domain_of
+from .http import Cancelled
+
+NUMBER = {w: n for n, w in enumerate("two three four five six seven eight nine ten eleven twelve".split(), 2)}
+COUNT = r"(\d{1,3}|" + "|".join(NUMBER) + r")"
+CAPS = r"((?:[A-Z][\w&'’.-]*|of|and|the|&)(?: (?:[A-Z][\w&'’.-]*|of|and|&)){0,5})"
+FAMILY = re.compile(r"\b(?:family and )?(?:family|locally|owner|privately|independently|employee)(?:[- ](?:owned|run|operated)\b)(?:\s*(?:and|&|/|,)\s*(?:locally |family[- ])?(?:owned|operated|run)\b)?(?! (?:businesses|companies|restaurants|stores|farms|shops))", re.I)
+GENERATION = re.compile(r"(?<!he is a )(?<!she is a )\b(second|third|fourth|fifth|sixth|2nd|3rd|4th|5th|6th)[- ]generation\b", re.I)
+FOUNDED = re.compile(r"\b(?:founded|established|est\.?|incorporated|started|opened(?: its| our)? doors|in business|began|formed)(?: \w+){0,6}? (?:in |since |back in )?((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
+SINCE = re.compile(r"\bsince ((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
+YEARS = re.compile(r"\b(\d{2,3})\+? years (?:in business|of service|serving|in the (?:business|industry))\b", re.I)
+NOT_AGE = re.compile(r"\b(?:members?|licensed|accredited|certified|dealers?|partners?|customers?|clients?|reviews?|rated|copyright|cdc|act of)\b", re.I)
+GROUP = re.compile(r"\b(?:is |are |now |a |the |proud(?:ly)? )*(?:(?i:division|subsidiary) of (?:the )?" + CAPS + r"|(?i:part|member) of (?:the )?" + CAPS + r" (?i:family of (?:companies|brands)|family|portfolio|group of companies)\b"
+                   r"|(?i:acquired by|backed by|portfolio company of|joined forces with|partnered with|in partnership with) " + CAPS + r")")
+MONEY = re.compile(r"\b(?:Capital|Partners|Equity|Holdings|Investments?|Growth)\b")
+PLACES = re.compile(rf"\b{COUNT} (?:convenient |full[- ]service |area |retail |branch |office |service |local |different )*(?:locations|offices|branches|clinics|stores|showrooms|facilities)\b(?! (?:served|serviced|nationwide|worldwide|we serve))", re.I)
+TEAM = re.compile(r"\b(?:team|staff|crew|workforce) of (?:over |more than |nearly |about |approximately )?(\d{2,4})\b|\b(?:over |more than )?(\d{2,4})\+? (?:full[- ]time )?(?:employees|team members|technicians|staff members)\b", re.I)
+HIRING = re.compile(r"\b(?:now hiring|we(?:'|’)?re hiring|we are hiring|currently hiring|open positions|current openings|job openings|always looking for|join our (?:growing )?team|apply (?:now|today|online))\b", re.I)
+PLANS = re.compile(r"\b(?:(?:preventive |preventative |planned )?maintenance (?:plan|agreement|contract|program|membership)s?|service (?:agreement|contract|plan)s?|membership (?:plan|program)s?)\b", re.I)
+AWARD = re.compile(r"\b(?:Inc\.? ?5000|Fast 500|Best Places to Work)\b")
+ADDRESS = re.compile(r"\b([A-Z]{2})[ ,]+(\d{5})(?:-\d{4})?\b")
+PAGES = ((r"\b(about|our story|history|who we are|company)\b", 2), (r"\b(locations?|contact|offices)\b", 2), (r"\b(careers?|jobs|employment|join (?:our|the) team|hiring)\b", 1))
+
+# kind -> (points on the call list, or a function of the value; what the person reads)
+POINTS = {"family": lambda v: 3 if re.search("family|owner", v) else 1, "generation": 1, "since": lambda v: 2 if time.gmtime().tm_year - v >= 25 else 1 if time.gmtime().tm_year - v >= 10 else 0,
+          "locations": 2, "team": lambda v: 1 if v >= 20 else 0, "hiring": 1, "plans": 1, "award": 1, "group": -6}
+
+
+def _parts(html: str) -> list[str]:
+    """The page's text in pieces no longer than what stands together on screen, so that a quote is a real one."""
+    html = re.sub(r"(?is)<(script|style|noscript|svg|head|form|select)\b.*?</\1>", " ", html)
+    html = re.sub(r"(?is)</?(?:p|div|li|ul|td|tr|h[1-6]|section|footer|header|nav|br|article|blockquote|figure|a|button)\b[^>]*>", "\n", html)
+    text = unescape(re.sub(r"(?s)<[^>]+>", " ", html))
+    return [p for p in (" ".join(x.split()) for line in text.split("\n") for x in re.split(r"(?<=[a-z\d)][.!?])\s+(?=[A-Z])", line)) if len(p) > 3]
+
+
+def _own(name: str) -> set:
+    """Its own name, however the apostrophe is written: Stans, Stan's."""
+    return core_name(re.sub(r"['’]", "", name))
+
+
+def _quote(part: str, m: re.Match) -> str:
+    if len(part) <= 160:
+        return part
+    a, b = max(0, m.start() - 60), min(len(part), m.end() + 60)
+    a = 0 if a == 0 else part.find(" ", a) + 1
+    b = len(part) if b == len(part) else part.rfind(" ", 0, b)
+    return ("…" if a else "") + part[a:b] + ("…" if b < len(part) else "")
+
+
+def facts(pages: list[tuple[str, str]], company: str = "") -> list[dict]:
+    """[(address, html)] -> one fact of each kind, the clearest one, with its words and page."""
+    year, found, years = time.gmtime().tm_year, {}, []
+
+    def keep(kind, text, value, part, m, url, rank=0):
+        old = found.get(kind)
+        if not old or rank > old["rank"]:
+            found[kind] = {"kind": kind, "text": text, "value": value, "quote": _quote(part, m), "url": url, "rank": rank}
+    zips: dict = {}
+    for url, html in pages:
+        parts, seen = _parts(html), Counter()
+        for p in parts:
+            seen[p] += 1
+            if seen[p] > 1:
+                continue  # menus and footers repeat
+            if m := FAMILY.search(p):
+                employee = m[0].lower().startswith("employee")
+                keep("family", "Employee-owned" if employee else "Says it is " + re.sub(r"\s+", " ", m[0].lower()).replace("owned and operated", "owned"), m[0].lower(), p, m, url, "family" in m[0].lower())
+            if m := GENERATION.search(p):
+                keep("generation", m[1].capitalize() + " generation", m[1].lower(), p, m, url)
+            for pat, rank in ((FOUNDED, 2), (SINCE, 1)):
+                for m in pat.finditer(p):
+                    if 1850 <= int(m[1]) < year and not NOT_AGE.search(p[max(0, m.start() - 30):m.end()]):
+                        years.append((rank, int(m[1]), p, m, url))
+            if (m := YEARS.search(p)) and 10 <= int(m[1]) <= 170:
+                years.append((0, year - int(m[1]), p, m, url))
+            if m := GROUP.search(p):
+                name = next(g for g in m.groups() if g).strip(" .,")
+                if (m[1] or m[2] or MONEY.search(name) or "acquired by" in m[0].lower()) and len(name) > 3 and not (company and _own(company) & _own(name)) and not re.search(r"\b(?:not|never|isn.t)\b", p[:m.start()][-30:], re.I):
+                    keep("group", "May belong to " + name, name, p, m, url)
+            if m := PLACES.search(p):
+                n = NUMBER.get(m[1].lower()) or int(m[1]) if not m[1].isdigit() else int(m[1])
+                if 2 <= n <= 300:
+                    keep("locations", f"{n} locations", n, p, m, url, 1)
+            if (m := TEAM.search(p)) and 10 <= int(m[1] or m[2]) <= 5000 and int(m[1] or m[2]) not in range(1950, year + 1):
+                keep("team", f"About {m[1] or m[2]} people", int(m[1] or m[2]), p, m, url)
+            if m := HIRING.search(p):
+                keep("hiring", "Hiring", True, p, m, url, bool(re.search(PAGES[2][0], url.replace("-", " "), re.I)))
+            if m := PLANS.search(p):
+                keep("plans", "Sells service plans", True, p, m, url)
+            if m := AWARD.search(p):
+                keep("award", m[0], m[0], p, m, url)
+            for m in ADDRESS.finditer(p):
+                if m[1] in sites.STATE:
+                    zips.setdefault(m[2], (p, m, url))
+    if years:
+        best = max(r for r, *_ in years)
+        n = Counter(y for r, y, *_ in years if r == best)
+        want = sorted(n, key=lambda y: (-n[y], y))[0]
+        _, y, p, m, url = next(x for x in years if x[0] == best and x[1] == want)
+        keep("since", f"In business since {y}" if best else f"In business since about {y}", y, p, m, url)
+    if len(zips) >= 2 and "locations" not in found:
+        p, m, url = next(iter(zips.values()))
+        keep("locations", f"Lists {len(zips)} addresses", len(zips), p, m, url)
+    return [{k: v for k, v in f.items() if k != "rank"} for f in (found[k] for k in POINTS if k in found)]
+
+
+def phone(html: str) -> str | None:
+    """The number the business itself puts on its front page."""
+    for m in re.findall(r"""href=["']tel:([^"']{7,25})["']""", html, re.I):
+        d = re.sub(r"\D", "", unescape(m).split(";")[0]).removeprefix("1")
+        if len(d) == 10 and d[0] not in "01":
+            return f"({d[:3]}) {d[3:6]}-{d[6:]}"
+    return None
+
+
+def read(http, website: str, name: str = "") -> dict:
+    """The front page and up to five pages it links to."""
+    d = domain_of(website)
+    if not d or d in SHARED_HOSTS:
+        return {"facts": [], "pages": [], "problem": "it has no website of its own"}
+    hosts = [f"https://www.{d}/", f"https://{d}/"]
+    for base in hosts if "//www." in website else hosts[::-1]:  # some answer under one of the two only
+        status, home = http.get(base, timeout=15)
+        if status in (200, 401, 403, 429, 999):
+            break
+    if status != 200 or len(home) < 500:
+        return {"facts": [], "pages": [], "problem": "its website asks programs not to read it" if status in (401, 403, 999) else "its website did not answer"}
+    got = [(base, home)]
+    for like, most in PAGES:
+        for url in sites.pages(home, base, like, most):
+            if url.rstrip("/") not in {u.rstrip("/") for u, _ in got} and not re.search(r"/(blog|news|product|tag|category)/", url):
+                status, html = http.get(url, timeout=15)
+                if status == 200:
+                    got.append((url, html))
+    out = {"facts": facts(got, name), "pages": [u for u, _ in got], "phone": phone(home)}
+    ats = next((a for a in (C.find_ats(h) for _, h in got) if a), None)
+    if ats:
+        roles = C.jobs(http, ats)[0].get("open_roles")
+        if roles:
+            out["facts"] = [f for f in out["facts"] if f["kind"] != "hiring"] + [
+                {"kind": "hiring", "text": f"{roles} open jobs", "value": roles, "quote": f"{roles} jobs on its {ats[0].title()} board", "url": got[-1][0]}]
+    return out
+
+
+def points(site: dict) -> int:
+    return sum(p(f["value"]) if callable(p := POINTS[f["kind"]]) else p for f in site.get("facts") or [])
+
+
+def run(levi, rows: list, search: bool = False) -> dict:
+    """Finds missing websites first, then reads every company that has one."""
+    found = sites.run(levi, rows, search)
+    rows = [levi.db.company(r["id"]) for r in rows]
+    todo, out = [r for r in rows if r["website"]], {"asked": len(rows), "websites": len(found["found"]), "read": [], "quiet": []}
+
+    def one(r):
+        return r, read(levi.http, r["website"], r["name"])
+    with ThreadPoolExecutor(16) as pool:
+        jobs = [pool.submit(one, r) for r in todo]
+        try:
+            for n, j in enumerate(jobs, 1):
+                r, site = j.result()
+                if site.get("problem"):
+                    out["quiet"].append({"name": r["name"], "why": site["problem"]})
+                    if (levi.db.latest_signals(r["id"]).get("_site") or {}).get("facts"):
+                        continue  # what it said last time still stands
+                levi.db.snap(r["id"], "_site", None, raw=site | {"ts": time.time()}, source="website")
+                if not site.get("problem"):
+                    out["read"].append({"id": r["id"], "name": r["name"], "points": points(site), "facts": [f["text"] for f in site["facts"]]})
+                if n % 25 == 0:
+                    levi.log(f"{n} of {len(todo)} websites read")
+        except Cancelled:
+            pool.shutdown(cancel_futures=True)
+            raise
+    out["read"].sort(key=lambda r: -r["points"])
+    return out
+
+
+def call_list(levi, thesis: str | None = None, everything: list[dict] | None = None) -> list[dict]:
+    """Who to call first: read websites only, without those passed on, sold, owned, off limits or already in the CRM."""
+    from . import search
+    rows = search.rows(levi) if everything is None else everything
+    hit = [r for r in rows if r["site"] and (r["status"] in ("new", "watching")) and not (r["sold"] or r["in_crm"] or r["owned"] or r["no_contact"])
+           and (not thesis or r["thesis"] == thesis)]
+    return sorted(hit, key=lambda r: (-r["site"]["points"], -(r["fit"] if r["fit"] is not None else r["alpha"]), r["name"]))
+
+
+def to_text(r: dict) -> str:
+    L = [f"{len(r['read'])} of {r['asked']} companies' websites read" + (f", {r['websites']} of them found just now" if r["websites"] else "") + "."]
+    L += [f"{x['points']:>3}  {x['name']}: {', '.join(x['facts']) or 'nothing useful on its site'}" for x in r["read"]]
+    if r["quiet"]:
+        why = Counter(q["why"] for q in r["quiet"])
+        L.append("Not read: " + "; ".join(f"{n} because {w}" for w, n in why.items()) + ".")
+    return "\n".join(L)
+
+
+def calls_text(rows: list[dict]) -> str:
+    L = []
+    for n, r in enumerate(rows, 1):
+        L.append(f"{n}. {r['name']} ({', '.join(x for x in (r['city'], r['state']) if x) or 'place unknown'}) {r['site']['phone'] or ''}  {r['site']['points']} points, alpha {r['alpha']}")
+        L += [f"     {f['text']}: \"{f['quote']}\" {f['url']}" for f in r["site"]["facts"]]
+    return "\n".join(L) if L else "No website has been read yet. Run `levi read --thesis <name>` first."
+
+
+def load(raw: str | None) -> dict | None:
+    s = json.loads(raw) if raw else None
+    return {"facts": s["facts"], "phone": s.get("phone"), "points": points(s), "ts": s.get("ts")} if s and not s.get("problem") else None

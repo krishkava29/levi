@@ -14,7 +14,7 @@ import traceback
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import directory
+from . import crm, directory, mail, reader
 from . import fill as F
 from . import hubspot
 from . import owner as OW
@@ -87,7 +87,28 @@ def _directory(levi, p):
 
 def _sites(levi, p):
     rows = [levi.db.company(r["id"]) for r in _target(levi, p | {"top": p.get("top", 200)})]
-    return sites.to_text(sites.run(levi, rows))
+    return sites.to_text(sites.run(levi, rows, bool(p.get("search"))))
+
+
+def _read(levi, p):
+    rows = [levi.db.company(r["id"]) for r in _target(levi, p | {"top": p.get("top", 200)})]
+    return reader.to_text(reader.run(levi, rows, bool(p.get("search"))))
+
+
+def _crm(levi, p):
+    return crm.sync(levi, p["system"], p.get("company"))
+
+
+def _email(levi, p):
+    return mail.everyone(levi)
+
+
+def _draft(levi, p):
+    from . import outreach as O
+    O._may_contact(levi.db, p["company"])
+    d = O.draft(levi, p["company"], p.get("sender", ""))
+    O.save_message(levi, {"company": p["company"], "kind": "email", "subject": d["subject"], "body": d["email"]}, "AI draft")
+    return f"The draft is under Outreach. {d['subject']}"
 
 
 def _hubspot(levi, p):
@@ -121,7 +142,11 @@ KINDS = {
     "memo": ("Write a screening memo", True, "analyst", _memo, {"company": "id!"}),
     "register": ("Search the health-care register", False, "analyst", _register, {"sector": "text!", "state": "text!", "least": 1000, "top": 1000, "thesis": "text"}),
     "directory": ("Load the US company directory", False, "analyst", _directory, {}),
-    "sites": ("Find missing websites", False, "analyst", _sites, {"company": "id", "thesis": "text", "top": 2000}),
+    "sites": ("Find missing websites", False, "analyst", _sites, {"company": "id", "thesis": "text", "top": 2000, "search": "flag"}),
+    "read": ("Read company websites", False, "analyst", _read, {"company": "id", "thesis": "text", "top": 2000, "search": "flag"}),
+    "draft": ("Draft an email with AI", True, "analyst", _draft, {"company": "id!", "sender": "text"}),
+    "crm": ("Sync with your CRM", False, "analyst", _crm, {"system": "text!", "company": "id"}),
+    "email": ("Send the weekly email", False, "admin", _email, {}),
     "hubspot": ("Sync with HubSpot", False, "analyst", _hubspot, {"company": "id"}),
     "digest": ("Post the digest to Slack", False, "admin", _digest, {"thesis": "text"}),
     "backup": ("Back up the database", False, "admin", _backup, {}),
@@ -217,7 +242,7 @@ class Jobs:
     def _show(self, r: dict) -> dict:
         p = json.loads(r["params"] or "{}")
         co = self.db.company(p["company"]) if p.get("company") else None
-        about = co["name"] if co else p.get("thesis") or (f"{p['sector']}, {p['state']}" if p.get("sector") else "") or (f"top {p['top']}" if p.get("top") else "")
+        about = co["name"] if co else crm.NAMES.get(p.get("system")) or p.get("thesis") or (f"{p['sector']}, {p['state']}" if p.get("sector") else "") or (f"top {p['top']}" if p.get("top") else "")
         if r["status"] == "running" and self._stop.is_set() and r["id"] == self._current:
             r["status"] = "stopping"
         return r | {"params": p, "label": KINDS[r["kind"]][0] if r["kind"] in KINDS else r["kind"], "about": about}

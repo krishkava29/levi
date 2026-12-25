@@ -403,7 +403,7 @@ class MCPTests(Case):
         self.assertEqual(json.loads(got[2]["result"]["content"][0]["text"])[0]["name"], "Acme")
 
     def test_every_read_tool_answers(self):
-        self.co("Acme"), self.co("Beta")
+        self.co("Acme", city="Waco", state="TX", category="plumbing"), self.co("Beta")
         s = mcp.Server(self.levi)
         args = {"company": "Acme", "companies": ["Acme", "Beta"], "query": "ac"}
         for t in self.ask(s, "tools/list")["result"]["tools"]:

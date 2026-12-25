@@ -39,8 +39,13 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 | Look up the missing facts that matter most | `levi fill --plan` to see the questions, then `levi fill --top 20` (about one LLM call per company) |
 | Search about 700,000 US companies by industry, state and size, free and without AI | `levi directory --load` once, then `levi directory hvac --state TX --min-people 30`, add `--add "hvac texas"` to track them |
 | Find missing websites, free | `levi sites --thesis "hvac texas"` |
+| Read companies' own websites and get a ranked call list, free and without AI | `levi read --thesis "hvac texas"`, then `levi calls` |
+| Find smaller companies near one you own | `levi own "Anchor Heating & Air"`, then `levi near "Anchor Heating & Air" --miles 100` |
+| Tell Levi why you passed, and see what it learned | `levi status "Ziggi's Coffee" passed --why too_big`, then `levi taste` |
+| Draft from your own template, and track what was sent and answered | `levi outreach "Branch Basics" --save`, then `levi sent` |
+| Get the week by email | `levi digest --email you@yourfund.com` (needs `SMTP_HOST` and `SMTP_FROM`), or turn it on in Settings |
 | Find health-care groups with several locations, free and without AI | `levi register dental TX --least 4` |
-| Keep HubSpot in step | `levi hubspot` (needs `HUBSPOT_TOKEN`) |
+| Keep your CRM in step | `levi crm salesforce`, `affinity`, `dealcloud` or `hubspot` ([set-up](docs/DEPLOY.md#your-crm)) |
 | Put companies side by side | `levi compare "Summer Moon Coffee" "Ziggi's Coffee"` |
 | Find lookalikes, already tracked or new | `levi similar "Branch Basics"`, add `--discover 10` to search the web (one LLM call) |
 | Find bolt-ons for a platform | `levi addons "Anchor Heating & Air"` |

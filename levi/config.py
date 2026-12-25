@@ -30,6 +30,7 @@ class Settings:
     http_cache_days: int = field(default_factory=lambda: int(os.environ.get("LEVI_HTTP_CACHE_DAYS", "3")))
     google_places_key: str | None = field(default_factory=lambda: os.environ.get("GOOGLE_PLACES_API_KEY"))
     serpapi_key: str | None = field(default_factory=lambda: os.environ.get("SERPAPI_API_KEY"))
+    public_url: str | None = field(default_factory=lambda: (os.environ.get("LEVI_PUBLIC_URL") or "").rstrip("/") or None)
     user_agent: str = "LeviSourcingBot/0.1 (+research; respects robots.txt)"
 
     @property
