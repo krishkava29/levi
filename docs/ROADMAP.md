@@ -25,7 +25,7 @@ partner in front of a great founder-owned business earlier, with better informat
 - **Lookalikes** (`levi similar`), **add-on mapper** (`levi addons`), `levi explain` and `levi compare`.
 - **CRM files**: `levi known` reads an export so known companies aren't rediscovered; HubSpot and Affinity import files.
 - **Outreach** (`levi outreach`): sourced reasons to call and an optional draft. **Notes and follow-ups** (`levi note`).
-- **Dashboard** (`levi serve`) and **MCP server** (`levi mcp`).
+- **Dashboard** (`levi serve`) and **MCP server** (`levi mcp`, and `/mcp` on a team server).
 
 ## Shipped since v0.2
 

@@ -53,6 +53,11 @@ def _watch(levi, p):
     return f"Checked {r['collected']} companies. {len(r['events'])} new things happened. " + ("Movers: " + ", ".join(up) if up else "No score moved by 2 or more.")
 
 
+def _collect(levi, p):
+    found, card = levi.collect_free(p["company"]), levi.score_company(p["company"])
+    return f"{len(found)} signals found. Alpha {card.alpha}, score {card.score}."
+
+
 def _enrich(levi, p):
     levi.enrich(p["company"])
     levi.score_company(p["company"])
@@ -136,6 +141,7 @@ def _backup(levi, p):
 KINDS = {
     "run": ("Find companies", True, "analyst", _run, {"thesis": "text!", "enrich_top": 50, "memo_top": 20}),
     "watch": ("Refresh signals and news", False, "analyst", _watch, {"thesis": "text"}),
+    "collect": ("Refresh one company", False, "analyst", _collect, {"company": "id!"}),
     "enrich": ("Research a company", True, "analyst", _enrich, {"company": "id!"}),
     "fill": ("Fill missing facts", True, "analyst", _fill, {"company": "id", "thesis": "text", "top": 100}),
     "owner": ("Check who owns it", False, "analyst", _owner, {"company": "id", "thesis": "text", "top": 500, "ai": "flag"}),

@@ -237,6 +237,7 @@ class Auth:
         self.db.write("DELETE FROM sessions WHERE hash=?", _digest(token))
 
     def sign_out_everywhere(self, uid: int) -> None:
+        self.db.write("DELETE FROM connections WHERE user_id=?", uid)  # assistants too: a stolen session may have let one in
         self.db.write("DELETE FROM sessions WHERE user_id=?", uid)
 
     @staticmethod

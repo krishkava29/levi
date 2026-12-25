@@ -64,4 +64,6 @@ reads a whole phrase, such as "hvac in Austin, TX", as `industry`, `state`, `cit
 | `/api/jobs/add` | `kind` and `params`: `run` (`thesis`, `enrich_top`, `memo_top`, `max_calls`), `watch` (`thesis`), `enrich` and `memo` (`company`), `fill` (`company` or `top`), `owner` (`company` or `top`, `ai`), `register` (`sector`, `state`, `least`, `top`), `directory` (nothing), `sites` and `read` (`company`, or `thesis` and `top`), `crm` (`system`: `hubspot`, `salesforce`, `affinity` or `dealcloud`; `company`, or none for all), `draft` (`company`, one AI call), `email` (admins), `backup` (admins) |
 | `/api/jobs/stop` | `id` |
 
+AI assistants use `/mcp` instead, with their own sign-in: see [MCP.md](MCP.md). An API token works there too.
+
 There is no webhook out. Poll `/api/views` or `/api/digest`, or use the CSV formats.

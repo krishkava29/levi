@@ -134,6 +134,19 @@ l.db.snap(c,"_site",None,raw={"facts":[{"kind":"family","text":"Says it is famil
       assert.equal(await v.evaluate(() => fetch("/api/bulk", {method: "POST", headers: {"Content-Type": "application/json"}, body: '{"ids":[1],"status":"passed"}'}).then(r => r.status)), 403);
       await v.context().close();
     });
+    await step("let an AI assistant in, and end it", async () => {
+      const back = "http://localhost:9/callback", verifier = "v".repeat(50), r = await (await p.request.post(url + "/oauth/register", {data: {client_name: "Claude", redirect_uris: [back]}})).json();
+      const q = new URLSearchParams({response_type: "code", client_id: r.client_id, redirect_uri: back, state: "s", code_challenge: crypto.createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256"});
+      const v = await open(); let code; await v.route(back + "**", x => { code = new URL(x.request().url()).searchParams.get("code"); return x.fulfill({body: "done"}); });
+      await v.goto(url + "/oauth/authorize?" + q); await v.fill("[name=email]", "ana@fund.test"); await v.fill("[name=password]", PW); await v.click("button:text-is('Sign in')");
+      await v.waitForSelector("text=Connect Claude?"); await shot(v, "connect"); assert.ok(!await v.isChecked("[name=ai]")); await v.click("button:text-is('Allow')"); await v.waitForSelector("text=done"); await v.context().close();
+      const t = await (await p.request.post(url + "/oauth/token", {form: {grant_type: "authorization_code", code, client_id: r.client_id, redirect_uri: back, code_verifier: verifier}})).json();
+      const ask = () => p.request.post(url + "/mcp", {headers: {Authorization: "Bearer " + t.access_token}, data: {jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "levi_top", arguments: {limit: 1}}}});
+      assert.equal((await (await ask()).json()).result.isError, false);
+      const w = await open(); await w.goto(url + "/oauth/authorize?" + q); await w.click("text=Sign in with your work account"); await w.waitForSelector("text=Connect Claude?"); await w.click("button:text-is('Cancel')"); await w.waitForURL(/error=access_denied/).catch(() => {}); await w.context().close();
+      await p.reload(); await p.waitForSelector("h2:has-text('AI assistants')"); await p.locator("h2:has-text('AI assistants')").scrollIntoViewIfNeeded(); await shot(p, "assistants");
+      await p.click("button:text-is('Disconnect')"); await p.click("dialog .btn:has-text('Disconnect')"); await p.waitForFunction(() => ![...document.querySelectorAll("button")].some(b => b.textContent === "Disconnect")); assert.equal((await ask()).status(), 401);
+    });
     await step("two-factor: turn on, sign in with a code, sign in with a work account", async () => {
       await p.click("button:has-text('Turn on')"); const key = (await p.textContent("dialog .secret")).replace(/\s/g, ""); await shot(p, "two-factor");
       await p.fill("dialog [name=code]", "000"); await p.click("dialog .btn:has-text('Turn on')"); await p.waitForSelector("text=not right");

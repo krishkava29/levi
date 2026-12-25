@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.0
+
+- **Levi inside your AI assistant**: a server that runs `levi serve` now has an MCP address, `/mcp`. Claude, ChatGPT, Codex and others
+  connect to it, each person signs in as themselves, and chooses whether the assistant may only look, also make changes, or also spend
+  the AI budget (off unless ticked). Everyone sees and ends their own connections under Settings. See docs/MCP.md.
+- **More tools for assistants**, also in `levi mcp`: filtered search, add companies (also from the directory), tags, follow-up dates, the
+  outreach board, the firm's template, saving a draft, and three ready-made prompts. On a server, slow work runs as a job.
+- **What assistants change is signed**, such as "Ana (Claude)", in notes and in the history. They cannot send email, write to a CRM,
+  delete companies or manage people.
+- **For administrators**: `LEVI_MCP=off` turns it off. Changing or resetting a password also ends that person's connections.
+  The database moves to data version 4 at the first start.
+
 ## 1.3.0
 
 - **Call list**: Levi reads each company's own website, politely and without AI, for what matters to a buyer (family owned, age,
