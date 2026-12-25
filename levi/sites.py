@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from html import unescape
+from urllib.parse import urlencode, urljoin, urlparse
 
+from .db import SHARED_HOSTS, domain_of
 from .http import Cancelled, html_to_text
 from .register import _key
 
@@ -20,6 +23,11 @@ PARKED = re.compile(r"domain (is |may be )?for sale|buy this domain|parked (free
 
 
 FILLER = {"service", "services", "company", "group", "enterprises", "solutions", "systems", "contractors", "contracting", "associates"}
+TRADE = set("heating cooling air ac hvac conditioning plumbing electric electrical drain roofing mechanical construction builders landscaping lawn pest "
+            "machine manufacturing dental veterinary restaurant trucking transport logistics cleaning painting concrete insurance refrigeration".split())
+# pages about companies, not pages of companies
+DIRECTORIES = re.compile(r"(^|\.)(bbb|yellowpages|mapquest|dnb|buzzfile|manta|zoominfo|indeed|glassdoor|bizapedia|opencorporates|chamberofcommerce|angi|"
+                         r"homeadvisor|thumbtack|houzz|nextdoor|porch|crunchbase|bloomberg|google|bing|wikipedia|reddit|tripadvisor|opengovus|federalpay)\.")
 
 
 def _words(name: str) -> list[str]:
@@ -29,68 +37,128 @@ def _words(name: str) -> list[str]:
     return ws
 
 
+def _core(words: list[str]) -> list[str]:
+    """The words before the first trade word: 'stans' in 'stans heating air plumbing'. Empty when there are none."""
+    n = next((i for i, w in enumerate(words) if w in TRADE or w in FILLER), len(words))
+    return words[:n]
+
+
 def guesses(name: str, state: str | None = None) -> list[str]:
+    """Addresses worth trying, likeliest first."""
     words = [w if w == "&" else w.replace("&", "") for w in _key(name.split("(")[0]).lower().split()]
     plain = [w for w in words if w not in ("&", "and", "of", "the")]
-    joined = "".join(plain)
-    tries = [joined, "".join("and" if w == "&" else w for w in words), "-".join(plain) if len(plain) > 1 else ""]
-    core = "".join(_words(name)).replace("&", "")
-    tries += [core] + (["".join(plain[:-1])] if len(plain) > 2 and len("".join(plain[:-1])) >= 7 else [])
-    trade = re.match(r"(.+?) heating (?:& |and )?(?:air|cooling|ac)\b", " ".join(words))
-    if trade:  # few firms spell out "heating and air conditioning" in their address
-        who = re.sub(r"[^a-z0-9]", "", trade[1])
-        tries += [who + "heatingandair", who + "heatingair", who + "heatingandcooling", who + "hvac"]
-    if state:
-        tries.append(joined + state.lower())
-    return [f"https://www.{t}.com/" for t in dict.fromkeys(tries) if 5 <= len(t) <= 40][:8]
+    joined, core = "".join(plain), "".join(_words(name)).replace("&", "")
+    who, st = "".join(_core(plain)), (state or "").lower()
+    tries = [joined, "".join("and" if w == "&" else w for w in words), core]
+    tries += ["".join(plain[:-1])] if len(plain) > 2 and len("".join(plain[:-1])) >= 7 else []
+    if who and re.search(r"\b(heating|cooling|air|hvac)\b", " ".join(plain)):  # few firms spell out "heating and air conditioning" in their address
+        tries += [who + x for x in ("hvac", "heatingandair", "heatingandcooling", "heatingair", "ac")]
+    if who and len(who) < len(core):
+        tries += [who, who + "inc"]
+    tries += [core + "inc", core + st if st else "", "-".join(plain) if len(plain) > 1 else ""]
+    if len(plain) > 3:  # American Building Maintenance Company: abmco
+        letters = "".join(w[0] for w in plain)
+        tries += [letters + "inc", letters + plain[-1]]
+    made = [f"https://www.{t}.com/" for t in dict.fromkeys(tries) if 5 <= len(t) <= 40][:12]
+    return made + [f"https://www.{t}.net/" for t in dict.fromkeys([joined, core]) if 5 <= len(t) <= 40][:1]
 
 
-def proof(text: str, name: str, city: str | None, state: str | None, zip5: str | None) -> str | None:
-    """What on the page ties it to this company, or None."""
-    low = " " + re.sub(r"[^a-z0-9&]+", " ", text.lower().replace("'", "").replace("’", "")) + " "
-    words = _words(name)
-    phrase = " ".join(words)
-    if not words or f" {phrase} " not in low.replace(" & ", " ").replace(" and ", " ").replace(" of ", " ").replace(" the ", " "):
-        return None
-    if zip5 and f" {zip5} " in low:
+def _flat(text: str) -> str:
+    low = " " + re.sub(r"[^a-z0-9]+", " ", text.lower().replace("'", "").replace("\u2019", "")) + " "
+    return re.sub(r" (?:and|of|the)(?= )", "", low).replace(" brothers ", " bros ").replace(" air conditioning ", " ac ").replace(" a c ", " ac ")
+
+
+def proof(text: str, name: str, city: str | None, state: str | None, zip5: str | None, own_name: bool = True) -> str | None:
+    """What on the page ties it to this company, or None. own_name: the address itself is made of the company's name."""
+    low, words = _flat(text), _words(name)
+    full = bool(words) and bool(_flat(" ".join(words)).strip()) and _flat(" ".join(words)) in low
+    short = _core(words)
+    # with the exact ZIP code beside it, the first distinctive words are enough: "Stan's" for "Stan's Heating & Air"
+    near = len("".join(short)) >= 5 and f" {' '.join(short)} " in low or len("".join(words)) >= 9 and "".join(words) in low.replace(" ", "")
+    if zip5 and f" {zip5} " in low and (full or near and own_name):
         return f"names the company and its ZIP code {zip5}"
+    if not full:
+        return None
     if zip5 and state and re.search(rf" (?:{state.lower()}|{STATE.get(state, '-').lower()}) {zip5[:3]}\d\d ", low):
         return f"names the company and an address in its ZIP area {zip5[:3]}"
-    town = re.sub(r"[^a-z0-9]+", " ", (city or "").lower()).strip()
+    town = " ".join(re.sub(r"[^a-z0-9]+", " ", (city or "").lower()).split())
     where = STATE.get(state or "", "").lower()
     if town and state and (f" {town} {state.lower()} " in low or f" {town} {where} " in low):
         return f"names the company and {city}, {state}"
     return None
 
 
-def find(http, name: str, city: str | None, state: str | None, zip5: str | None = None) -> tuple[str, str] | None:
-    for url in guesses(name, state):
-        status, html = http.get(url, timeout=10)
-        if status != 200 or PARKED.search(html[:5000]):
+def pages(html: str, base: str, like: str, most: int = 3) -> list[str]:
+    """Pages of the same site that the page itself links to and whose address or text matches."""
+    out: dict = {}
+    for href, inner in re.findall(r"""(?is)<a\b[^>]*?\bhref=["']([^"'#]+)[^>]*>(.*?)</a>""", html):
+        try:
+            url = urljoin(base, unescape(href.strip()))
+            same = domain_of(url) == domain_of(base) and urlparse(url).scheme in ("http", "https")
+        except ValueError:
             continue
-        for page in ("", "contact", "contact-us"):
-            if page:
-                status, html = http.get(url + page, timeout=10)
-            why = proof(_visible(html), name, city, state, zip5) if status == 200 else None
+        said = " ".join(re.sub(r"<[^>]+>", " ", inner).split())[:60]
+        if same and not re.search(r"\.(pdf|jpe?g|png|docx?|zip)$", url, re.I) and re.search(like, urlparse(url).path.replace("-", " ") + " " + said, re.I):
+            out.setdefault(url.rstrip("/"), url)
+    return sorted(out.values(), key=len)[:most]
+
+
+def check(http, url: str, name: str, city: str | None, state: str | None, zip5: str | None) -> str | None:
+    """Open the page, and if it does not say enough, its own contact, about and location pages."""
+    status, html = http.get(url, timeout=10)
+    if status != 200 or PARKED.search(html[:5000]):
+        return None
+    text, words = _visible(html), _core(_words(name)) or _words(name)
+    own = "".join(words) in (domain_of(url) or "").replace("-", "")
+    why = proof(text, name, city, state, zip5, own)
+    if why or not words or "".join(words) not in _flat(text + " " + (domain_of(url) or "")).replace(" ", ""):
+        return why  # proven, or a page that has nothing to do with this name
+    more = pages(html, url, r"\b(contact|about|location|find us|office)") or [url + "contact", url + "contact-us"]
+    for page in more:
+        status, html = http.get(page, timeout=10)
+        why = proof(text[:300] + " " + _visible(html), name, city, state, zip5, own) if status == 200 else None
+        if why:
+            return why
+    return None
+
+
+def find(http, name: str, city: str | None, state: str | None, zip5: str | None = None, key: str | None = None) -> tuple[str, str] | None:
+    """key: a SerpAPI key. With it, one paid Google search follows when no guess was right. The same proof is asked of its results."""
+    tried = guesses(name, state)
+    for url in tried:
+        why = check(http, url, name, city, state, zip5)
+        if why:
+            return url, why
+    if key:
+        q = urlencode({"engine": "google", "q": f"{name.split('(')[0].strip()} {city or ''} {state or ''}", "num": 10, "api_key": key})
+        found = (http.json(f"https://serpapi.com/search.json?{q}", cache_days=60) or {}).get("organic_results") or []
+        for d in list(dict.fromkeys(domain_of(r.get("link")) for r in found))[:6]:
+            if not d or d in SHARED_HOSTS or DIRECTORIES.search(d) or f"https://www.{d}/" in tried:
+                continue
+            why = check(http, f"https://{d}/", name, city, state, zip5)
             if why:
-                return url, why
+                return f"https://{d}/", why
     return None
 
 
 def _visible(html: str) -> str:
     title = re.search(r"(?is)<title[^>]*>(.*?)</title>", html)
     places = " ".join(re.findall(r'"(?:postalCode|addressLocality|addressRegion|name)"\s*:\s*"([^"]{2,80})"', html))  # how sites tell search engines
-    return " ".join([title[1] if title else "", html_to_text(html, 400_000), places])
+    return " ".join([unescape(title[1]) if title else "", html_to_text(html, 400_000), places])
 
 
-def run(levi, rows: list, log=None) -> dict:
-    rows = [r for r in rows if not r["website"] and (r["city"] or r["state"])]
+def run(levi, rows: list, search: bool = False) -> dict:
+    """search=True also spends one SerpAPI search on each company that no guess found."""
+    def key(r):
+        return levi.db.key("no website found", r["name"], r["city"], r["state"], search)
+    rows = [r for r in rows if not r["website"] and (r["city"] or r["state"]) and not levi.db.cache_get(key(r), 30)]
+    missed, before = [], levi.http.reached()
     out = {"asked": len(rows), "found": []}
 
     def one(r):
         zip5 = (json.loads(r["profile"] or "{}").get("directory") or {}).get("zip")
-        return r, find(levi.http, r["name"], r["city"], r["state"], zip5)
-    with ThreadPoolExecutor(8) as pool:  # different sites, so nobody is asked faster than once a second
+        return r, find(levi.http, r["name"], r["city"], r["state"], zip5, levi.s.serpapi_key if search else None)
+    with ThreadPoolExecutor(16) as pool:  # different sites, so nobody is asked faster than once a second
         jobs = [pool.submit(one, r) for r in rows]
         try:
             for n, j in enumerate(jobs, 1):
@@ -98,11 +166,16 @@ def run(levi, rows: list, log=None) -> dict:
                 if hit:
                     levi.db.upsert_company({"name": r["name"], "website": hit[0], "profile": {"site_proof": hit[1]}})
                     out["found"].append({"id": r["id"], "name": r["name"], "url": hit[0], "why": hit[1]})
+                else:
+                    missed.append(r)
                 if n % 25 == 0:
                     levi.log(f"{n} of {len(rows)} looked up, {len(out['found'])} websites found")
         except Cancelled:
             pool.shutdown(cancel_futures=True)
             raise
+    if out["found"] or levi.http.reached() > before:  # the network works, so a scheduled run need not ask for the others again this month
+        for r in missed:
+            levi.db.cache_put(key(r), True)
     return out
 
 

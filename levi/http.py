@@ -5,6 +5,7 @@ import http.client
 import ipaddress
 import json
 import re
+import socket
 import threading
 import time
 import zlib
@@ -119,6 +120,7 @@ class Http:
         self.db = db
         self._robots: dict[str, urllib.robotparser.RobotFileParser | None] = {}
         self._last: dict[str, float] = {}
+        self._gone: dict[str, float] = {}
         self._lock = threading.Lock()
         self.refused: Counter = Counter()  # (host, why) -> times, so a run can say which sources went quiet
 
@@ -126,7 +128,7 @@ class Http:
         """False when the site's robots.txt asks bots like Levi not to read this page."""
         u = urlparse(url)
         host = u.netloc.lower()
-        if host in API_HOSTS:
+        if host in API_HOSTS or host in self.trusted:
             return True
         with self._lock:
             known = host in self._robots
@@ -140,7 +142,10 @@ class Http:
             except urllib.error.HTTPError as e:
                 # 401/403 on robots.txt means "keep out"; a missing file means no rules
                 rp = None if e.code in (401, 403) else "open"
-            except Exception:
+            except Exception as e:
+                if isinstance(getattr(e, "reason", None), socket.gaierror) or "Tunnel connection failed: 502" in str(e):
+                    self._gone[host] = time.monotonic()  # there is no such address, so do not ask twice
+                    return True
                 rp = "open"  # site unreachable: the page fetch will fail on its own
             with self._lock:
                 self._robots[host] = rp
@@ -166,6 +171,16 @@ class Http:
         return "did not answer, treated as unknown: " + ", ".join(parts) if parts else ""
 
     secrets: set = set()
+    trusted: frozenset = frozenset()
+
+    def trust(self, host: str) -> None:
+        """An API the firm has its own account for, at an address of its own (company.my.salesforce.com)."""
+        self.trusted = self.trusted | {host}
+
+    def reached(self) -> int:
+        """How many websites exist and were asked so far. None at all means there is no network."""
+        return len(self._robots)
+
     stop = None  # a threading.Event: set, it ends the job at the next request
 
     def add_secret(self, value: str | None) -> None:
@@ -185,6 +200,9 @@ class Http:
         if not self.allowed(url):
             self.refused[(urlparse(url).netloc.lower(), "robots.txt says no")] += 1
             return 999, ""  # the site asked bots not to read this page: treat as no data
+        if time.monotonic() - self._gone.get(urlparse(url).netloc.lower(), -1e9) < 600:
+            self.refused[(urlparse(url).netloc.lower(), "no connection")] += 1
+            return 0, ""
         self._pace(urlparse(url).netloc.lower())
         h = {"User-Agent": self.s.user_agent, "Accept-Encoding": "gzip"}
         h.update(headers or {})

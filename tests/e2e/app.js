@@ -95,6 +95,27 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
       await p.click("nav >> text=Pipeline"); await p.waitForSelector(".cols .card"); await shot(p, "pipeline");
       await p.dragAndDrop(".card", "section[aria-label=Pipeline]"); await said(p, "is now pipeline"); await p.waitForSelector("section[aria-label=Pipeline] .card"); await p.click("nav >> text=Home"); await p.waitForSelector("text=The last 7 days"); await shot(p, "week");
     });
+    await step("call list, learning, outreach, add-ons", async () => {
+      const add = `import json,time
+from levi.pipeline import Levi
+from levi.config import Settings
+l=Levi(Settings(), log=print)
+c=l.db.upsert_company({"name":"Waco Comfort","city":"Waco","state":"TX","category":"plumbing","website":"https://waco-comfort.example"})
+l.score_company(c)
+u="https://waco-comfort.example/about"
+l.db.snap(c,"_site",None,raw={"facts":[{"kind":"family","text":"Says it is family owned","value":"family owned","quote":"Family owned since 1978","url":u},{"kind":"since","text":"In business since 1978","value":1978,"quote":"Family owned since 1978","url":u}],"pages":[u],"phone":"(254) 555-0100","ts":time.time()},source="website")`;
+      execFileSync("python", ["-c", add], {env, cwd: root});
+      await p.click("nav >> text=Call list"); await p.waitForSelector("tr:has-text('Waco Comfort') >> text=(254) 555-0100"); await shot(p, "calls");
+      await p.click("tr:has-text('Waco Comfort') button:has-text('Write')"); assert.match(await p.inputValue("dialog [name=body]"), /in business since 1978/); await shot(p, "compose");
+      await p.click("dialog button:has-text('I sent it')"); await said(p, "Waco Comfort is contacted"); await p.waitForSelector(".board tr:has-text('Waco Comfort')", {state: "detached"});
+      await p.click("nav >> text=Outreach"); await p.waitForSelector("text=Waiting for an answer (1)"); await shot(p, "outreach");
+      await p.click("button:has-text('They answered')"); await p.check("dialog [value=no]"); await p.click("dialog button:has-text('Save')"); await p.waitForSelector("text=Answered (1)");
+      await p.click("nav >> text=Targets"); await p.selectOption(".board tbody tr:nth-child(2) td:last-child select", "passed"); await p.waitForSelector("dialog >> text=Too small"); await shot(p, "why");
+      await p.check("dialog [value=too_small]"); await p.fill("dialog [name=note]", "Two vans"); await p.click("dialog button:has-text('Pass')"); await said(p, "is now passed");
+      await p.click("nav >> text=Add-ons"); await p.click("button:has-text('Choose a company')"); await p.fill("dialog [type=search]", "waco comfort"); await p.click("dialog button:has-text('Waco Comfort')");
+      await p.waitForSelector(".map svg .dot"); assert.ok(await p.locator(".map .land").count() > 0); await p.hover(".map .dot >> nth=0"); await p.waitForSelector(".tip:not([hidden])"); await shot(p, "addons");
+      await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
+    });
     await step("import a list, export it", async () => {
       await p.click("header button:has-text('Add')"); await p.click("text=A list (CSV)"); await p.setInputFiles("dialog [name=file]", {name: "l.csv", mimeType: "text/csv", buffer: Buffer.from("Company,Website,State\nZed Plumbing,zed.test,TX\n")});
       await p.fill("dialog [name=source]", "Show list"); await p.click("dialog .end .btn:not(.quiet)"); await said(p, "1 added");

@@ -205,13 +205,14 @@ class SiteTests(Case):
     PAGE = "<title>Bright Air | Austin</title><p>Call Bright Air today. 1 Main St, Austin, TX 78701</p>" + "<p>We fix air conditioners.</p>" * 3
 
     def http(self, pages):
-        return mock.Mock(get=lambda url, **kw: (200, pages[url]) if url in pages else (404, ""))
+        return mock.Mock(get=lambda url, **kw: (200, pages[url]) if url in pages else (404, ""), reached=lambda: 0)
 
     def test_believes_only_a_page_that_names_company_and_place(self):
         web = self.http({"https://www.brightair.com/": self.PAGE})
         self.assertEqual(sites.find(web, "Bright Air LLC", "Austin", "TX", "78701")[0], "https://www.brightair.com/")
         self.assertIsNone(sites.find(web, "Bright Air LLC", "Tulsa", "OK", "74103"))  # a namesake
-        self.assertIsNone(sites.find(web, "Brighta Ir", "Austin", "TX", "78701"))
+        self.assertIsNone(sites.find(web, "Brighta Ir", "Austin", "TX", "78702"))  # spelled apart: only the exact ZIP code will do
+        self.assertIn("78701", sites.find(web, "Brighta Ir", "Austin", "TX", "78701")[1])
         sale = self.http({"https://www.brightair.com/": "<title>brightair.com</title>This domain is for sale. Bright Air Austin, TX 78701"})
         self.assertIsNone(sites.find(sale, "Bright Air", "Austin", "TX", "78701"))
 
@@ -222,9 +223,9 @@ class SiteTests(Case):
     def test_addresses_stay_well_formed_and_few(self):
         for name in ("K&S Heating and Air Conditioning Services LLC", "A/B Co. #4", "O'Brien & Sons (Dallas, TX)", "Caf\xe9 Azul"):
             made = sites.guesses(name, "TX")
-            self.assertLessEqual(len(made), 8)
+            self.assertLessEqual(len(made), 13)
             for u in made:
-                self.assertRegex(u, r"^https://www\.[a-z0-9-]+\.com/$")
+                self.assertRegex(u, r"^https://www\.[a-z0-9-]+\.(com|net)/$")
 
     def test_run_fills_only_missing_websites(self):
         a, b = self.co("Bright Air", city="Austin", state="TX"), self.co("Clear Pipes", city="Austin", state="TX", website="https://clear.example")

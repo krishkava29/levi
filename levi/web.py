@@ -24,7 +24,7 @@ from . import analysis as A
 from . import digest as D
 from . import outreach as O
 from . import owner as OW
-from . import directory, hubspot, register
+from . import crm, directory, geo, hubspot, mail, reader, register, taste
 from .auth import ROLES, Auth, AuthError, may
 from .db import STATUSES, slugify
 from .intel import KINDS
@@ -34,7 +34,7 @@ from .report import CRM_FORMATS, dossier_md, leaderboard_rows, to_crm_csv, to_cs
 
 STATIC = Path(__file__).with_name("static")
 FILES = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
-         "/icon.svg": ("icon.svg", "image/svg+xml")}
+         "/icon.svg": ("icon.svg", "image/svg+xml"), "/states.json": ("states.json", "application/json")}
 NOTE_KINDS = ["note", "call", "email", "meeting"]
 YOU = {"id": None, "name": "You", "email": "", "role": "admin", "must_change": False, "must_2fa": False, "local": True}
 PAGE_SIZE = 100
@@ -72,6 +72,13 @@ class Api:
             (g, "/api/tokens"): (self.tokens, "viewer"), (p, "/api/tokens/add"): (self.add_token, "viewer"),
             (p, "/api/tokens/delete"): (self.delete_token, "viewer"), (g, "/api/directory"): (self.directory, "viewer"),
             (g, "/api/directory/industries"): (self.industries, "viewer"), (p, "/api/directory/add"): (self.directory_add, "analyst"),
+            (g, "/api/calls"): (self.calls, "viewer"), (g, "/api/taste"): (self.taste, "viewer"), (p, "/api/taste"): (self.set_taste, "analyst"),
+            (g, "/api/near"): (self.near, "viewer"), (p, "/api/company/mark"): (self.mark, "analyst"),
+            (g, "/api/outreach"): (self.outreach, "viewer"), (g, "/api/outreach/fill"): (self.fill_draft, "viewer"),
+            (p, "/api/outreach/save"): (self.save_draft, "analyst"), (p, "/api/outreach/sent"): (self.mark_sent, "analyst"),
+            (p, "/api/outreach/answered"): (self.mark_answered, "analyst"), (p, "/api/outreach/discard"): (self.discard, "analyst"),
+            (p, "/api/outreach/template"): (self.set_template, "analyst"),
+            (p, "/api/weekly"): (self.set_weekly, "viewer"), (p, "/api/weekly/now"): (self.weekly_now, "viewer"),
             (p, "/api/2fa/off"): (self.off_2fa, "viewer"), (g, "/api/audit"): (self.audit, "admin"),
         }
 
@@ -97,7 +104,9 @@ class Api:
                     "similar": self.db.remember(f"similar {cid}", lambda: A.similar(self.levi, cid, 5)), "hooks": O.hooks(self.levi, cid),
                     "touches": self.db.touches(cid), "kinds": {k: v[0] for k, v in KINDS.items()},
                     "tags": [r["tag"] for r in self.db.all("SELECT tag FROM tags WHERE company_id=? ORDER BY tag", cid)],
-                    "assignee": row["assignee"],
+                    "assignee": row["assignee"], "owned": bool(row["owned"]), "no_contact": bool(row["no_contact"]),
+                    "site": self.db.latest_signals(cid).get("_site"), "fit": next(({"fit": r["fit"], "why": r["fit_why"]} for r in search.rows(self.levi) if r["id"] == cid and r["fit"] is not None), None),
+                    "messages": self.db.all("SELECT id,kind,subject,state,answer,who,created,sent,answered FROM messages WHERE company_id=? ORDER BY id DESC", cid),
                     "sale": sale and {"verdict": sale["verdict"], "label": OW.LABEL[sale["verdict"]], "evidence": sale["evidence"],
                                       "claim": sale.get("claim"), "checked": sale["checked"], "ts": sale["ts"]},
                     "about": {k: prof.get(k) for k in ("pe_angle", "red_flags", "buzz", "growth_evidence")},
@@ -150,7 +159,7 @@ class Api:
         return File(f"levi-{fmt}-{time.strftime('%Y-%m-%d')}.csv", "text/csv", to_csv(out) if fmt == "levi" else to_crm_csv(out, fmt))
 
     def status(self, b, user):
-        return self.bulk({"ids": [self._cid(b)], "status": b.get("state")}, user)
+        return self.bulk({"ids": [self._cid(b)], "status": b.get("state"), "reasons": b.get("reasons"), "note": b.get("note")}, user)
 
     def bulk(self, b, user):
         ids = b.get("ids")
@@ -161,8 +170,12 @@ class Api:
         if b.get("status") is not None:
             if b["status"] not in STATUSES:
                 raise ValueError("unknown status")
+            why = [x for x in b.get("reasons") or [] if x in taste.REASONS] if isinstance(b.get("reasons"), list) else []
+            note = str(b.get("note") or "").strip()[:500]
             for r in rows:
-                self.db.set_status(r["id"], b["status"])
+                self.db.set_status(r["id"], b["status"], why, note, None if user.get("local") else user["name"])
+                if note:
+                    self.db.add_touch(r["id"], "note", f"{b['status'].capitalize()}: {note}", None, None if user.get("local") else user["name"])
             what = f"moved to {b['status']}"
         elif b.get("tag") or b.get("untag"):
             tag = " ".join(str(b.get("tag") or b.get("untag")).replace("|", " ").split())[:40]
@@ -183,6 +196,113 @@ class Api:
             raise ValueError("nothing to change")
         self.db.log_action(user, what, names, ", ".join(r["name"] for r in rows) if len(rows) > 1 else "")
         return {"ok": True, "changed": len(rows)}
+
+    # ------------------------------------------------ who to call, what we like, what is nearby
+    def calls(self, q, user):
+        everything = search.rows(self.levi)
+        hits = reader.call_list(self.levi, q.get("thesis") or None, everything)
+        return {"rows": hits[:PAGE_SIZE], "total": len(hits), "read": sum(r["site"] is not None for r in everything), "tracked": len(everything)}
+
+    def taste(self, q, user):
+        return taste.summary(self.levi)
+
+    def set_taste(self, b, user):
+        self.db.set_pref("taste", bool(b.get("on")))
+        self.db.log_action(user, "turned learning " + ("on" if b.get("on") else "off"))
+        return {"ok": True}
+
+    def near(self, q, user):
+        out = {"platforms": self.db.all("SELECT id, name, city, state FROM companies WHERE owned=1 ORDER BY name COLLATE NOCASE")}
+        if not q.get("id"):
+            return out
+        codes = [c for c in str(q.get("naics") or "").split("|") if re.fullmatch(r"\d{2,6}", c)][:5]
+        return out | geo.near(self.levi, self._cid(q), float(q.get("miles") or 50), codes or None, q.get("bigger") == "1")
+
+    def mark(self, b, user):
+        """Companies we own, and companies that asked to be left alone."""
+        cid = self._cid(b)
+        what = {"owned": "we own this company", "no_contact": "do not contact"}
+        if b.get("what") not in what:
+            raise ValueError("unknown mark")
+        self.db.write(f"UPDATE companies SET {b['what']}=? WHERE id=?", int(bool(b.get("on"))), cid)
+        self.db.log_action(user, f"{'marked' if b.get('on') else 'unmarked'}: {what[b['what']]}", self.db.company(cid)["name"])
+        return {"ok": True}
+
+    # ------------------------------------------------ outreach: Levi drafts, a person sends
+    def outreach(self, q, user):
+        return O.board(self.levi)
+
+    def fill_draft(self, q, user):
+        if q.get("message"):
+            return {"message": O.message(self.db, q["message"])}
+        return O.fill(self.levi, self._cid(q), "" if user.get("local") else user["name"], "follow_up" if q.get("part") == "follow_up" else "body")
+
+    def _by(self, user):
+        return None if user.get("local") else user["name"]
+
+    def save_draft(self, b, user):
+        body = {k: b.get(k) for k in ("message", "kind", "subject", "body")}
+        if not body["message"]:
+            body["company"] = self._cid(b)
+        return {"id": O.save_message(self.levi, body, self._by(user))}
+
+    def _about(self, b) -> str:
+        return self.db.company(O.message(self.db, b.get("message"))["company_id"])["name"]
+
+    def mark_sent(self, b, user):
+        name, days = self._about(b), b.get("follow_days")
+        O.sent(self.levi, b["message"], 7 if days in (None, "") else int(days), self._by(user))
+        self.db.log_action(user, "marked outreach as sent", name)
+        return {"ok": True}
+
+    def mark_answered(self, b, user):
+        name = self._about(b)
+        O.answered(self.levi, b["message"], b.get("answer"), str(b.get("note") or ""), self._by(user))
+        self.db.log_action(user, "logged an answer", name, O.ANSWERS[b["answer"]][0])
+        return {"ok": True}
+
+    def discard(self, b, user):
+        O.discard(self.levi, b.get("message"))
+        return {"ok": True}
+
+    def set_template(self, b, user):
+        O.set_template(self.db, b)
+        self.db.log_action(user, "changed the outreach template")
+        return {"ok": True}
+
+    # ------------------------------------------------ the weekly email
+    def _weekly(self, user) -> dict:
+        row = self.db.one("SELECT weekly FROM users WHERE id=?", user["id"]) if user["id"] else None
+        to = user["email"] if user["id"] else self.db.pref("weekly_to") or ""
+        when = self.db.one("SELECT next_run FROM schedules WHERE kind='email' ORDER BY next_run")
+        return {"ready": mail.ready(), "on": bool(row["weekly"]) if row else bool(to), "to": to, "next": when and when["next_run"]}
+
+    def set_weekly(self, b, user):
+        on = bool(b.get("on"))
+        if on and not mail.ready():
+            raise ValueError("email is not set up on the server yet")
+        if user["id"]:
+            self.db.write("UPDATE users SET weekly=? WHERE id=?", int(on), user["id"])
+        else:
+            to = str(b.get("to") or "").strip()
+            if on and not mail.ADDRESS.fullmatch(to):
+                raise ValueError("that does not look like an email address")
+            self.db.set_pref("weekly_to", to if on else None)
+        if on and not self.db.one("SELECT 1 x FROM schedules WHERE kind='email'"):
+            self.jobs.schedule("email", {}, "week", 0, 7, user)
+        return self._weekly(user)
+
+    def weekly_now(self, b, user):
+        w = self._weekly(user)
+        if not w["on"]:
+            raise ValueError("turn the weekly email on first")
+        last = self.db.pref("weekly_mailed") if not user["id"] else self.db.one("SELECT mailed FROM users WHERE id=?", user["id"])["mailed"]
+        if time.time() - (last or 0) < 300:
+            raise ValueError("one was sent less than five minutes ago")
+        try:
+            return {"sent": mail.one(self.levi, {"id": user["id"], "name": "there" if user.get("local") else user["name"], "email": w["to"]})}
+        except RuntimeError as e:
+            raise ValueError(str(e)) from None
 
     def note(self, b, user):
         text, due = str(b.get("text") or "").strip(), None
@@ -350,7 +470,7 @@ class Api:
     def me(self, user):
         return {"user": user, "roles": ROLES, "statuses": STATUSES, "theses": list_theses(), "ai": self.levi.llm.backend != "none",
                 "version": __version__, "crm_formats": list(CRM_FORMATS), "accounts": self.auth.any_users(),
-                "hubspot": hubspot.ready(), "sectors": list(register.SECTORS)}
+                "hubspot": hubspot.ready(), "crms": crm.ready(), "weekly": self._weekly(user), "search_key": bool(self.levi.s.serpapi_key), "pass_reasons": {k: v[0] for k, v in taste.REASONS.items()}, "sectors": list(register.SECTORS)}
 
     def _own(self, user):
         if user["id"] is None or user.get("token"):  # a stolen token must not be able to change how its owner signs in
@@ -469,6 +589,8 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
         raise ValueError("passwords must not travel unprotected: the public address has to start with https://")
     if not pub and host not in ("127.0.0.1", "localhost"):
         raise ValueError("to serve other computers, give the address people will use: --public-url https://levi.example.com")
+    if pub:
+        levi.s.public_url = f"{pub.scheme}://{pub.netloc}"
     api = Api(levi, shared=bool(pub))
     sso = Sso(f"{pub.scheme}://{pub.netloc}" if pub else None)
     secure = bool(pub and pub.scheme == "https")

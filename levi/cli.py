@@ -51,6 +51,7 @@ from pathlib import Path
 
 from .config import Settings
 from .db import STATUSES
+from .taste import REASONS
 from .intel import KINDS
 from .llm import BudgetExceeded, LLMError
 from .pipeline import Levi, list_theses
@@ -252,6 +253,15 @@ def cmd_digest(a):
     levi = _levi(a)
     md = D.to_md(D.build(levi, _thesis(levi, a), a.days))
     _write(md, a.out)
+    if a.email:
+        from . import mail
+        try:
+            week = mail.build(levi, {"id": None, "name": "there", "email": a.email}, a.days)
+            if week:
+                mail.send(a.email, week["subject"], *mail.render(week, "there", levi.s.public_url))
+            print("sent" if week else "nothing new, so no email", file=sys.stderr)
+        except (ValueError, RuntimeError) as e:
+            sys.exit(str(e))
     if a.slack:
         hook = os.environ.get("SLACK_WEBHOOK_URL")
         if not hook:
@@ -304,6 +314,14 @@ def cmd_outreach(a):
     from . import outreach as O
     levi = _levi(a)
     cid = _company(levi, a.company)["id"]
+    if a.save:
+        t = O.fill(levi, cid, a.sender or "")
+        try:
+            print(f"draft no. {O.save_message(levi, t | {'company': cid})} saved. Edit it in the web app, send it yourself, then: levi sent <no.>", file=sys.stderr)
+        except ValueError as e:
+            sys.exit(str(e))
+        print(f"Subject: {t['subject']}\n\n{t['body']}")
+        return
     d = None
     if a.draft:
         try:
@@ -522,7 +540,72 @@ def cmd_directory(a):
 def cmd_sites(a):
     from . import sites
     levi = _levi(a)
-    print(sites.to_text(sites.run(levi, [levi.db.company(r["id"]) for r in levi.db.leaderboard(a.thesis, limit=a.top, include_passed=False)])))
+    print(sites.to_text(sites.run(levi, [levi.db.company(r["id"]) for r in levi.db.leaderboard(a.thesis, limit=a.top, include_passed=False)], a.search)))
+
+
+def cmd_read(a):
+    from . import reader
+    levi = _levi(a)
+    rows = [levi.db.company(_company(levi, a.company)["id"])] if a.company else \
+        [levi.db.company(r["id"]) for r in levi.db.leaderboard(_thesis(levi, a), limit=a.top, include_passed=False)]
+    print(reader.to_text(reader.run(levi, rows, a.search)))
+
+
+def cmd_calls(a):
+    from . import reader
+    levi = _levi(a)
+    print(reader.calls_text(reader.call_list(levi, _thesis(levi, a))[:a.limit]))
+
+
+def cmd_near(a):
+    from . import directory as DR
+    from . import geo
+    levi = _levi(a)
+    codes = [i["code"] for i in DR.industries(a.industry)[:1]] if a.industry else None
+    if a.industry and not codes:
+        sys.exit("No industry of that name. Try another word, or a NAICS code.")
+    try:
+        print(geo.to_text(geo.near(levi, _company(levi, a.company)["id"], a.miles, codes, a.bigger, a.limit)))
+    except ValueError as e:
+        sys.exit(str(e))
+
+
+def cmd_own(a):
+    levi = _levi(a)
+    levi.db.write("UPDATE companies SET owned=? WHERE id=?", int(not a.off), _company(levi, a.company)["id"])
+    print("ok")
+
+
+def cmd_taste(a):
+    from . import taste
+    levi = _levi(a)
+    if a.turn:
+        levi.db.set_pref("taste", a.turn == "on")
+    print(taste.to_text(taste.summary(levi)))
+
+
+def cmd_sent(a):
+    from . import outreach as O
+    levi = _levi(a)
+    try:
+        if a.message is None:
+            print(O.board_text(O.board(levi)))
+        elif a.answer:
+            O.answered(levi, a.message, a.answer, a.note or "")
+            print("ok")
+        else:
+            O.sent(levi, a.message, a.follow_days)
+            print("ok")
+    except ValueError as e:
+        sys.exit(str(e))
+
+
+def cmd_crm(a):
+    from . import crm
+    try:
+        print(crm.sync(_levi(a), a.system))
+    except (ValueError, RuntimeError) as e:
+        sys.exit(str(e))
 
 
 def cmd_hubspot(a):
@@ -553,7 +636,7 @@ def cmd_mcp(a):
 
 def cmd_status(a):
     levi = _levi(a)
-    levi.db.set_status(_company(levi, a.company)["id"], a.state)
+    levi.db.set_status(_company(levi, a.company)["id"], a.state, a.why or [], a.note or "")
     print("ok")
 
 
@@ -616,12 +699,14 @@ def main(argv=None):
     CO = (["company"], {})
     OUT = (["--out"], {"default": None, "help": "write to a file"})
     add("digest", cmd_digest, T, (["--days"], {"type": int, "default": 7}), OUT,
+        (["--email"], {"metavar": "ADDRESS", "help": "also send it to this address (needs SMTP_HOST and SMTP_FROM)"}),
         (["--slack"], {"action": "store_true", "help": "also post to SLACK_WEBHOOK_URL"}))
     add("explain", cmd_explain, CO, (["--json"], {"action": "store_true"}))
     add("compare", cmd_compare, (["companies"], {"nargs": "+"}))
     add("similar", cmd_similar, CO, LIM, (["--discover"], {"type": int, "default": 0, "help": "also search the web for N new ones (one LLM call)"}))
     add("addons", cmd_addons, CO, LIM)
-    add("outreach", cmd_outreach, CO, OUT, (["--draft"], {"action": "store_true"}), (["--sender"], {}), (["--angle"], {}))
+    add("outreach", cmd_outreach, CO, OUT, (["--draft"], {"action": "store_true", "help": "one AI call"}),
+        (["--save"], {"action": "store_true", "help": "save a draft from your firm's template, no AI"}), (["--sender"], {}), (["--angle"], {}))
     add("note", cmd_note, CO, (["text"], {}), (["--kind"], {"default": "note", "choices": ["note", "call", "email", "meeting"]}),
         (["--follow-up"], {"help": "YYYY-MM-DD"}))
     add("ingest", cmd_ingest, (["file"], {}), (["--source"], {"required": True, "help": 'e.g. "Inc. 5000 2026"'}),
@@ -654,7 +739,16 @@ def main(argv=None):
         (["--city"], {}), (["--name"], {}), (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--min-revenue"], {"type": float}),
         (["--max-revenue"], {"type": float}), (["--no-franchise"], {"action": "store_true"}), (["--sort"], {"choices": ["revenue", "jobs", "payroll", "name"], "default": "revenue"}),
         (["--top"], {"type": int, "default": 25}), (["--add"], {"metavar": "THESIS"}))
-    add("sites", cmd_sites, (["--thesis"], {}), (["--top"], {"type": int, "default": 200}))
+    SEARCH = (["--search"], {"action": "store_true", "help": "also spend one SerpAPI search on each company no guess found"})
+    add("sites", cmd_sites, (["--thesis"], {}), (["--top"], {"type": int, "default": 200}), SEARCH)
+    add("read", cmd_read, (["company"], {"nargs": "?"}), T, (["--top"], {"type": int, "default": 200}), SEARCH)
+    add("calls", cmd_calls, T, LIM)
+    add("near", cmd_near, CO, (["--miles"], {"type": float, "default": 50}), (["--industry"], {}), (["--bigger"], {"action": "store_true", "help": "larger ones too"}), LIM)
+    add("own", cmd_own, CO, (["--off"], {"action": "store_true"}))
+    add("taste", cmd_taste, (["turn"], {"nargs": "?", "choices": ["on", "off"]}))
+    add("sent", cmd_sent, (["message"], {"nargs": "?", "type": int, "help": "the draft's number; without one, list everything"}), (["--follow-days"], {"type": int, "default": 7}),
+        (["--answer"], {"choices": ["interested", "later", "no", "stop"]}), (["--note"], {}))
+    add("crm", cmd_crm, (["system"], {"choices": ["salesforce", "affinity", "dealcloud", "hubspot"]}))
     add("hubspot", cmd_hubspot)
     add("restore", cmd_restore, (["file"], {}))
     add("mcp", cmd_mcp, (["--allow-llm"], {"action": "store_true", "help": "expose tools that spend your LLM budget"}))
@@ -682,7 +776,7 @@ def main(argv=None):
         (["--format"], {"default": "levi", "choices": ["levi", *CRM_FORMATS]}))
     add("watch", cmd_watch, T, (["--min-delta"], {"type": float, "default": 2.0}))
     add("status", cmd_status, (["company"], {}),
-        (["state"], {"choices": STATUSES}))
+        (["state"], {"choices": STATUSES}), (["--why"], {"action": "append", "choices": list(REASONS), "help": "teaches Levi what you like; may be repeated"}), (["--note"], {}))
     add("usage", cmd_usage)
     add("backtest", cmd_backtest, (["deals"], {"help": "CSV or JSON deal set (see backtest-template)"}),
         (["--thesis"], {"default": None}), (["--lookback-months"], {"type": int, "default": 18}),

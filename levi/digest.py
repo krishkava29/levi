@@ -13,7 +13,7 @@ DAY = 86400
 def build(levi, thesis: str | None = None, days: int = 7, min_delta: float = 2.0, limit: int = 10) -> dict:
     db, now = levi.db, time.time()
     since = now - days * DAY
-    board = db.leaderboard(thesis, limit=100_000, include_passed=False)
+    board = [r for r in db.leaderboard(thesis, limit=100_000, include_passed=False) if not r["owned"]]
     in_crm = db.known_matcher()
     was = db.scores_at(since)
     events = [e for e in db.events(since=since, thesis=thesis) if e["status"] != "passed"]
@@ -40,7 +40,7 @@ def build(levi, thesis: str | None = None, days: int = 7, min_delta: float = 2.0
         "days": days, "thesis": thesis, "tracked": len(board), "generated": now,
         "follow_ups": follow_ups(levi, thesis, now),
         "first_calls": [row(r, reasons=json.loads(r["card"]).get("reasons", [])[:2]) for r in board
-                        if r["status"] in ("new", "watching") and r["id"] not in flagged
+                        if r["status"] in ("new", "watching") and r["id"] not in flagged and not r["no_contact"]
                         and not in_crm(r["name"], r["website"])][:5],
         "new": [row(r) for r in board if r["first_seen"] >= since][:limit],
         "movers": movers[:limit], "tells": {k: v[:limit] for k, v in tells.items() if v},

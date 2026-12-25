@@ -24,11 +24,15 @@ Writes are `POST` with a JSON body. Errors come as `{"error": "<what to do>"}`: 
 | `/api/views` | | saved views, each with its number of new matches |
 | `/api/jobs`, `/api/job` | `id` | jobs, schedules; one job with its log |
 | `/api/people`, `/api/me` | | who can be assigned; who you are |
+| `/api/calls` | `thesis` | who to call first, with the facts read on their websites |
+| `/api/taste` | | what Levi learned from your decisions |
+| `/api/near` | `id`, `miles` (1 to 500), `naics`, `bigger` | companies in the same trade around one of yours; without `id`, the ones you own |
+| `/api/outreach`, `/api/outreach/fill` | `id`, or `message` | drafts, sent and answered; your template filled in for one company |
 | `/api/users`, `/api/audit` | `before` | admins only |
 
 **Filters:** `q`, `min_alpha`, `min_score`, `min_evidence` (percent), `min_revenue`, `max_revenue` (dollars), `assignee` (an id, or `none`),
-`hide_crm`, `hide_sold`, `has_memo` (set to 1). `status`, `state`, `thesis`, `tag` and `ownership` take several values separated by `|`.
-`sort` is `alpha`, `score`, `coverage`, `revenue`, `name` or `added`; `dir` is `asc` or `desc`.
+`hide_crm`, `hide_sold`, `has_memo`, `owned` (set to 1; companies you own are left out otherwise). `status`, `state`, `thesis`, `tag` and `ownership` take several values separated by `|`.
+`sort` is `alpha`, `fit` (alpha adjusted by what Levi learned), `score`, `coverage`, `revenue`, `name` or `added`; `dir` is `asc` or `desc`.
 
 Revenue is always an **estimate** with a range and a confidence. Keep them together when you pass the numbers on.
 
@@ -41,17 +45,23 @@ reads a whole phrase, such as "hvac in Austin, TX", as `industry`, `state`, `cit
 
 | `POST` | Body |
 |---|---|
-| `/api/status` | `id`, `state` |
+| `/api/status` | `id`, `state`; optional `reasons` (`too_small`, `too_big`, `trade`, `place`, `owned`, `reputation`, `not_for_sale`, `timing`, `other`) and `note` |
 | `/api/note` | `id`, `kind` (`note`, `call`, `email`, `meeting`), `text`, `follow_up` |
-| `/api/bulk` | `ids`, and one of `status`, `tag`, `untag`, `assignee` |
+| `/api/bulk` | `ids`, and one of `status` (with `reasons` and `note`), `tag`, `untag`, `assignee` |
 | `/api/company/add` | `name`, `website`, `city`, `state`, `category`, `thesis` |
 | `/api/company/edit` | `id` and the fields to change |
 | `/api/company/not-sold` | `id`, `reason` |
 | `/api/company/delete` | `id` (admins) |
+| `/api/company/mark` | `id`, `what` (`owned` or `no_contact`), `on` |
+| `/api/outreach/save` | `id` or `message`, `kind` (`email`, `letter`, `call`), `subject`, `body` |
+| `/api/outreach/sent`, `/answered`, `/discard` | `message` and `follow_days`; `message`, `answer` (`interested`, `later`, `no`, `stop`) and `note`; `message` |
+| `/api/outreach/template` | `subject`, `body`, `follow_up` |
+| `/api/taste` | `on` |
+| `/api/weekly` | `on` (your own weekly email) |
 | `/api/directory/add` | `ids` (up to 500, from `/api/directory`), `thesis` |
 | `/api/import` | `csv` (the text), `source`, `url`, `thesis`; `crm: true` for companies you already have |
 | `/api/views/save`, `/seen`, `/delete` | `name`, `filters`; `id`; `id` |
-| `/api/jobs/add` | `kind` and `params`: `run` (`thesis`, `enrich_top`, `memo_top`, `max_calls`), `watch` (`thesis`), `enrich` and `memo` (`company`), `fill` (`company` or `top`), `owner` (`company` or `top`, `ai`), `register` (`sector`, `state`, `least`, `top`), `directory` (nothing), `sites` (`company`, or `thesis` and `top`), `hubspot` (`company`, or none for all), `backup` (admins) |
+| `/api/jobs/add` | `kind` and `params`: `run` (`thesis`, `enrich_top`, `memo_top`, `max_calls`), `watch` (`thesis`), `enrich` and `memo` (`company`), `fill` (`company` or `top`), `owner` (`company` or `top`, `ai`), `register` (`sector`, `state`, `least`, `top`), `directory` (nothing), `sites` and `read` (`company`, or `thesis` and `top`), `crm` (`system`: `hubspot`, `salesforce`, `affinity` or `dealcloud`; `company`, or none for all), `draft` (`company`, one AI call), `email` (admins), `backup` (admins) |
 | `/api/jobs/stop` | `id` |
 
 There is no webhook out. Poll `/api/views` or `/api/digest`, or use the CSV formats.

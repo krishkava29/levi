@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 import time
 
+from . import directory, reader, taste
 from .intel import AVOID, KINDS
 
 NUMBERS = ("min_alpha", "min_score", "min_evidence", "min_revenue", "max_revenue")
 LISTS = ("status", "state", "thesis", "tag", "ownership")
-FLAGS = ("hide_crm", "hide_sold", "has_memo")
-SORTS = ("alpha", "score", "coverage", "revenue", "name", "added")
+FLAGS = ("hide_crm", "hide_sold", "has_memo", "owned")
+SORTS = ("alpha", "score", "coverage", "revenue", "name", "added", "fit")
 OWNERSHIP = {"founder": "Founder or family", "backed": "Investor or corporate owned", "unknown": "Not known"}
 
 
@@ -53,9 +54,9 @@ def _rows(levi) -> list[dict]:
     """A handful of queries however many companies there are."""
     db, crm = levi.db, levi.db.known_matcher()
     sig: dict = {}
-    for name in ("_financials", "_owner", "_memo", "founder_owned"):  # MAX(ts) makes SQLite take raw and value from that same row
+    for name in ("_financials", "_owner", "_memo", "_site", "founder_owned"):  # MAX(ts) makes SQLite take raw and value from that same row
         for r in db.conn.execute("SELECT company_id, value, raw, MAX(ts) FROM snapshots WHERE signal=? GROUP BY company_id", (name,)):
-            sig.setdefault(r["company_id"], {})[name] = r["value"] if name == "founder_owned" else json.loads(r["raw"])
+            sig.setdefault(r["company_id"], {})[name] = r["value"] if name == "founder_owned" else reader.load(r["raw"]) if name == "_site" else json.loads(r["raw"])
     tags: dict = {}
     for r in db.conn.execute("SELECT company_id, tag FROM tags ORDER BY tag"):
         tags.setdefault(r["company_id"], []).append(r["tag"])
@@ -76,8 +77,20 @@ def _rows(levi) -> list[dict]:
             "sold": sale == "sold", "warning": "Already sold" if sale == "sold" else warn.get(r["id"]),
             "in_crm": crm(r["name"], r["website"]), "tags": tags.get(r["id"], []), "has_memo": bool(s.get("_memo")),
             "assignee": r["assignee"], "assignee_name": who.get(r["assignee"]), "added": r["first_seen"],
-            "reasons": json.loads(r["card"]).get("reasons", [])[:3]})
+            "reasons": json.loads(r["card"]).get("reasons", [])[:3], "site": s.get("_site"), "owned": bool(r["owned"]), "no_contact": bool(r["no_contact"]),
+            "trade": _trade(r), "fit": None, "fit_why": []})
+    model = db.remember("taste", lambda: taste.learn(db, out))
+    if model["active"]:
+        for r in out:
+            points, r["fit_why"] = taste.fit(model, r)
+            r["fit"] = round(max(0, min(100, r["alpha"] + points)), 1)
     return out
+
+
+def _trade(r: dict) -> str | None:
+    """The industry in the directory's words when it came from there, else what someone wrote down."""
+    code = ((json.loads(r["profile"] or "{}").get("directory") or {}).get("naics") or "")[:4]
+    return (directory.industry(code) or {}).get("title") if code else " ".join((r["category"] or "").lower().split())[:60] or None
 
 
 def matches(r: dict, f: dict) -> bool:
@@ -100,10 +113,10 @@ def matches(r: dict, f: dict) -> bool:
 
 
 def find(levi, f: dict, everything: list[dict] | None = None) -> list[dict]:
-    """Companies you passed on stay out unless you ask for them by status."""
+    """Companies you passed on stay out unless you ask for them by status; companies you own stay out unless you ask for those."""
     key = {"revenue": "rev_mid"}.get(f.get("sort"), f.get("sort") or "alpha")
     down = f.get("dir", "asc" if key == "name" else "desc") == "desc"
-    hit = [r for r in (rows(levi) if everything is None else everything) if (r["status"] != "passed" or "status" in f) and matches(r, f)]
+    hit = [r for r in (rows(levi) if everything is None else everything) if r["owned"] == bool(f.get("owned")) and (r["status"] != "passed" or "status" in f or f.get("owned")) and matches(r, f)]
     known = sorted((r for r in hit if r[key] is not None), key=lambda r: r[key].lower() if key == "name" else r[key], reverse=down)
     return known + [r for r in hit if r[key] is None]  # unknown is last whichever way you sort
 

@@ -325,6 +325,21 @@ def search(home: Path, f: dict, sort: str = "revenue", page: int = 1, per_page: 
     return {"rows": found, "total": sum(s["n"] for s in states), "states": states, "page": page, "page_size": per_page, "filters": f}
 
 
+def around(home: Path, codes: list[str], zips: list[str]) -> list[dict]:
+    """Every company of these industries in these ZIP codes."""
+    where, args = _where({"naics": codes})
+    c, out = _open(home), []
+    try:
+        for i in range(0, len(zips), 500):  # SQLite allows only so many values in one question
+            part = zips[i:i + 500]
+            out += [dict(r) for r in c.execute(f"SELECT * FROM firms WHERE {where} AND zip IN ({','.join('?' * len(part))})", args + part)]
+    finally:
+        c.close()
+    for r in out:
+        r["industry"] = (industry(r["naics"]) or {}).get("title")
+    return out
+
+
 def sizes(home: Path, f: dict) -> dict:
     """The shape of a market: how many companies of each size, and how much of the work force the largest ten have."""
     where, args = _where(f)

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.0
+
+- **Call list**: Levi reads each company's own website, politely and without AI, for what matters to a buyer (family owned, age,
+  locations, team, hiring, service plans, part of a group) and ranks who to call first. Every fact keeps its words and link.
+- **Better website finder**: tries more likely addresses, checks the contact page, and can use one SerpAPI search per company. On 210
+  companies from three trades it found 26%, where 1.2 found 22%; machine shops got slightly worse. Expect most to stay unfound.
+- **Levi learns what you like**: passing on a company asks why. With enough decisions that show a clear pattern, a "For us" column
+  moves companies up or down by at most 15 points and says why. Alpha never changes. Settings shows what was learned.
+- **Add-ons**: a map and list of smaller companies in the same trade around one you own, tracked or from the directory.
+- **Outreach**: drafts from your firm's template and one sourced fact, what was sent, who answered, what is due, and companies that
+  asked not to be contacted. You send; Levi never does.
+- **Weekly email** on Monday: follow-ups due, new matches in your views, possible sales, big movers. Only if you turn it on.
+- **Salesforce, Affinity and DealCloud**, beside HubSpot. Written from the vendors' documentation and not yet tried on live accounts.
+- **Changed**: companies you own are no longer listed among the targets. The database moves to data version 3 at the first start.
+
 ## 1.2.0
 
 - **New look**: a sidebar with your views and tags, quieter tables, a clearer company panel, and light, dark or system colours.

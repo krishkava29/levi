@@ -13,6 +13,7 @@ from . import digest as D
 from . import directory as DR
 from . import fill as F
 from . import outreach as O
+from . import geo, reader, taste
 from . import owner as OW
 from .db import STATUSES
 from .report import dossier_md, leaderboard_rows
@@ -47,7 +48,7 @@ def _tools(levi):
     def status(a):
         if a.get("state") not in STATUSES:
             raise ToolError(f"state must be one of {', '.join(STATUSES)}")
-        levi.db.set_status(cid(a), a["state"])
+        levi.db.set_status(cid(a), a["state"], [r for r in a.get("reasons") or [] if r in taste.REASONS])
         return "ok"
 
     def note(a):
@@ -115,8 +116,18 @@ def _tools(levi):
         "levi_collect": ("Refresh free public signals for one company (no LLM budget).", CO, ["company"], collect, "write"),
         "levi_owner": ("Check known buyers' own pages for signs that a company was already sold (no LLM budget). 'No sale found' is not "
                        "proof of independence; say so.", CO, ["company"], owner_check, "write"),
-        "levi_set_status": ("Move a company through the pipeline.", CO | {"state": {"type": "string", "enum": STATUSES}},
+        "levi_set_status": ("Move a company through the pipeline.", CO | {"state": {"type": "string", "enum": STATUSES}, "reasons": {"type": "array", "items": {"type": "string", "enum": list(taste.REASONS)},
+                                 "description": "Why the user passed. Only what the user said."}},
                             ["company", "state"], status, "write"),
+        "levi_call_list": ("Who to call first, from facts read on companies' own websites, each with its words and link. What a site says about its "
+                           "owner is a claim.", TH | LIM, [], lambda a: reader.calls_text(reader.call_list(levi, thesis(a))[:a.get("limit", 10)]), "read"),
+        "levi_read_site": ("Read one company's own website for facts (no LLM budget).", CO, ["company"],
+                           lambda a: reader.to_text(reader.run(levi, [levi.db.company(cid(a))])), "write"),
+        "levi_nearby": ("Smaller companies in the same trade near one the user owns, tracked or not. Headcounts are from 2020-21 and revenue is estimated.",
+                        CO | LIM | {"miles": {"type": "integer", "minimum": 1, "maximum": 500}}, ["company"],
+                        lambda a: geo.to_text(geo.near(levi, cid(a), a.get("miles", 50), limit=a.get("limit", 25))), "read"),
+        "levi_taste": ("What Levi learned from the companies the user contacted or passed on, or why it has not learned yet.", {}, [],
+                       lambda a: taste.to_text(taste.summary(levi)), "read"),
         "levi_add_note": ("Log a note, call, email or meeting.",
                           CO | {"text": {"type": "string"}, "kind": {"type": "string", "enum": ["note", "call", "email", "meeting"]}},
                           ["company", "text"], note, "write"),

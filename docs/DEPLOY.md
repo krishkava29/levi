@@ -39,11 +39,31 @@ It lets in only people an admin has added in Levi under the same email address, 
 provider stops new sign-ins; to end a session that is open, and that person's API tokens, turn the account off in Levi too.
 At Microsoft, the app must send the `email` claim, and only your administrators should be able to change it.
 
-## HubSpot
+## Your CRM
 
-Create a private app in HubSpot with `crm.objects.companies.read` and `crm.objects.companies.write`, and put its token in
-`HUBSPOT_TOKEN`. "Sync with HubSpot" under Activity, by hand or on a schedule, marks the companies your firm already has, and
-adds those you moved to Contacted or Pipeline. Levi finds existing ones by domain. It never changes or deletes anything there.
+"Sync with …" under Activity, by hand or on a schedule, marks the companies your firm already has, and adds those you moved to
+Contacted or Pipeline. Levi recognises a company by its web domain, so one without its own website is not sent. It only adds:
+it never changes or deletes a record. Set the keys of your CRM in `.env`:
+
+| CRM | What to create there | Settings |
+|---|---|---|
+| HubSpot | A private app with `crm.objects.companies.read` and `.write` | `HUBSPOT_TOKEN` |
+| Salesforce | A connected app with the client credentials flow on, run as a user who can read and create Accounts | `SALESFORCE_DOMAIN` (`yourfirm.my.salesforce.com`), `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` |
+| Affinity | An API key | `AFFINITY_API_KEY` |
+| DealCloud | API credentials with the data scope | `DEALCLOUD_SITE` (`yourfirm.dealcloud.com`), `DEALCLOUD_CLIENT_ID`, `DEALCLOUD_CLIENT_SECRET` |
+
+DealCloud fields have different names at every firm. `DEALCLOUD_ENTRY_TYPE` is your company entry type and `DEALCLOUD_FIELDS`
+maps Levi's `name`, `website`, `city`, `state` and `category` to your field names, such as `name=CompanyName,website=Website,city=City`.
+
+These were written from each vendor's documentation and tested against imitations, not against live accounts. Try yours on a
+sandbox, or with one company from its ⋯ menu, before you sync everything.
+
+## Weekly email
+
+Set `SMTP_HOST` and `SMTP_FROM`, and usually `SMTP_USER` and `SMTP_PASSWORD`, to the values your mail provider gives you. Then each
+person turns the email on under Settings, and can send one now to try it. It goes out on Monday at 7:00 in the server's time zone
+(`TZ`), only to people who asked, and not at all in a week when nothing happened. An admin can move it under Activity. Levi refuses
+to send a mail password over an unprotected connection.
 
 ## Without Docker
 
@@ -95,6 +115,7 @@ refuses a newer database, so to go back, restore that copy along with the older 
 |---|---|
 | "this address is not the one Levi was set up for" | The address in the browser must equal `LEVI_DOMAIN`, and the proxy must pass `Host` on |
 | "too many tries" | Wait, or restart Levi. If the password is lost: `docker compose exec levi levi user reset <email>` |
+| No weekly email | Settings says whether it is set up and when the next one goes. The job's log under Activity says why one failed |
 | "Background work is off" | Two copies use one data folder. Stop one |
 | AI buttons are grey | No key is set. Put one in `.env`, then `docker compose up -d` |
 

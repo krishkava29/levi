@@ -43,8 +43,14 @@ partner in front of a great founder-owned business earlier, with better informat
 - **Company directory** (`levi directory`). About 690,000 US companies from public loan records, with headcount, payroll and an estimated revenue range, and the shape of each market.
 - **Website finder** (`levi sites`), without AI.
 
+## Shipped in v1.3
+
+- **Website reader and call list** (`levi read`, `levi calls`), without AI, each fact with its words and link.
+- **Learning from decisions** (`levi taste`), used only when it beats chance clearly on your own past decisions.
+- **Weekly email**, **add-on map** (`levi near`), **outreach tracking** (`levi sent`), and **Salesforce, Affinity and DealCloud**.
+
 **Where the paid products are ahead** (Grata, Sourcescrub, Inven), and code alone will not close it: a licensed, current database of
-millions of companies with contacts (Levi's directory is from 2020-21 and has none), sync with more CRMs than HubSpot, and security audits. Levi finds companies per thesis
+millions of companies with contacts (Levi's directory is from 2020-21 and has none), contact people, and security audits. Levi finds companies per thesis
 instead, and shows the evidence behind every number.
 
 ## Next: highest ROI
@@ -53,12 +59,12 @@ instead, and shows the evidence behind every number.
 2. **Per-location review velocity.** Snapshots per site, rating drift and integrity anomalies. Levi already stores the place ids it needs.
 3. **Multi-model AI share of voice.** Track ChatGPT, Claude, Perplexity and Gemini by city and category over time.
 4. **Category radar.** Detect emerging *categories* before companies, from search trends, AI answers and opening velocity. Then sweep each one for the leaders.
-5. **Live sync with more CRMs** (DealCloud, Affinity, Salesforce). HubSpot is done.
+5. **Try the CRM syncs on live accounts**, and send notes and status across too.
 
 ## Later: own the category
 
 6. **Warm-path finder.** Shortest warm intro to each founder from the CRM, portfolio CEOs and LPs.
-7. **Outreach sequencing** and reply tracking.
+7. **Reply detection** from the mailbox. Today a person tells Levi who answered.
 8. **Alternative-data connectors** (bring your own license): Similarweb traffic, bill-of-lading import volumes (CPG), card-spend panels, app rankings, Placer.ai foot traffic, Meta Ad Library.
 9. **Government data spine.** UCC liens, trademark filings, building and liquor permits, health inspections and court records. Payroll baselines and the register of health-care providers are done.
 10. **Private lists** inside one team.
