@@ -25,6 +25,7 @@ from pathlib import Path
 
 from .config import Settings
 from .db import DB
+from .http import Cancelled
 
 
 class BudgetExceeded(RuntimeError):
@@ -86,6 +87,7 @@ class LLM:
         self.db = db
         self.backend = settings.resolved_backend()
         self.calls = 0
+        self.stop = None  # see Http.stop
 
     # ------------------------------------------------------------------ public
     def ask(self, prompt: str, schema: dict, *, purpose: str, tier: str = "fast",
@@ -93,6 +95,8 @@ class LLM:
         if self.backend == "none":
             raise LLMError("No LLM backend. Install & log in to Codex (`codex login`), "
                            "or set OPENAI_API_KEY / ANTHROPIC_API_KEY.")
+        if self.stop and self.stop.is_set():
+            raise Cancelled
         model = self.s.deep_model if tier == "deep" else self.s.fast_model
         key = DB.key(self.backend, model, tier, web, system, prompt, schema)
         ttl = self.s.llm_cache_days if cache_days is None else cache_days

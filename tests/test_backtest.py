@@ -222,10 +222,10 @@ class Collectors(unittest.TestCase):
         class R:
             status = 200
             headers = {}
-            def read(self): return b'{"next": "https://serpapi.com/x?api_key=SECRET123"}'
+            def read(self, n=-1): return b'{"next": "https://serpapi.com/x?api_key=SECRET123"}'
             def __enter__(self): return self
             def __exit__(self, *a): pass
-        with mock.patch("urllib.request.urlopen", return_value=R()):
+        with mock.patch("levi.http._open", return_value=R()):
             status, text = h.get("https://serpapi.com/search.json?api_key=SECRET123", cache_days=1)
         self.assertNotIn("SECRET123", text)
         rows = list(h.db.conn.execute("SELECT value FROM cache"))

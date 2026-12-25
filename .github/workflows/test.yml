@@ -22,4 +22,47 @@ jobs:
           pip install .
           cd "$RUNNER_TEMP"
           LEVI_HOME="$RUNNER_TEMP/levi" levi theses
-          python -c "from importlib.resources import files; assert files('levi').joinpath('dashboard.html').is_file()"
+          python -c "from importlib.resources import files; assert files('levi').joinpath('static/app.js').is_file()"
+      - run: |
+          pip install ruff==0.14.*
+          ruff check levi tests --select E9,F
+  # a person's working day in a real browser
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - run: node tests/e2e/app.js
+        env:
+          SHOTS: ${{ runner.temp }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/*.png
+  # the way docs/DEPLOY.md says to run it
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sed -i 's/encode gzip/tls internal\n\tencode gzip/' deploy/Caddyfile
+          sed -i 's/"80:80", "443:443"/"8080:80", "8443:443"/' compose.yml  # some runners use 443 themselves
+          echo LEVI_DOMAIN=levi.test > .env
+          docker compose up -d --build
+          docker compose exec -T levi levi user add ci@levi.test --role admin > /dev/null
+          for i in 1 2 3 4 5; do
+            docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > root.crt && break; sleep 2
+          done
+          curl -sSf --retry 5 --retry-all-errors --cacert root.crt --connect-to levi.test:443:127.0.0.1:8443 https://levi.test/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' --cacert root.crt --connect-to levi.test:443:127.0.0.1:8443 https://levi.test/api/board)" = 401
+      - if: failure()
+        run: docker compose logs

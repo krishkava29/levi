@@ -142,7 +142,7 @@ class InboxTests(FilingCase):
         (self.tmp / "in" / name).write_bytes(b"%PDF-" + name.encode())
         self.docs[name] = text
 
-    def read(self):
+    def read(self, n=-1):
         with mock.patch.object(fdd, "read_document", side_effect=lambda p: self.docs[Path(p).name]):
             return F.read_inbox(self.levi, self.tmp / "in")
 

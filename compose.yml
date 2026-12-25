@@ -1,0 +1,27 @@
+# Levi for a team, with https. See docs/DEPLOY.md
+services:
+  levi:
+    build: .
+    restart: unless-stopped
+    environment:
+      LEVI_PUBLIC_URL: https://${LEVI_DOMAIN:?set LEVI_DOMAIN in .env}
+      TZ: ${TZ:-UTC}  # schedules run on this clock
+    env_file: .env
+    volumes: ["levi-data:/data"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    logging: &logs {driver: json-file, options: {max-size: 10m, max-file: "5"}}
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: {levi: {condition: service_healthy}}
+    environment: {LEVI_DOMAIN: "${LEVI_DOMAIN}"}
+    ports: ["80:80", "443:443"]
+    volumes: ["./deploy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+    logging: *logs
+volumes:
+  levi-data:
+  caddy-data:

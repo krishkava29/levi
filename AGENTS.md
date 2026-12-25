@@ -32,6 +32,12 @@ and it leaves an audit trail in `~/.levi/levi.db`.
 9. Before suggesting contact, run `levi outreach "<Company>"` and read what it says to check first.
    Log what happened with `levi note`. Levi drafts, a person sends.
 
+10. For health-care groups in a US state, start with `levi register <sector> <state>`: free, official, no AI. It counts registered
+   locations, which can be out of date: say so, and never call a group independent because of it. `levi hubspot` writes to the
+   firm's CRM: run it only when asked.
+11. If the user wants a browser or a team set-up, use `levi serve` and docs/DEPLOY.md. Do not create accounts or change
+   roles (`levi user`) unless asked, and never repeat a printed password anywhere but to the person who asked for it.
+
 ## Rules
 
 - Never invent revenue, EBITDA or ownership. Private-company financials are **estimates**. Always show
