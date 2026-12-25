@@ -6,7 +6,9 @@ Every request is checked for the right Host (DNS rebinding), and every write for
 """
 from __future__ import annotations
 
+import base64
 import json
+import os
 import re
 import secrets
 import sys
@@ -24,16 +26,17 @@ from . import analysis as A
 from . import digest as D
 from . import outreach as O
 from . import owner as OW
-from . import crm, directory, geo, hubspot, mail, reader, register, taste
+from . import crm, directory, geo, hubspot, mail, mcp, reader, register, taste
 from .auth import ROLES, Auth, AuthError, may
 from .db import STATUSES, slugify
 from .intel import KINDS
+from .oauth import AI, WRITE, OAuth, OAuthError, register as register_client
 from .pipeline import list_theses
 from .sso import Refused, Sso
 from .report import CRM_FORMATS, dossier_md, leaderboard_rows, to_crm_csv, to_csv
 
 STATIC = Path(__file__).with_name("static")
-FILES = {"/": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
+FILES = {"/": ("index.html", "text/html"), "/oauth/authorize": ("index.html", "text/html"), "/app.css": ("app.css", "text/css"), "/app.js": ("app.js", "text/javascript"),
          "/icon.svg": ("icon.svg", "image/svg+xml"), "/states.json": ("states.json", "application/json")}
 NOTE_KINDS = ["note", "call", "email", "meeting"]
 YOU = {"id": None, "name": "You", "email": "", "role": "admin", "must_change": False, "must_2fa": False, "local": True}
@@ -53,6 +56,8 @@ class Api:
     def __init__(self, levi, shared: bool = False):
         self.levi, self.db = levi, levi.db
         self.auth, self.jobs, self.shared = Auth(levi.db), jobs.Jobs(levi), shared
+        self.oauth = OAuth(levi.db, self.auth)
+        self.mcp = os.environ.get("LEVI_MCP", "").lower() not in ("off", "0", "no")
         g, p = "GET", "POST"
         self.routes = {  # (method, path): (function, least role)
             (g, "/api/board"): (self.board, "viewer"), (g, "/api/company"): (self.company, "viewer"),
@@ -79,6 +84,8 @@ class Api:
             (p, "/api/outreach/answered"): (self.mark_answered, "analyst"), (p, "/api/outreach/discard"): (self.discard, "analyst"),
             (p, "/api/outreach/template"): (self.set_template, "analyst"),
             (p, "/api/weekly"): (self.set_weekly, "viewer"), (p, "/api/weekly/now"): (self.weekly_now, "viewer"),
+            (g, "/api/oauth/ask"): (self.ask_connect, "viewer"), (p, "/api/oauth/answer"): (self.answer_connect, "viewer"),
+            (g, "/api/connections"): (self.connections, "viewer"), (p, "/api/connections/delete"): (self.delete_connection, "viewer"),
             (p, "/api/2fa/off"): (self.off_2fa, "viewer"), (g, "/api/audit"): (self.audit, "admin"),
         }
 
@@ -534,6 +541,31 @@ class Api:
         self.db.log_action(user, "deleted an API token", str(b.get("id")))
         return {"ok": True}
 
+    # ------------------------------------------------ AI assistants
+    def ask_connect(self, q, user):
+        self._own(user)
+        return self.oauth.ask(q, user["base"], user)
+
+    def answer_connect(self, b, user):
+        self._own(user)  # a token must not be able to let anyone in
+        go, name, can = self.oauth.answer(b, user["base"], user)
+        if can:
+            self.db.log_action(user, "connected an assistant", name, "may look" + ", make changes" * (WRITE in can) + ", spend the AI budget" * (AI in can))
+        return {"go": go}
+
+    def connections(self, q, user):
+        return {"on": self.mcp, "url": user["base"] + "/mcp", "connections": [
+            {"id": r["id"], "name": r["name"], "write": WRITE in r["scope"].split(), "ai": AI in r["scope"].split(), "created": r["created"], "used": r["used"]}
+            for r in self.db.all("SELECT * FROM connections WHERE user_id=? ORDER BY id DESC", user["id"])]}
+
+    def delete_connection(self, b, user):
+        r = self.db.one("SELECT id, name FROM connections WHERE id=? AND user_id=?", int(b.get("id") or 0), user["id"])
+        if not r:
+            raise ValueError("that connection has ended already")
+        self.db.write("DELETE FROM connections WHERE id=?", r["id"])
+        self.db.log_action(user, "disconnected an assistant", r["name"])
+        return {"ok": True}
+
     def audit(self, q, user):
         before = int(q.get("before") or 0) or 2 ** 62
         return {"entries": self.db.all("SELECT id,ts,who,action,target,detail FROM audit WHERE id<? ORDER BY id DESC LIMIT 100", before)}
@@ -656,6 +688,9 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
         def do_POST(self):
             self._handle("POST")
 
+        def do_DELETE(self):  # only to say 405 at /mcp in the words a client expects
+            self._handle("DELETE")
+
         def _handle(self, method):
             self.began, self.user = time.monotonic(), None
             u = urlparse(self.path)
@@ -664,9 +699,16 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
                     return self._health()
                 if not self._right_place():
                     return self._json(403, {"error": "this address is not the one Levi was set up for"})
+                if u.path == "/mcp" or u.path.startswith(("/oauth/", "/.well-known/")):
+                    if not api.mcp:
+                        return self._json(404, {"error": "not found"})
+                    if (method, u.path) != ("GET", "/oauth/authorize"):  # that one is a page of the app
+                        return self._assistant(method, u.path)
                 if method == "GET" and u.path in FILES:
                     name, ctype = FILES[u.path]
                     return self._send(200, (STATIC / name).read_bytes(), ctype + "; charset=utf-8", {"Cache-Control": "no-cache"})
+                if method == "DELETE":
+                    return self._send(405, b"", "text/plain", {"Allow": "GET, POST"})
                 if method == "GET":
                     arg = {k: v[0] for k, v in parse_qs(u.query).items()}
                 else:
@@ -695,6 +737,105 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
                 ref = secrets.token_hex(4)
                 print(f"error {ref} on {method} {u.path}\n{traceback.format_exc()}", file=sys.stderr, flush=True)
                 self._json(500, {"error": f"Something broke on the server. Give this code to whoever runs it: {ref}"})
+
+        # -------------------------------- AI assistants: /mcp and the way to it (oauth.py)
+        def _read(self) -> bytes | None:
+            """The body, or None after refusing one that is too big or has no length."""
+            n = self.headers.get("Content-Length") or ""
+            if not n.isdigit() or int(n) > 200_000:
+                self.close_connection = True
+                self._json(413 if n.isdigit() else 411, {"error": "a request needs a Content-Length of at most 200,000"})
+                return None
+            return self.rfile.read(int(n))
+
+        def _assistant(self, method, path):
+            open_door = not api.shared and not api.auth.any_users()  # your own computer without accounts: no sign-in to offer
+            if path == "/mcp":
+                return self._mcp(method, open_door)
+            if method == "GET" and not open_door and path in ("/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource"):
+                return self._json(200, api.oauth.resource(self._base()))
+            if method == "GET" and not open_door and path == "/.well-known/oauth-authorization-server":
+                return self._json(200, api.oauth.server(self._base()))
+            if method != "POST" or open_door or path not in ("/oauth/register", "/oauth/token", "/oauth/revoke"):
+                return self._json(404, {"error": "not found"})
+            raw = self._read()
+            if raw is None:
+                return
+            try:
+                if path == "/oauth/register":
+                    try:
+                        b = json.loads(raw)
+                    except (ValueError, RecursionError):
+                        b = None
+                    if not isinstance(b, dict):
+                        raise OAuthError("invalid_client_metadata", "send a JSON object")
+                    return self._json(201, register_client(b))
+                form = {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace"), max_num_fields=30).items()}
+                if path == "/oauth/revoke":
+                    api.oauth.revoke(form)
+                    return self._json(200, {})
+                return self._json(200, api.oauth.token(form, self._base()))
+            except OAuthError as e:
+                return self._json(400, {"error": e.code, "error_description": str(e)})
+
+        def _base(self) -> str:
+            return f"{pub.scheme}://{pub.netloc}" if pub else f"http://{self.headers.get('Host')}"  # Host was checked
+
+        def _mcp(self, method, open_door):
+            if method != "POST":  # nothing is sent unasked, so there is no stream to open and no session to end
+                return self._send(405, b"", "text/plain", {"Allow": "POST"})
+            raw = self._read()  # before any refusal, or the connection could not be used again
+            if raw is None:
+                return
+            bearer, user = self.headers.get("Authorization") or "", None
+            if bearer[:7].lower() == "bearer ":
+                token = bearer[7:].strip()
+                user = api.oauth.user(token) or api.auth.token_user(token)
+            elif open_door:
+                user = YOU
+            if not user:  # never the browser's cookie: a page must not act through a session it cannot see
+                say = f'Bearer resource_metadata="{self._base()}/.well-known/oauth-protected-resource/mcp", scope="{" ".join(api.oauth.resource("")["scopes_supported"])}"'
+                return self._json(401, {"error": "invalid_token" if bearer else "sign in to connect"}, {"WWW-Authenticate": say + (', error="invalid_token"' if bearer else "")})
+            self.user = user
+            if user["must_change"] or user["must_2fa"]:
+                return self._json(403, {"error": "finish setting up your account in the web app first"})
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                return self._json(415, {"error": "send application/json"})
+            try:
+                msg = json.loads(raw)
+            except (ValueError, RecursionError):
+                return self._json(400, mcp._err(None, -32700, "parse error"))
+            wrong = self._headers_agree(msg)
+            if wrong:
+                return self._json(400, wrong)
+            app, scopes = user.get("app"), user.get("scopes")
+            me = user | {"person": user["name"]} | ({"name": f"{user['name']} ({app})"} if app else {})
+            reply = mcp.Server(api.levi, allow_llm=bool(scopes and AI in scopes), api=api, user=me, write=scopes is None or WRITE in scopes, background=True).handle(msg)
+            if reply is None:
+                return self._send(202, b"", "text/plain")
+            code = reply.get("error", {}).get("code")
+            modern = isinstance(msg, dict) and mcp.asked_version(msg)
+            self._json(400 if code in (-32600, -32022) else 404 if code == -32601 and modern else 200, reply)
+
+        def _headers_agree(self, msg) -> dict | None:
+            """Since 2026-07-28 the headers repeat what the body says, for proxies to route on; a server must check they are not lying."""
+            said, i = self.headers.get("MCP-Protocol-Version"), msg.get("id") if isinstance(msg, dict) else None
+            version = mcp.asked_version(msg) if isinstance(msg, dict) else None
+            if not version:
+                if said == mcp.NOW:
+                    return mcp._err(i, -32020, "Header mismatch: the body names no protocol version")
+                return mcp._err(i, -32022, "Unsupported protocol version", {"supported": [mcp.NOW, *mcp.VERSIONS], "requested": said[:40]}) if said and said not in mcp.VERSIONS else None
+            name = msg["params"].get("name") if msg.get("method") in ("tools/call", "prompts/get") else None
+            for h, want in (("MCP-Protocol-Version", version), ("Mcp-Method", msg.get("method")), ("Mcp-Name", name)):
+                got = self.headers.get(h) or ""
+                if got.startswith("=?base64?") and got.endswith("?="):
+                    try:
+                        got = base64.b64decode(got[9:-2], validate=True).decode()
+                    except ValueError:
+                        got = ""
+                if want is not None and got != want:
+                    return mcp._err(i, -32020, f"Header mismatch: {h} is missing or differs from the body")
+            return None
 
         def _sso(self, path, arg):
             keep = "levi-sso={}; Path=/sso; HttpOnly; SameSite=Lax; Max-Age={}" + ("; Secure" if secure else "")  # Lax: the provider sends the browser back
@@ -750,7 +891,7 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
                 return self._json(404, {"error": "not found"})
             if not may(user, role):
                 raise PermissionError
-            out = fn(arg, user)
+            out = fn(arg, user | {"base": self._base()})
             if isinstance(out, File):
                 return self._send(200, out.body, out.ctype + "; charset=utf-8", {"Content-Disposition": f'attachment; filename="{out.name}"'})
             self._json(200, out)

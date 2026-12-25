@@ -40,6 +40,7 @@ and it leaves an audit trail in `~/.levi/levi.db`.
    Add only what the user wants with `--add "<thesis>"`, then `levi sites --thesis "<thesis>"` for websites and `levi owner` for sales.
 11. If the user wants a browser or a team set-up, use `levi serve` and docs/DEPLOY.md. Do not create accounts or change
    roles (`levi user`) unless asked, and never repeat a printed password anywhere but to the person who asked for it.
+   Assistants connect to a team server at `/mcp` (docs/MCP.md). Never let one in on the user's behalf: they sign in and choose themselves.
 12. "Who should I call first?" is `levi read --thesis <name>` (free, slow and polite), then `levi calls`. Pass on the quote and link of each
    fact. What a site says about its owner is a claim. "What is near our company?" is `levi near "<Company>"` after `levi own "<Company>"`.
 13. When the user passes on a company, record their reason with `levi status "<Company>" passed --why <reason>`; never guess one. `levi taste`

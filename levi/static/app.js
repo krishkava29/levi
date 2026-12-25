@@ -129,7 +129,7 @@ async function signIn(message) {
   document.querySelectorAll("dialog").forEach(d => d.close()); S.me = null;
   const how = await fetch("/api/signin").then(r => r.json()).catch(() => ({password: true}));
   const back = new URLSearchParams(location.search).get("signin"); if (back) history.replaceState(null, "", "/" + location.hash);
-  const single = how.sso && el("a", {class: "btn", href: "/sso/start"}, "Sign in with your work account");
+  const single = how.sso && el("a", {class: "btn", href: "/sso/start", onclick: () => { if (location.pathname === CONNECT) sessionStorage.setItem("connect", location.search); }}, "Sign in with your work account");
   const came = back && el("p", {class: "bad", role: "alert", style: {margin: "0 0 14px"}}, back === "unknown" ? "Your work account is fine, but nobody has added it here. Ask an admin." : "That did not work. Try again, or ask whoever runs Levi to look at its log.");
   if (!message && !how.password) return $("#app").replaceChildren(el("main", {class: "signin"}, el("img", {src: "/icon.svg", alt: "", width: 36, height: 36}), el("h1", {}, "Levi"), came, single));
   $("#app").replaceChildren(el("main", {class: "signin"}, el("img", {src: "/icon.svg", alt: "", width: 36, height: 36}), el("h1", {}, "Levi"), came,
@@ -165,6 +165,33 @@ const recovery = (codes, done) => dialog("Keep these recovery codes", "Each sign
 async function firstTwoFactor() {
   const form = await twoFactorForm(codes => recovery(codes, async () => { S.me = await api("/api/me"); await start(); }));
   $("#app").replaceChildren(el("main", {class: "signin"}, el("img", {src: "/icon.svg", alt: "", width: 36, height: 36}), el("h1", {}, "Levi"), el("p", {style: {marginBottom: "16px"}}, "Your team requires a second step at sign-in."), form));
+}
+
+/* ---------- letting an AI assistant in ---------- */
+const CONNECT = "/oauth/authorize";
+async function connectPage() {
+  const q = Object.fromEntries(new URLSearchParams(location.search)), page = (...x) => $("#app").replaceChildren(el("main", {class: "signin"}, el("img", {src: "/icon.svg", alt: "", width: 36, height: 36}), x));
+  let a; try { a = await api("/api/oauth/ask?" + new URLSearchParams(q)); }
+  catch (e) { if (e instanceof SignedOut) throw e; return page(el("h1", {}, "This does not look right"), el("p", {class: "notice", role: "alert"}, cap(e.message) + "."), el("a", {href: "/"}, "Go to Levi")); }
+  const answer = async more => { const r = await api("/api/oauth/answer", {...q, ...more}); page(el("h1", {}, more.allow ? "Connected" : "Not connected"), el("p", {class: "soft"}, "You can close this page if it stays open.")); location.assign(r.go); };
+  if (a.bad) return answer({allow: false});
+  const tick = (name, on, title, text) => el("label", {class: "allow"}, el("input", {type: "checkbox", name, checked: on, disabled: name === "read"}), el("span", {}, el("b", {}, title), el("span", {class: "soft"}, text)));
+  page(el("h1", {}, "Connect " + a.client + "?"), el("p", {}, "It will act in Levi as you, ", el("b", {}, S.me.user.name), ", and what it reads goes to the company that runs it."),
+    el("p", {class: "notice"}, a.here ? "The answer goes to a program on this computer." : ["The answer goes to ", el("b", {}, a.to), "."], " Only go on if you just started this yourself. Levi cannot check the name above."),
+    el("form", {onsubmit: submit(v => answer({allow: true, write: !!v.write, ai: !!v.ai}))}, tick("read", true, "Look", "Companies, notes, scores and the directory"),
+      a.write && tick("write", true, "Make changes", "Add companies, move them, log notes, save drafts, start free jobs"), a.ai && tick("ai", false, "Spend the AI budget", "Start research that uses your firm's AI key"),
+      el("p", {class: "soft"}, "It can never send email, write to your CRM, delete companies or manage people."),
+      el("div", {class: "end"}, el("button", {type: "button", class: "btn quiet", onclick: act(() => answer({allow: false}))}, "Cancel"), el("button", {class: "btn"}, "Allow"))));
+}
+function assistants(c) {
+  if (!c.on) return [el("h2", {}, "AI assistants"), el("p", {class: "soft"}, "Turned off by whoever runs this server.")];
+  const copy = (label, text) => el("div", {class: "copy"}, el("div", {class: "soft"}, label), el("div", {class: "line"}, el("code", {}, text), el("button", {type: "button", class: "btn quiet", "aria-label": "Copy: " + label, onclick: act(async () => { await navigator.clipboard.writeText(text); say("Copied"); })}, "Copy")));
+  const may = x => ["Can look", x.write && "make changes", x.ai && "spend AI budget"].filter(Boolean).join(", ");
+  return [el("h2", {}, "AI assistants"), el("p", {}, "Use Levi from Claude, ChatGPT, Codex or any assistant that speaks MCP. " + (S.me.user.id == null ? "On this computer it needs no sign-in." : "It asks you to sign in here, and you choose what it may do.")),
+    copy("Address of this server, for the assistant's connector settings", c.url), copy("Claude Code", "claude mcp add --transport http levi " + c.url), copy("Codex", "codex mcp add levi --url " + c.url),
+    !/^https:/.test(c.url) && el("p", {class: "soft"}, "This address only works on this computer. Claude and ChatGPT on the web need a server with an https address (see docs/MCP.md)."),
+    c.connections.length ? el("table", {class: "simple"}, el("tbody", {}, c.connections.map(x => el("tr", {}, el("td", {}, x.name, el("div", {class: "soft"}, may(x))), el("td", {class: "soft num"}, "Last used " + moment(x.used)),
+      el("td", {class: "r"}, el("button", {class: "link", onclick: () => confirmBox("Disconnect " + x.name + "?", "It loses access to Levi at once.", "Disconnect", async () => { await api("/api/connections/delete", {id: x.id}); await load(); })}, "Disconnect")))))) : ""];
 }
 
 /* ---------- the frame ---------- */
@@ -467,7 +494,7 @@ function settings() {
     !W.ready ? el("p", {class: "soft"}, "Email is not set up on the server. Whoever runs it sets SMTP_HOST and SMTP_FROM (see docs/DEPLOY.md).") : W.on ? el("div", {class: "row"}, el("span", {}, `On, to ${W.to}. ${W.next ? "Next: " + moment(W.next) + "." : "No schedule yet: an admin can add one under Activity."}`),
       el("button", {class: "btn quiet", onclick: act(async () => { const r = await api("/api/weekly/now", {}); say(r.sent ? "Sent" : "Nothing new to tell, so no email"); })}, "Send me one now"), el("button", {class: "link", onclick: act(async () => { await api("/api/weekly", {on: false}); say("Turned off"); await load(); })}, "Turn off"))
       : el("form", {class: "line", style: {display: "flex"}, onsubmit: submit(async v => { await api("/api/weekly", {on: true, to: v.to}); say("On"); await load(); })}, u.id == null && el("input", {name: "to", type: "email", required: true, placeholder: "you@example.com", "aria-label": "Your email"}), el("button", {class: "btn quiet"}, "Send me the weekly email"))];
-  return el("div", {class: "page"}, team, tastes(X.taste), weekly, mine, log, el("p", {class: "soft", style: {marginTop: "40px"}}, "Levi " + S.me.version));
+  return el("div", {class: "page"}, team, tastes(X.taste), assistants(X.connect), weekly, mine, log, el("p", {class: "soft", style: {marginTop: "40px"}}, "Levi " + S.me.version));
 }
 
 /* what the firm's own decisions say about its taste */
@@ -700,14 +727,14 @@ async function load() {
   if (page === "outreach") want.push(api("/api/outreach"));
   if (page === "addons") want.push(nearby());
   if (page === "home") want.push(api("/api/digest?days=7"));
-  if (page === "settings") want.push(Promise.all([can("admin") ? api("/api/users") : {users: []}, S.me.user.id != null ? api("/api/tokens") : {tokens: []}, can("admin") ? api("/api/audit") : {entries: []}, api("/api/me"), api("/api/taste")]));
+  if (page === "settings") want.push(Promise.all([can("admin") ? api("/api/users") : {users: []}, S.me.user.id != null ? api("/api/tokens") : {tokens: []}, can("admin") ? api("/api/audit") : {entries: []}, api("/api/me"), api("/api/taste"), api("/api/connections")]));
   const [[board, more], people, , , detail] = await Promise.all([Promise.all(want), api("/api/people"), loadViews(), loadJobs(), S.open ? api("/api/company?id=" + S.open) : null]);
   if (turn !== loading) return; // a newer click already asked for something else
   S.board = board; S.people = people.people; S.detail = detail;
   if (page === "directory") { S.market = more; S.marketF = S.f; }
   if (page === "pipeline") S.pipe = more;
   if (page === "home") S.digest = more;
-  if (page === "settings") { S.set = {users: more[0].users, tokens: more[1].tokens, audit: more[2].entries, taste: more[4]}; S.me = more[3]; }
+  if (page === "settings") { S.set = {users: more[0].users, tokens: more[1].tokens, audit: more[2].entries, taste: more[4], connect: more[5]}; S.me = more[3]; }
   if (["calls", "outreach", "addons"].includes(page)) S[page] = more;
   render(); watchJobs();
 }
@@ -732,5 +759,7 @@ addEventListener("keydown", e => {
   if (e.key === "/" && !typing && $("#find")) { e.preventDefault(); $("#find").focus(); }
   if ((e.key === "j" || e.key === "k") && !typing && S.page === "targets" && S.board?.rows.length) { const ids = S.board.rows.map(r => r.id), i = ids.indexOf(S.open), n = ids[i < 0 ? 0 : i + (e.key === "j" ? 1 : -1)]; if (n) openCo(n).then(() => $(`tr[data-id="${n}"]`)?.scrollIntoView({block: "nearest"})); }
 });
-const start = guard(async () => { if (S.me.user.must_change) return firstPassword(); if (S.me.user.must_2fa) return firstTwoFactor(); readHash(); frame(); await load(); });
+const start = guard(async () => { if (S.me.user.must_change) return firstPassword(); if (S.me.user.must_2fa) return firstTwoFactor();
+  const asked = sessionStorage.getItem("connect"); if (asked) { sessionStorage.removeItem("connect"); history.replaceState(null, "", CONNECT + asked); }
+  if (location.pathname === CONNECT) return connectPage(); readHash(); frame(); await load(); });
 guard(async () => { S.me = await api("/api/me"); await start(); })();

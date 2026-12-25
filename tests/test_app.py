@@ -434,7 +434,7 @@ class StoreCareTests(Case):
         cid = self.co("Survivor", state="TX")
         self.db.backup(path)
         c = sqlite3.connect(path)  # back to what version 0.2 wrote
-        for t in ("users", "sessions", "tokens", "audit", "jobs", "schedules", "views", "view_seen", "tags", "prefs", "decisions", "messages"):
+        for t in ("users", "sessions", "tokens", "audit", "jobs", "schedules", "views", "view_seen", "tags", "prefs", "decisions", "messages", "connections"):
             c.execute(f"DROP TABLE {t}")
         for x in ("assignee", "owned", "no_contact"):
             c.execute(f"ALTER TABLE companies DROP COLUMN {x}")

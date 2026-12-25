@@ -104,15 +104,9 @@ openings and closures (Item 20) and the franchisor's income statement (Item 21).
 0 6 * * 1  levi watch && levi digest --slack
 ```
 
-**Inside Claude or Codex (MCP).** `claude mcp add levi -- levi mcp`, or in `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.levi]
-command = "levi"
-args = ["mcp"]
-```
-
-Tools that spend your LLM budget are hidden unless you start it with `levi mcp --allow-llm`.
+**Inside Claude, ChatGPT or Codex (MCP).** On your own computer: `claude mcp add levi -- levi mcp`, or `codex mcp add levi -- levi mcp`.
+Tools that spend your AI budget stay hidden unless you start it with `levi mcp --allow-llm`. For a team, assistants connect to
+your Levi server and each person signs in as themselves: see [docs/MCP.md](docs/MCP.md).
 
 ## The web app
 

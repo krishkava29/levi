@@ -101,6 +101,10 @@ MIGRATIONS: list[list[str]] = [
         "ALTER TABLE users ADD COLUMN weekly INTEGER DEFAULT 0",
         "ALTER TABLE users ADD COLUMN mailed REAL",
     ],
+    [   # 4: AI assistants a person let in (oauth.py)
+        """CREATE TABLE connections (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, client TEXT NOT NULL, name TEXT, scope TEXT NOT NULL,
+             access TEXT UNIQUE, until REAL, refresh TEXT UNIQUE, spent TEXT, created REAL, used REAL)""",
+    ],
 ]
 
 
@@ -221,7 +225,7 @@ class DB:
         """Drop what nobody will read again. Company data, scores and the audit log are never touched."""
         day = time.time() - 86400
         for sql, days in (("DELETE FROM cache WHERE ts<?", 180), ("DELETE FROM sessions WHERE seen<?", 30),
-                          ("DELETE FROM jobs WHERE finished<?", 180)):
+                          ("DELETE FROM jobs WHERE finished<?", 180), ("DELETE FROM connections WHERE used<?", 30)):
             self.conn.execute(sql, (day - days * 86400,))
         self.conn.commit()
 

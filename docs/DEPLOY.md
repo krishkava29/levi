@@ -36,8 +36,14 @@ clears both the password and the second step. API tokens do not ask for a code; 
 3. `docker compose up -d`, and sign in with the new button. Then set `LEVI_PASSWORD_LOGIN=off` if you want no passwords at all.
 
 It lets in only people an admin has added in Levi under the same email address, so add them first. Removing someone at the
-provider stops new sign-ins; to end a session that is open, and that person's API tokens, turn the account off in Levi too.
+provider stops new sign-ins; to end a session that is open, and that person's API tokens and assistants, turn the account off in Levi too.
 At Microsoft, the app must send the `email` claim, and only your administrators should be able to change it.
+
+## AI assistants
+
+Claude, ChatGPT, Codex and others can connect at `https://<your domain>/mcp`. Each person signs in and decides what theirs may do; it never
+gets more than their role allows. What an assistant reads goes to the company that runs it, so decide as a firm whether you want that.
+`LEVI_MCP=off` turns it off for everyone. See [MCP.md](MCP.md).
 
 ## Your CRM
 
