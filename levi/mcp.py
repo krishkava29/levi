@@ -10,6 +10,7 @@ import sys
 
 from . import analysis as A
 from . import digest as D
+from . import directory as DR
 from . import fill as F
 from . import outreach as O
 from . import owner as OW
@@ -74,6 +75,17 @@ def _tools(levi):
     def owner_check(a):
         return OW.to_md(OW.run(levi, [{"id": cid(a)}], ai=False))
 
+    def market(a):
+        if not DR.about(levi.s.home):
+            return "The company directory is not loaded. The user can load it with `levi directory --load` (free, about 450 MB)."
+        codes = DR.industries(a.get("industry") or "")
+        if a.get("industry") and not codes:
+            raise ValueError("no industry of that name")
+        f = DR.clean({"naics": codes[0]["code"] if codes else "", "state": a.get("state"), "name": a.get("name"),
+                      "min_jobs": a.get("min_people"), "max_jobs": a.get("max_people")})
+        said = f"Industry: {codes[0]['title']} ({codes[0]['code']})\n" if codes else ""
+        return said + DR.to_text(DR.search(levi.s.home, f, per_page=a.get("limit", 10)), DR.sizes(levi.s.home, f))
+
     # name -> (description, input properties, required, function, kind: read | write | llm)
     return {
         "levi_top": ("Ranked acquisition targets. Alpha = quality discounted by how known the company already is to buyers. "
@@ -94,6 +106,10 @@ def _tools(levi):
         "levi_digest": ("What changed recently: follow-ups due, first calls, tells, movers.",
                         TH | {"days": {"type": "integer", "minimum": 1, "maximum": 365}}, [],
                         lambda a: D.to_md(D.build(levi, thesis(a), a.get("days", 7))), "read"),
+        "levi_directory": ("Search about 700,000 US companies by industry, state, people and name (not only tracked ones). Headcount and payroll are "
+                           "from 2020-21 loan records and revenue is an estimate: always say so. Some have since closed or been sold.",
+                           {"industry": {"type": "string"}, "state": {"type": "string"}, "name": {"type": "string"}, "min_people": {"type": "integer"},
+                            "max_people": {"type": "integer"}} | LIM, [], market, "read"),
         "levi_hooks": ("Sourced reasons to contact a founder now, and anything to read first.", CO, ["company"],
                        lambda a: O.to_md(O.hooks(levi, cid(a))), "read"),
         "levi_collect": ("Refresh free public signals for one company (no LLM budget).", CO, ["company"], collect, "write"),

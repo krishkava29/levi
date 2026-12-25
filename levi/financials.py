@@ -42,7 +42,7 @@ BENCHMARKS: dict[str, dict] = {
 
 PRIOR_CONF = {
     "reported": 0.90, "inc5000_band": 0.80, "system_sales": 0.75, "units_x_auv": 0.60,
-    "press_estimate": 0.50, "headcount": 0.45, "reviews": 0.30,
+    "press_estimate": 0.50, "payroll": 0.35, "headcount": 0.45, "reviews": 0.30,
 }
 
 
@@ -84,7 +84,7 @@ def bench(model: str | None) -> dict:
 
 def collect_estimates(facts: dict, model: str | None) -> list[Estimate]:
     """facts keys (all optional): reported_revenue, reported_source, inc_band (lo,hi),
-    system_sales, units, auv, employees, review_count, press_estimate, press_source."""
+    system_sales, units, auv, employees, payroll_band (lo,hi), review_count, press_estimate, press_source."""
     b = bench(model)
     out: list[Estimate] = []
     if facts.get("reported_revenue"):
@@ -116,6 +116,11 @@ def collect_estimates(facts: dict, model: str | None) -> list[Estimate]:
         e = float(facts["employees"])
         out.append(Estimate("headcount", e * b["rpe"] * 0.6, e * b["rpe"] * 1.5, PRIOR_CONF["headcount"],
                             f"{e:.0f} employees x ${b['rpe']/1e3:.0f}k/employee"))
+    if facts.get("payroll_band"):
+        lo, hi = facts["payroll_band"]
+        out.append(Estimate("payroll", float(lo), float(hi), PRIOR_CONF["payroll"],
+                            f"payroll in {facts.get('payroll_year') or 2020} from its SBA loan x its industry's sales per payroll dollar",
+                            "https://data.sba.gov/dataset/ppp-foia"))
     if facts.get("review_count") and (model or "") != "franchisor":
         rc = float(facts["review_count"])
         customers = rc / b["review_rate"]

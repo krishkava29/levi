@@ -14,10 +14,12 @@ import traceback
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from . import directory
 from . import fill as F
 from . import hubspot
 from . import owner as OW
 from . import register
+from . import sites
 from .http import Cancelled
 from .pipeline import Levi
 
@@ -77,6 +79,17 @@ def _register(levi, p):
     return register.to_text(r)
 
 
+def _directory(levi, p):
+    r = directory.load(levi)
+    known = directory.match(levi)
+    return f"{r['firms']:,} companies are ready to search." + (f" {len(known)} you already track got their payroll record: {', '.join(known[:10])}." if known else "")
+
+
+def _sites(levi, p):
+    rows = [levi.db.company(r["id"]) for r in _target(levi, p | {"top": p.get("top", 200)})]
+    return sites.to_text(sites.run(levi, rows))
+
+
 def _hubspot(levi, p):
     return hubspot.sync(levi, p.get("company"))
 
@@ -107,6 +120,8 @@ KINDS = {
     "owner": ("Check who owns it", False, "analyst", _owner, {"company": "id", "thesis": "text", "top": 500, "ai": "flag"}),
     "memo": ("Write a screening memo", True, "analyst", _memo, {"company": "id!"}),
     "register": ("Search the health-care register", False, "analyst", _register, {"sector": "text!", "state": "text!", "least": 1000, "top": 1000, "thesis": "text"}),
+    "directory": ("Load the US company directory", False, "analyst", _directory, {}),
+    "sites": ("Find missing websites", False, "analyst", _sites, {"company": "id", "thesis": "text", "top": 2000}),
     "hubspot": ("Sync with HubSpot", False, "analyst", _hubspot, {"company": "id"}),
     "digest": ("Post the digest to Slack", False, "admin", _digest, {"thesis": "text"}),
     "backup": ("Back up the database", False, "admin", _backup, {}),

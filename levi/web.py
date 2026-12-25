@@ -24,7 +24,7 @@ from . import analysis as A
 from . import digest as D
 from . import outreach as O
 from . import owner as OW
-from . import hubspot, register
+from . import directory, hubspot, register
 from .auth import ROLES, Auth, AuthError, may
 from .db import STATUSES, slugify
 from .intel import KINDS
@@ -70,7 +70,9 @@ class Api:
             (g, "/api/users"): (self.users, "admin"), (p, "/api/users/add"): (self.add_user, "admin"),
             (p, "/api/users/update"): (self.update_user, "admin"), (p, "/api/users/reset"): (self.reset_user, "admin"),
             (g, "/api/tokens"): (self.tokens, "viewer"), (p, "/api/tokens/add"): (self.add_token, "viewer"),
-            (p, "/api/tokens/delete"): (self.delete_token, "viewer"), (p, "/api/2fa/off"): (self.off_2fa, "viewer"), (g, "/api/audit"): (self.audit, "admin"),
+            (p, "/api/tokens/delete"): (self.delete_token, "viewer"), (g, "/api/directory"): (self.directory, "viewer"),
+            (g, "/api/directory/industries"): (self.industries, "viewer"), (p, "/api/directory/add"): (self.directory_add, "analyst"),
+            (p, "/api/2fa/off"): (self.off_2fa, "viewer"), (g, "/api/audit"): (self.audit, "admin"),
         }
 
     # ------------------------------------------------ companies
@@ -99,7 +101,34 @@ class Api:
                     "sale": sale and {"verdict": sale["verdict"], "label": OW.LABEL[sale["verdict"]], "evidence": sale["evidence"],
                                       "claim": sale.get("claim"), "checked": sale["checked"], "ts": sale["ts"]},
                     "about": {k: prof.get(k) for k in ("pe_angle", "red_flags", "buzz", "growth_evidence")},
-                    "register": prof.get("register"), "sources": enr.get("sources") or prof.get("sources") or prof.get("evidence") or []}
+                    "register": prof.get("register"), "directory": prof.get("directory"), "site_proof": prof.get("site_proof"), "sources": enr.get("sources") or prof.get("sources") or prof.get("evidence") or []}
+
+    def directory(self, q, user):
+        """The market you describe, from the directory on this server. {"loaded": null} when there is none yet."""
+        home, about = self.levi.s.home, directory.about(self.levi.s.home)
+        if not about:
+            return {"loaded": None}
+        f = directory.clean(q)
+        r = directory.search(home, f, q.get("sort") or "revenue", min(1000, max(1, int(q.get("page") or 1))))
+        ours = {c["slug"]: c for c in self.db.all("SELECT slug, id, state FROM companies")}
+        for x in r["rows"]:
+            c = ours.get(slugify(f"{x['name']} ({x['city']}, {x['state']})")) or ours.get(slugify(x["name"]))
+            x["tracked"] = c["id"] if c and c["state"] in (None, x["state"]) else None
+        names = [directory.industry(c) for c in f.get("naics", [])]
+        return r | directory.sizes(home, f) | {"loaded": about, "industries": [{"code": c, "title": n["title"]} for c, n in zip(f.get("naics", []), names) if n]}
+
+    def industries(self, q, user):
+        return {"industries": directory.industries(q.get("q") or "")}
+
+    def directory_add(self, b, user):
+        ids, thesis = b.get("ids"), jobs.plain_text(b.get("thesis") or "")
+        if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
+            raise ValueError("choose some companies")
+        if not thesis:
+            raise ValueError("give the search a name, such as the thesis it belongs to")
+        r = directory.add(self.levi, ids, thesis)
+        self.db.log_action(user, "added companies from the directory", thesis, f"{len(r['added'])} added")
+        return {"added": len(r["added"]), "tracked": len(r["tracked"]), "ids": r["added"], "thesis": r["thesis"]}
 
     def digest(self, q, user):
         days = min(365, max(1, int(q.get("days") or 7)))

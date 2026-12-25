@@ -233,6 +233,51 @@ class Http:
         dest.write_bytes(body)
         return True
 
+    def save(self, url: str, dest: Path, log=lambda m: None, limit: int = 3_000_000_000) -> None:
+        """Stream a large public file to disk. Picks up where an earlier try stopped; raises RuntimeError when it cannot."""
+        if not self.allowed(url):
+            raise RuntimeError(f"{urlparse(url).netloc} asks programs not to read this file")
+        part, tag = dest.with_name(dest.name + ".part"), dest.with_name(dest.name + ".tag")
+        for attempt in range(5):
+            have = part.stat().st_size if part.exists() and tag.exists() else 0
+            head = {"User-Agent": self.s.user_agent} | ({"Range": f"bytes={have}-", "If-Range": tag.read_text()} if have else {})
+            self._pace(urlparse(url).netloc.lower())
+            total = 0
+            try:
+                with _open(urllib.request.Request(url, headers=head), timeout=60) as r:
+                    if r.status != 206:
+                        have = 0  # the file has changed, or the site only sends it whole
+                    total = have + int(r.headers.get("Content-Length") or 0)
+                    if total > limit:
+                        raise RuntimeError("that file is larger than expected")
+                    tag.write_text(r.headers.get("ETag") or "")
+                    said = have
+                    with open(part, "ab" if have else "wb") as f:
+                        while chunk := r.read(1 << 20):
+                            if self.stop and self.stop.is_set():
+                                raise Cancelled
+                            f.write(chunk)
+                            have += len(chunk)
+                            if have > limit:
+                                raise RuntimeError("that file is larger than expected")
+                            if have - said >= 50_000_000:
+                                said = have
+                                log(f"{have / 1e6:.0f} MB" + (f" of {total / 1e6:.0f} MB" if total else ""))
+                if have and (not total or have == total):
+                    part.replace(dest)
+                    tag.unlink(missing_ok=True)
+                    return
+            except urllib.error.HTTPError as e:
+                if e.code == 416:  # what is on disk does not fit the file any more
+                    part.unlink(missing_ok=True)
+                elif e.code < 500:
+                    raise RuntimeError(f"{urlparse(url).netloc} refused the download ({e.code})") from None
+            except OSError as e:
+                log(f"the connection broke ({e}), trying again")
+            if not tag.exists() or not tag.read_text():
+                part.unlink(missing_ok=True)  # without a version mark, joining two halves could mix two files
+        raise RuntimeError("the download keeps breaking. Start it again and it continues where it stopped")
+
 
 def _parse(text: str):
     try:

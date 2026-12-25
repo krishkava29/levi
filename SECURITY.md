@@ -16,6 +16,7 @@ Please report a problem privately through GitHub: the repository's Security tab,
   how much it reads. (Behind an outgoing proxy, the proxy decides where a public-looking name leads.)
 - **Files**: the database and backups are readable only by the account Levi runs as. The container has no root and a read-only system.
 - **Not on the open network by accident**: without a public https address, Levi answers only its own computer.
+- **Little personal data**: from the public loan file Levi stores company facts only, never sole proprietors or the owners' race, sex or veteran status.
 - **No dependencies** besides Python itself.
 
 ## What it does not do

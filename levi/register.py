@@ -7,6 +7,7 @@ The register keeps old addresses, so a count is "registered locations", never a 
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 from urllib.parse import quote, urlencode
 
@@ -18,19 +19,21 @@ SECTORS = {  # name -> (what to ask the register for, Levi's business model)
     "podiatry": (["Podiatrist"], None), "chiropractic": (["Chiropractor"], None), "pharmacy": (["Pharmacy"], None)}
 STATES = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC "
              "SD TN TX UT VT VA WA WV WI WY".split())
-LEGAL = re.compile(r"(\s+(INC|INCORPORATED|LLC|L L C|PLLC|P L L C|PC|P C|PA|P A|LTD|LLP|LP|L P|CORP|CORPORATION|CO|PS|SC|PROFESSIONAL|THE))+$")
+LEGAL = re.compile(r"(\s+(INC|INCORPORATED|LLC|L L C|PLLC|P L L C|PC|P C|PA|P A|LTD|LLP|LP|L P|CORP|CORPORATION|COMPANY|CO|PS|SC|PROFESSIONAL|THE))+$")
 
 
 def _key(name: str) -> str:
+    name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()  # Café and CAFE are one name
     name = " ".join(re.sub(r"[^A-Z0-9& ]", " ", name.upper().replace("'", "")).split())
     name = LEGAL.sub("", re.sub(r"^(D ?B ?A|THE) ", "", name))
-    return re.sub(r"\bOF TX$", "OF TEXAS", name)
+    return re.sub(r"\bOF TX$", "OF TEXAS", name).strip("& ")
 
 
 def _title(name: str) -> str:
     small = {"OF", "AND", "THE", "FOR", "AT", "IN"}
     ws = name.split()
-    return " ".join(w.lower() if i and w in small else w if len(w) <= 3 and not re.search("[AEIOUY]", w) else w.capitalize() for i, w in enumerate(ws))
+    keep = re.compile(r"[^AEIOUY]{1,3}|I{1,3}|IV|USA?|[A-Z0-9]{1,2}(&[A-Z0-9]{1,2})+")  # initials and numerals
+    return " ".join(w.lower() if i and w in small else w if keep.fullmatch(w) else w.capitalize() for i, w in enumerate(ws))
 
 
 def _ask(levi, **params) -> tuple[list, bool]:

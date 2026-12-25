@@ -38,8 +38,13 @@ partner in front of a great founder-owned business earlier, with better informat
 
 - **A web app for a team.** Accounts and roles, saved views with new-match counts, tags, owners, bulk changes, imports and exports, background jobs, schedules, API tokens and a history. Deployment with https, backups and upgrades: [DEPLOY.md](DEPLOY.md).
 
-**Where the paid products are ahead** (Grata, Sourcescrub, Inven), and code alone will not close it: a licensed database of
-millions of companies with contacts, sync with more CRMs than HubSpot, and security audits. Levi finds companies per thesis
+## Shipped in v1.1
+
+- **Company directory** (`levi directory`). About 690,000 US companies from public loan records, with headcount, payroll and an estimated revenue range, and the shape of each market.
+- **Website finder** (`levi sites`), without AI.
+
+**Where the paid products are ahead** (Grata, Sourcescrub, Inven), and code alone will not close it: a licensed, current database of
+millions of companies with contacts (Levi's directory is from 2020-21 and has none), sync with more CRMs than HubSpot, and security audits. Levi finds companies per thesis
 instead, and shows the evidence behind every number.
 
 ## Next: highest ROI
@@ -55,7 +60,7 @@ instead, and shows the evidence behind every number.
 6. **Warm-path finder.** Shortest warm intro to each founder from the CRM, portfolio CEOs and LPs.
 7. **Outreach sequencing** and reply tracking.
 8. **Alternative-data connectors** (bring your own license): Similarweb traffic, bill-of-lading import volumes (CPG), card-spend panels, app rankings, Placer.ai foot traffic, Meta Ad Library.
-9. **Government data spine.** PPP payroll baselines, UCC liens, trademark filings, building and liquor permits, health inspections and court records. The register of health-care providers is done.
+9. **Government data spine.** UCC liens, trademark filings, building and liquor permits, health inspections and court records. Payroll baselines and the register of health-care providers are done.
 10. **Private lists** inside one team.
 11. **Opt-in network effect.** Anonymized signal snapshots pooled across Levi users make velocity data denser over time.
 
