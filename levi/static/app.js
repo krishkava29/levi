@@ -27,7 +27,7 @@ const plural = (n, one, many) => n.toLocaleString() + " " + (n === 1 ? one : man
 const place = c => [c.city, c.state].filter(Boolean).join(", ");
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const S = {me: null, page: "targets", f: {}, board: null, open: null, tab: "overview", detail: null, picked: new Set(), views: [], people: [], jobs: null, showFilters: false, logs: new Set(), fresh: new Set()};
+const S = {me: null, page: "targets", f: {}, board: null, open: null, tab: "overview", detail: null, picked: new Set(), views: [], people: [], jobs: null, showFilters: false, logs: new Set(), fresh: new Set(), marketF: {}};
 const can = role => S.me.roles.indexOf(S.me.user.role) >= S.me.roles.indexOf(role);
 
 /* ---------- talking to the server ---------- */
@@ -62,7 +62,7 @@ function writeHash() {
 }
 function readHash() {
   const [page, q] = location.hash.slice(1).split("?"), p = Object.fromEntries(new URLSearchParams(q || ""));
-  S.page = ["targets", "pipeline", "week", "activity", "settings"].includes(page) ? page : "targets";
+  S.page = ["targets", "pipeline", "week", "activity", "settings", "directory"].includes(page) ? page : "targets";
   S.open = +p.company || null; delete p.company;
   for (const k of ["status", "state", "thesis", "tag", "ownership"]) if (p[k]) p[k] = p[k].split("|");
   S.f = p;
@@ -149,14 +149,57 @@ async function firstTwoFactor() {
 
 /* ---------- the frame ---------- */
 function frame() {
-  const pages = [["targets", "Targets"], ["pipeline", "Pipeline"], ["week", "This week"], ["activity", "Activity"]];
+  const pages = [["targets", "Targets"], ["directory", "Directory"], ["pipeline", "Pipeline"], ["week", "This week"], ["activity", "Activity"]];
   $("#app").replaceChildren(el("div", {class: "shell"}, el("header", {}, el("h1", {}, "Levi"),
-    el("nav", {"aria-label": "Pages"}, pages.map(([k, t]) => el("button", {"data-page": k, onclick: () => go(k, k === S.page ? {} : S.page === "targets" || S.page === "pipeline" ? S.f : {})}, t))),
+    el("nav", {"aria-label": "Pages"}, pages.map(([k, t]) => el("button", {"data-page": k, onclick: () => go(k, k === S.page ? {} : k === "directory" ? S.marketF : ["targets", "pipeline"].includes(k) && ["targets", "pipeline"].includes(S.page) ? S.f : {})}, t))),
     el("div", {class: "right"}, can("analyst") && el("button", {class: "btn", onclick: findCompanies}, "Find companies"),
       can("analyst") && menu("Add", [el("button", {onclick: addCompany}, "One company"), el("button", {onclick: searchRegister}, "Groups from the health-care register"), el("button", {onclick: () => importList(false)}, "A list (CSV)"), el("button", {onclick: () => importList(true)}, "Companies already in our CRM")]),
       menu(S.me.user.local ? "Settings" : S.me.user.name, [el("button", {onclick: () => go("settings", {})}, "Settings"),
         !S.me.user.local && el("button", {onclick: guard(async () => { await api("/api/logout", {}); signIn(); })}, "Sign out")]))),
     el("div", {class: "body", id: "body"}, el("aside", {id: "side", "aria-label": "Saved views"}), el("main", {id: "list", tabindex: "-1"}), el("aside", {id: "detail", hidden: true, "aria-label": "Company"}))));
+}
+
+/* ---------- directory: the whole market, before anyone tracks it ---------- */
+const people = r => r.jobs ? r.jobs + (r.jobs >= 500 ? "+" : "") : "n/a";
+function directory() {
+  const d = S.market, f = S.f, analyst = can("analyst");
+  if (!d.loaded) { const busy = S.jobs?.jobs.find(j => j.kind === "directory" && ["running", "waiting"].includes(j.status));
+    return el("div", {class: "empty"}, el("h2", {}, busy ? "The directory is loading" : "Search about 700,000 US companies"),
+      el("p", {}, busy ? "This takes some minutes. You can keep working." : "By industry, state and size, without AI. The list is free and official: companies that took a pandemic payroll loan over $150,000, with their headcount and payroll. Levi downloads it once, about 450 MB."),
+      busy ? el("p", {class: "soft"}, busy.tail?.trim().split("\n").at(-1).slice(9) || "Waiting to start") : analyst ? el("button", {class: "btn", onclick: act(async () => { await startJob("directory", {}, "Loading the directory"); await load(); })}, "Load the directory") : el("p", {class: "soft"}, "Ask an analyst or admin to load it.")); }
+  let t; const box = el("div", {class: "suggest", role: "listbox", hidden: true});
+  const type = el("input", {type: "search", id: "trade", placeholder: "e.g. hvac, machine shops, 5617", "aria-label": "Industry", autocomplete: "off", oninput: e => { clearTimeout(t); const q = e.target.value.trim(); t = setTimeout(guard(async () => {
+    const found = q ? (await api("/api/directory/industries?q=" + encodeURIComponent(q))).industries : [];
+    box.replaceChildren(...found.map(i => el("button", {type: "button", role: "option", onclick: () => refine({naics: [...new Set([...codes, i.code])].join("|")})}, i.title, el("span", {class: "soft num"}, " " + i.code)))); box.hidden = !found.length; }), 180); },
+    onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); box.querySelector("button")?.click(); } if (e.key === "Escape") { e.stopPropagation(); box.hidden = true; } }});
+  const codes = f.naics ? f.naics.split("|") : [], num = (k, attrs, scale = 1) => el("input", {type: "number", min: 0, step: "any", ...attrs, value: f[k] ? +f[k] / scale : "", onchange: e => refine({[k]: e.target.value === "" ? "" : String(+e.target.value * scale)})});
+  const word = (k, attrs) => el("input", {type: "text", ...attrs, value: f[k] || "", onchange: e => refine({[k]: e.target.value.trim()})});
+  const free = d.rows.filter(r => !r.tracked), top = Math.max(...d.sizes.map(s => s.n), 1), pages = Math.ceil(d.total / d.page_size);
+  const head = (key, text, cls) => el("th", {class: cls, "aria-sort": (f.sort || "revenue") === key ? key === "name" ? "ascending" : "descending" : "none"}, el("button", {class: "sort", "data-on": (f.sort || "revenue") === key, onclick: () => refine({sort: key})}, text));
+  return [el("div", {class: "filters first"},
+      el("label", {}, "Industry", el("span", {class: "typed"}, type, box)), el("label", {}, "State", word("state", {maxlength: 60, placeholder: "TX, or TX|OK"})), el("label", {}, "City", word("city", {})), el("label", {}, "Name contains", word("name", {})),
+      el("label", {}, "People", el("span", {class: "pair"}, num("min_jobs", {placeholder: "from", "aria-label": "People from"}), num("max_jobs", {placeholder: "to", "aria-label": "People to"}))),
+      el("label", {}, "Revenue estimate, $M", el("span", {class: "pair"}, num("min_revenue", {placeholder: "from", "aria-label": "Revenue from, $M"}, 1e6), num("max_revenue", {placeholder: "to", "aria-label": "Revenue to, $M"}, 1e6))),
+      el("label", {}, "Franchisees", el("select", {onchange: e => refine({franchise: e.target.value}), value: f.franchise || ""}, option("", "Any"), option("none", "Leave out"), option("only", "Only these")))),
+    d.industries.length ? el("div", {class: "chips"}, d.industries.map(i => el("span", {class: "chip"}, i.title, el("button", {"aria-label": "Remove " + i.title, onclick: () => refine({naics: codes.filter(c => c !== i.code).join("|")})}, "✕"))), el("button", {class: "link", onclick: () => go("directory", {})}, "Clear all")) : "",
+    el("div", {class: "market"}, el("div", {}, el("p", {class: "big num"}, d.total.toLocaleString()), el("p", {class: "soft"}, plural(d.total, "company", "companies").replace(/^[\d,]+ /, "") + " match"),
+        d.top10_share >= .01 && d.total > 10 && el("p", {class: "soft"}, `The ten largest employ ${Math.round(d.top10_share * 100)}% of the people.`), d.census_firms_20_to_499 && el("p", {class: "soft"}, `Census counts ${d.census_firms_20_to_499.toLocaleString()} US firms with 20 to 499 people here.`)),
+      el("table", {class: "sizes"}, el("caption", {}, "By number of people"), el("tbody", {}, d.sizes.map(s => el("tr", {}, el("th", {scope: "row"}, s.size), el("td", {}, bar(s.n / top * 100)), el("td", {class: "num"}, s.n.toLocaleString()))))),
+      el("div", {class: "where"}, el("p", {class: "soft"}, "Where they are"), el("div", {class: "chips"}, d.states.slice(0, 12).map(s => el("button", {class: "chip", onclick: () => refine({state: s.state})}, s.state + " ", el("span", {class: "num soft"}, s.n.toLocaleString())))))),
+    S.picked.size > 0 && el("div", {class: "selected"}, el("b", {}, plural(S.picked.size, "company", "companies") + " selected"), el("button", {class: "btn", onclick: addFromDirectory}, "Add to targets"), el("button", {class: "btn", onclick: () => { S.picked.clear(); render(); }}, "Deselect")),
+    d.rows.length ? el("table", {class: "board plain"}, el("thead", {}, el("tr", {}, analyst && el("th", {class: "pick"}, el("input", {type: "checkbox", "aria-label": "Select all on this page", checked: free.length > 0 && free.every(r => S.picked.has(r.id)), onchange: e => { free.forEach(r => e.target.checked ? S.picked.add(r.id) : S.picked.delete(r.id)); render(); }})), head("name", "Company"), head("jobs", "People", "num"), head("revenue", "Revenue estimate", "num"))),
+      el("tbody", {}, d.rows.map(r => el("tr", {}, analyst && el("td", {class: "pick"}, r.tracked ? "" : el("input", {type: "checkbox", "aria-label": "Select " + r.name, checked: S.picked.has(r.id), onchange: e => { e.target.checked ? S.picked.add(r.id) : S.picked.delete(r.id); render(); }})),
+        el("td", {}, r.tracked ? el("button", {class: "name", onclick: guard(async () => { await go("targets", {}); await openCo(r.tracked); })}, r.name) : el("span", {class: "name"}, r.name), el("div", {class: "soft"}, [r.industry, r.city + ", " + r.state].filter(Boolean).join(" · ")), el("div", {}, r.tracked ? el("span", {class: "tag"}, "Tracked") : "", r.franchise ? el("span", {class: "tag"}, "Franchisee: " + r.franchise) : "", r.esop ? el("span", {class: "tag"}, "Employee-owned") : "")),
+        el("td", {class: "num"}, people(r), r.odd ? el("div", {class: "soft"}, "doubtful") : ""), el("td", {class: "num"}, r.low ? usd(r.low) + " – " + usd(r.high) : "n/a"))))) : el("p", {class: "empty"}, "No company matches. Try a wider size or another industry."),
+    pages > 1 && el("div", {class: "pager"}, el("button", {class: "btn quiet", disabled: d.page <= 1, onclick: () => refine({page: String(d.page - 1)})}, "Previous"), el("span", {class: "soft"}, `Page ${d.page} of ${pages.toLocaleString()}`), el("button", {class: "btn quiet", disabled: d.page >= Math.min(pages, 1000), onclick: () => refine({page: String(d.page + 1)})}, "Next")),
+    el("p", {class: "soft about"}, "Headcount and payroll are from 2020-21 loan records (", link("Small Business Administration", d.loaded.source), "). Revenue is estimated from payroll; for listed companies with $5M to $100M, the true figure was inside the range about seven times in ten; private firms may fit less well. Not every company took a loan, and some have since closed or been sold.")];
+}
+function addFromDirectory() {
+  const ids = [...S.picked], trade = S.market.industries[0]?.title, suggest = [trade?.toLowerCase(), S.f.state].filter(Boolean).join(" ");
+  const d = dialog("Track " + plural(ids.length, "company", "companies"), "They join your targets with their payroll record and a revenue estimate.", el("form", {onsubmit: submit(async v => {
+    const r = await api("/api/directory/add", {ids, thesis: v.thesis}); if (v.sites) await api("/api/jobs/add", {kind: "sites", params: {thesis: r.thesis}}); d.close(); S.picked.clear();
+    say(plural(r.added, "company", "companies") + " added" + (r.tracked ? `, ${r.tracked} already tracked` : "")); await go("targets", {thesis: [r.thesis]}); })},
+    field("Thesis they belong to", thesisInput(suggest, true)), el("label", {class: "tick"}, el("input", {type: "checkbox", name: "sites", checked: true}), " Look for their websites, free"), buttons("Add to targets")));
 }
 
 /* ---------- targets ---------- */
@@ -301,7 +344,7 @@ function activity() {
   const J = S.jobs, analyst = can("analyst"), admin = can("admin");
   const when = s => (s.every === "day" ? "Every day" : "Every " + WEEKDAYS[s.weekday]) + " at " + String(s.hour).padStart(2, "0") + ":00";
   return el("div", {class: "page"}, el("div", {class: "top"}, el("h2", {}, "Activity"), analyst && menu("Start", [
-      el("button", {onclick: act(() => startJob("watch", {}, "Refreshing signals and news"))}, "Refresh signals and news"), el("button", {onclick: act(() => startJob("owner", {top: 500}, "Checking who owns the top companies"))}, "Check who owns the top 500 (free)"),
+      el("button", {onclick: act(() => startJob("watch", {}, "Refreshing signals and news"))}, "Refresh signals and news"), el("button", {onclick: act(() => startJob("owner", {top: 500}, "Checking who owns the top companies"))}, "Check who owns the top 500 (free)"), el("button", {onclick: act(() => startJob("sites", {top: 500}, "Looking for missing websites"))}, "Find missing websites (free)"),
       S.me.hubspot && el("button", {onclick: act(() => startJob("hubspot", {}, "Syncing with HubSpot"))}, "Sync with HubSpot: read its companies, add our pipeline"),
       J.ai && el("button", {onclick: act(() => startJob("fill", {top: 20}, "Filling missing facts"))}, "Fill missing facts for the top 20"), admin && el("button", {onclick: act(() => startJob("backup", {}, "Backing up"))}, "Back up the database")])),
     !J.working && el("p", {class: "notice"}, "Background work is off: another copy of Levi is using this folder, or it stopped. Restart the server."),
@@ -319,7 +362,7 @@ function activity() {
 }
 const took = s => s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
 function addSchedule() {
-  const kinds = Object.entries(S.jobs.kinds).filter(([k, v]) => ["watch", "run", "owner", "digest", S.me.hubspot && "hubspot"].includes(k) && (!v.ai || S.jobs.ai));
+  const kinds = Object.entries(S.jobs.kinds).filter(([k, v]) => ["watch", "run", "owner", "digest", "sites", S.me.hubspot && "hubspot"].includes(k) && (!v.ai || S.jobs.ai));
   const d = dialog("Add a schedule", null, el("form", {onsubmit: submit(async v => { const params = v.kind === "owner" ? {top: 500, thesis: v.thesis} : {thesis: v.thesis};
     await api("/api/schedules/add", {kind: v.kind, params, every: v.every, weekday: v.weekday, hour: v.hour}); d.close(); say("Scheduled"); await loadJobs(); render(); })},
     field("What", el("select", {name: "kind"}, kinds.map(([k, v]) => option(k, v.label)))), field("Thesis (leave empty for all companies; needed for Find companies)", thesisInput("")),
@@ -414,7 +457,7 @@ function overview(d) {
 }
 function evidence(d) {
   const f = d.financials || {}, fd = d.fdd;
-  const reg = d.register, out = [reg && [el("h3", {}, "Official register"), el("p", {}, `${reg.locations} registered locations in ${reg.state}, as ${reg.legal_name}. `, link("Registration", reg.url)), el("p", {class: "soft"}, "The register keeps old addresses, so the real number may be lower. No score uses it.")], lines("Checked facts", d.checked.added, i => [el("b", {}, cap(i.text)), i.as_of && el("span", {class: "soft"}, " " + i.as_of), el("br"), link("“" + i.quote + "”", i.url)]),
+  const reg = d.register, dir = d.directory, out = [dir && [el("h3", {}, "Payroll record"), el("p", {}, `${dir.legal}, ${dir.city}, ${dir.state}: ${dir.jobs || "an unknown number of"} people and about ${usd(dir.payroll)} payroll in ${dir.year}${dir.capped ? " or more" : ""}. `, link("Small Business Administration", dir.url)), dir.odd ? el("p", {class: "soft"}, "The headcount looks wrong for this payroll.") : "", el("p", {class: "soft"}, "Worked back from its pandemic loan. Matched by name and place, so check that it is the same company.")], d.site_proof && [el("h3", {}, "Website"), el("p", {}, "Found by trying its name. The page " + d.site_proof + ".")], reg && [el("h3", {}, "Official register"), el("p", {}, `${reg.locations} registered locations in ${reg.state}, as ${reg.legal_name}. `, link("Registration", reg.url)), el("p", {class: "soft"}, "The register keeps old addresses, so the real number may be lower. No score uses it.")], lines("Checked facts", d.checked.added, i => [el("b", {}, cap(i.text)), i.as_of && el("span", {class: "soft"}, " " + i.as_of), el("br"), link("“" + i.quote + "”", i.url)]),
     lines("Not scored, check these yourself", d.checked.held, i => [link(cap(i.text), i.url), el("br"), el("span", {class: "soft"}, cap(i.why))]),
     f.mid && [el("h3", {}, "How revenue was estimated"), el("table", {class: "mini num"}, el("thead", {}, el("tr", {}, ["Method", "Range", "Basis"].map(h => el("th", {}, h)))), el("tbody", {}, f.methods.map(m => el("tr", {}, el("td", {}, cap(m.method.replaceAll("_", " "))), el("td", {}, usd(m.low) + " – " + usd(m.high)), el("td", {}, link(m.note, m.source)))))), (f.conflicts || []).map(x => el("p", {class: "soft"}, "Disagrees with the blend: " + x))],
     fd && [el("h3", {}, "Franchise filing"), el("p", {class: "soft"}, "Issued " + (fd.issued || "date not found") + ". ", link("Source", fd.source)), el("ul", {class: "lines num"}, fd.financials.revenue && el("li", {}, `Franchisor revenue ${usd(fd.financials.revenue)}` + (fd.financials.year ? ` in ${fd.financials.year}` : "") + (fd.financials.audited ? ", audited" : ", not confirmed as audited") + (fd.financials.net_income != null ? `; net ${fd.financials.net_income < 0 ? "loss" : "income"} ${usd(Math.abs(fd.financials.net_income))}` : "")),
@@ -443,7 +486,7 @@ function render() {
   if (!$("#list")) return;
   document.querySelectorAll("nav button").forEach(b => { b.dataset.page === S.page ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
     if (b.dataset.page === "activity") { const n = (S.jobs?.jobs || []).filter(live).length; b.replaceChildren("Activity", ...(n ? [" ", el("span", {class: "count num"}, String(n))] : [])); } });
-  const page = {targets, pipeline, week: () => week(S.digest), activity, settings}[S.page], box = $("#list"), top = box.scrollTop, f = document.activeElement, typing = f?.id === "find" && [f.value, f.selectionStart];
+  const page = {targets, directory, pipeline, week: () => week(S.digest), activity, settings}[S.page], box = $("#list"), top = box.scrollTop, f = document.activeElement, typing = f?.id === "find" && [f.value, f.selectionStart];
   const withSide = S.page === "targets" && S.board.tracked > 0, side = $("#side"); side.hidden = !withSide; if (withSide) sidebar();
   box.replaceChildren(...[page()].flat(9).filter(Boolean)); box.scrollTop = top;
   if (typing) { const n = $("#find"); if (n) { n.value = typing[0]; n.focus(); n.setSelectionRange(typing[1], typing[1]); } }
@@ -462,12 +505,14 @@ async function loadJobs() {
 let loading = 0;
 async function load() {
   const turn = ++loading, page = S.page, want = [api("/api/board?" + (page === "targets" ? query() : ""))];
+  if (page === "directory") want.push(api("/api/directory?" + query()));
   if (page === "pipeline") want.push(allRows());
   if (page === "week") want.push(api("/api/digest?days=7"));
   if (page === "settings") want.push(Promise.all([can("admin") ? api("/api/users") : {users: []}, S.me.user.id != null ? api("/api/tokens") : {tokens: []}, can("admin") ? api("/api/audit") : {entries: []}, api("/api/me")]));
   const [[board, more], people, , , detail] = await Promise.all([Promise.all(want), api("/api/people"), loadViews(), loadJobs(), S.open ? api("/api/company?id=" + S.open) : null]);
   if (turn !== loading) return; // a newer click already asked for something else
   S.board = board; S.people = people.people; S.detail = detail;
+  if (page === "directory") { S.market = more; S.marketF = S.f; }
   if (page === "pipeline") S.pipe = more;
   if (page === "week") S.digest = more;
   if (page === "settings") { S.set = {users: more[0].users, tokens: more[1].tokens, audit: more[2].entries}; S.me = more[3]; }
@@ -481,7 +526,7 @@ function watchJobs() {
   clearTimeout(jobTimer); if (!S.jobs?.jobs.some(live)) return;
   jobTimer = setTimeout(guard(async () => { const done = await loadJobs(); if (!S.me) return;
     if (done.length) { const j = done[0]; say(`${j.label}${j.about ? " (" + words(j.about) + ")" : ""}: ${STATE[j.status].toLowerCase()}`); if (document.querySelector("dialog[open]")) watchJobs(); else await load(); }
-    else { if (S.page === "activity") render(); watchJobs(); } }), document.hidden ? 15000 : 3000);
+    else { if (S.page === "activity" || S.page === "directory" && !S.market?.loaded) render(); watchJobs(); } }), document.hidden ? 15000 : 3000);
 }
 
 addEventListener("popstate", guard(async () => { if (S.me) { readHash(); S.picked.clear(); await load(); } }));

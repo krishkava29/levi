@@ -59,6 +59,16 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
       await p.waitForSelector("#detail h2:has-text('Lone Star Vets')"); await p.click("#detail button:has-text('Close')"); await p.waitForSelector("#side .count:has-text('+1')");
       await p.click("#side >> text=Texas"); await p.waitForSelector("#side .count", {state: "detached"}); await p.waitForSelector("tr:has-text('Lone Star Vets') .tag.new");
     });
+    await step("browse the directory and track two companies from it", async () => {
+      await p.click("nav >> text=Directory"); await p.waitForSelector("button:has-text('Load the directory')");
+      const cols = "ProcessingMethod,BorrowerName,BorrowerCity,BorrowerState,BorrowerZip,FranchiseName,ProjectCity,ProjectState,ProjectZip,NAICSCode,JobsReported,CurrentApprovalAmount,BusinessType,NonProfit";
+      const csv = path.join(home, "loans.csv"); fs.writeFileSync(csv, [cols, ...[...Array(12).keys()].map(i => `PPP,ZZ HEATING ${"ABCDEFGHIJKL"[i]} LLC,,,,,WACO,TX,76701,238220,${30 + i},${400000 + i},Corporation,`), "PPP,ZZ VETS INC,,,,,TULSA,OK,74103,541940,30,400000,Corporation,"].join("\n"));
+      assert.match(levi("directory", "--load", csv), /13 companies/); await p.reload(); await rows(p, 13, 13); await shot(p, "directory");
+      await p.fill("#trade", "hvac"); await p.waitForSelector(".suggest button"); await p.keyboard.press("Enter"); await rows(p, 12, 12); await p.fill("[aria-label='People from']", "40"); await p.keyboard.press("Tab"); await rows(p, 2, 2);
+      await p.check("[aria-label='Select all on this page']"); await p.click("button:has-text('Add to targets')"); await p.fill("dialog [name=thesis]", "waco heating"); await p.uncheck("dialog [name=sites]"); await p.click("dialog button:has-text('Add to targets')");
+      await said(p, "2 companies added"); await rows(p, 2, 2); await p.click(".board .name"); await p.waitForSelector("#detail h2"); await p.click("#detail [role=tab]:has-text('Evidence')"); await p.waitForSelector("text=Payroll record");
+      await p.click("#detail button:has-text('Close')"); await p.click("nav >> text=Directory"); await p.waitForSelector(".board .tag:has-text('Tracked')"); await p.click("nav >> text=Targets");
+    });
     await step("tag several at once", async () => {
       await p.click("text=All targets"); await rows(p, 30, 100);
       for (const i of [1, 2, 3]) await p.check(`.board tbody tr:nth-child(${i}) input[type=checkbox]`);

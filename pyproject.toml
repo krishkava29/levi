@@ -21,4 +21,4 @@ version = { attr = "levi.__version__" }
 include = ["levi*"]
 
 [tool.setuptools.package-data]
-levi = ["theses/*.toml", "buyers.toml", "static/*"]
+levi = ["theses/*.toml", "buyers.toml", "naics.tsv", "static/*"]

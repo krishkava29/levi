@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0
+
+- **Company directory**: search about 690,000 US companies by industry, state, city, people, revenue and name, see how a market
+  is made up, and add companies to your targets. From public 2020-21 loan records; free, no AI. In the browser, as
+  `levi directory`, through the API and for AI assistants (`levi_directory`).
+- **Payroll** is a new way to estimate revenue, also for companies you already track that are in the directory.
+- **Missing websites** can be found without AI: `levi sites`, or from Activity, also on a schedule.
+- **Changed**: names from public registers keep initials and numerals in capitals.
+
 ## 1.0.0
 
 The web app is now the whole product, for a team.

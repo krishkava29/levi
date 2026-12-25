@@ -35,6 +35,9 @@ and it leaves an audit trail in `~/.levi/levi.db`.
 10. For health-care groups in a US state, start with `levi register <sector> <state>`: free, official, no AI. It counts registered
    locations, which can be out of date: say so, and never call a group independent because of it. `levi hubspot` writes to the
    firm's CRM: run it only when asked.
+   For any other US industry, start with `levi directory <industry> --state <ST>` (free, no AI; `--load` once if it asks). Say that its
+   headcount and payroll are from 2020-21, that revenue is an estimate, and that some companies have since closed or been sold.
+   Add only what the user wants with `--add "<thesis>"`, then `levi sites --thesis "<thesis>"` for websites and `levi owner` for sales.
 11. If the user wants a browser or a team set-up, use `levi serve` and docs/DEPLOY.md. Do not create accounts or change
    roles (`levi user`) unless asked, and never repeat a printed password anywhere but to the person who asked for it.
 

@@ -1,0 +1,298 @@
+"""The company directory and the website finder. A few made-up loans stand in for the SBA's file; no network."""
+import csv
+import io
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest import mock
+
+from levi import directory as D
+from levi import http as H
+from levi import jobs, sites
+from levi.http import Cancelled
+from tests.test_app import ServerCase
+from tests.test_features import Case
+
+COLS = ("LoanNumber DateApproved ProcessingMethod BorrowerName BorrowerCity BorrowerState BorrowerZip FranchiseName ProjectCity ProjectState ProjectZip NAICSCode "
+        "Race Gender Veteran JobsReported CurrentApprovalAmount BusinessType NonProfit").split()
+
+
+def loan(name, jobs=40, amount=500_000, city="AUSTIN", state="TX", zip5="78701", naics="238220", method="PPP", kind="Corporation", **kw):
+    return {"LoanNumber": "9547507704", "ProcessingMethod": method, "BorrowerName": name, "ProjectCity": city, "ProjectState": state, "ProjectZip": zip5 + "-1234",
+            "NAICSCode": naics, "JobsReported": jobs, "CurrentApprovalAmount": amount, "BusinessType": kind, "Race": "Unanswered-R", "Gender": "Female Owned",
+            "Veteran": "Veteran-V", "FranchiseName": ""} | kw
+
+
+LOANS = [loan("BRIGHT AIR LLC"), loan("BRIGHT AIR, L.L.C.", 55, 480_000, method="PPS"),
+         loan("HOLDINGS OF SMITH INC DBA CLEAR PIPES", 80, 900_000, city="DALLAS", zip5="75201"),
+         loan("BRIGHT AIR LLC", 20, 200_000, city="TULSA", state="OK", zip5="74103"),
+         loan("JANE DOE", 1, 160_000, kind="Sole Proprietorship"), loan("GOOD CAUSE", kind="Non-Profit Organization"), loan("KIND WORKS", NonProfit="Y"),
+         loan("BIG &AMP; TALL MACHINING CO", 400, 10_000_000, naics="332710", state="OH", city="AKRON", zip5="44301"),
+         loan("TYPO HEATING", 500, 200_000), loan("TACO PLACE", 60, 700_000, naics="722511", method="PPS", FranchiseName="TACO KING"),
+         loan("CAF\xc9 AZUL", 25, 300_000, naics="722515"), loan("OLD CODE CO", naics="999990"), loan("FAR AWAY", state="XX")]
+
+
+class DirectoryCase(Case):
+    def sba(self, loans=LOANS):
+        f = io.StringIO()
+        w = csv.DictWriter(f, COLS, restval="")
+        w.writeheader()
+        w.writerows(loans)
+        p = self.tmp / "loans.csv"
+        p.write_bytes(f.getvalue().encode("latin-1"))
+        return p
+
+    def load(self):
+        return D.build(self.tmp, self.sba())
+
+    def find(self, **q):
+        return {r["name"] + "/" + r["state"]: r for r in D.search(self.tmp, D.clean(q))["rows"]}
+
+
+class LoadTests(DirectoryCase):
+    def test_one_row_per_company_and_payroll_from_the_first_loan(self):
+        self.load()
+        got = self.find()
+        self.assertEqual(set(got), {"Bright Air/TX", "Bright Air/OK", "Clear Pipes/TX", "Big & Tall Machining/OH", "Typo Heating/TX", "Taco Place/TX", "Cafe Azul/TX", "Old Code/TX"})
+        a = got["Bright Air/TX"]
+        self.assertEqual((a["jobs"], a["payroll"], a["year"], a["city"], a["zip"]), (55, 2_400_000, 2021, "Austin", "78701"))
+        self.assertLess(a["low"], 2_400_000 * 3.43)
+        self.assertGreater(a["high"], 2_400_000 * 3.43)
+        self.assertEqual(got["Taco Place/TX"]["payroll"], 2_400_000)  # a restaurant's second loan was 3.5 months of pay
+        self.assertEqual(got["Taco Place/TX"]["franchise"], "Taco King")
+
+    def test_order_of_the_two_loans_does_not_matter(self):
+        D.build(self.tmp, self.sba([LOANS[1], LOANS[0]]))
+        a = self.find()["Bright Air/TX"]
+        self.assertEqual((a["jobs"], a["payroll"]), (55, 2_400_000))
+
+    def test_nothing_personal_is_stored(self):
+        self.load()
+        raw = D.path(self.tmp).read_bytes()
+        for word in (b"Jane", b"JANE", b"Female", b"Veteran", b"Unanswered", b"9547507704"):
+            self.assertNotIn(word, raw)
+        self.assertEqual(D.path(self.tmp).stat().st_mode & 0o777, 0o600)
+
+    def test_limits_and_typing_errors_are_marked(self):
+        self.load()
+        got = self.find()
+        big, odd = got["Big & Tall Machining/OH"], got["Typo Heating/TX"]
+        self.assertTrue(big["capped"])
+        self.assertGreater(big["high"] / big["low"], 7)  # at the loan's upper limit payroll may be much higher
+        self.assertTrue(odd["odd"])
+        self.assertIsNone(got["Old Code/TX"]["low"])
+
+    def test_the_wrong_file_and_a_stop_leave_the_old_directory_alone(self):
+        self.load()
+        bad = self.tmp / "bad.csv"
+        bad.write_text("a,b\n1,2\n")
+        with self.assertRaisesRegex(ValueError, "columns are missing"):
+            D.build(self.tmp, bad)
+        with self.assertRaises(Cancelled):
+            D.build(self.tmp, self.sba(), stop=lambda: True)
+        self.assertEqual(len(self.find()), 8)
+        self.assertFalse(D.path(self.tmp).with_suffix(".new").exists())
+
+    def test_load_finds_the_current_file_and_cleans_up(self):
+        url = "https://data.sba.gov/sites/default/files/2026-07/public_150k_plus_260630.csv"
+        old = self.tmp / "public_150k_plus_250101.csv.part"
+        old.write_text("x")
+
+        def save(u, dest, log=None):
+            self.assertEqual(u, url)
+            dest.write_bytes(self.sba().read_bytes())
+        with mock.patch.object(self.levi.http, "get", return_value=(200, f'<a href="{url}">x</a>')), mock.patch.object(self.levi.http, "save", save):
+            self.assertEqual(D.load(self.levi)["firms"], 8)
+        self.assertEqual(list(self.tmp.glob("public_150k*")), [])
+        with mock.patch.object(self.levi.http, "get", return_value=(200, "moved")), self.assertRaisesRegex(RuntimeError, "did not list"):
+            D.load(self.levi)
+
+
+class SearchTests(DirectoryCase):
+    def test_filters(self):
+        self.load()
+        self.assertEqual(set(self.find(naics="238", state="tx", min_jobs="50", max_jobs="100")), {"Bright Air/TX", "Clear Pipes/TX"})
+        self.assertEqual(set(self.find(name="air bright")), {"Bright Air/TX", "Bright Air/OK"})
+        self.assertEqual(set(self.find(city="dal")), {"Clear Pipes/TX"})
+        self.assertEqual(set(self.find(franchise="only")), {"Taco Place/TX"})
+        self.assertEqual(set(self.find(naics="2382|3327", min_revenue="20000000")), {"Big & Tall Machining/OH", "Clear Pipes/TX"})
+        for bad in ({"naics": "1;DROP"}, {"state": "ZZ"}, {"min_jobs": "-1"}, {"min_jobs": "nan"}):
+            with self.assertRaises(ValueError):
+                D.clean(bad)
+
+    def test_the_shape_of_a_market(self):
+        self.load()
+        s = D.sizes(self.tmp, D.clean({"naics": "238220"}))
+        self.assertEqual({r["size"]: r["n"] for r in s["sizes"]}, {"20 to 49": 1, "50 to 99": 2, "250 and more": 1})
+        self.assertEqual(s["census_firms_20_to_499"], 9506)
+        self.assertIsNone(D.sizes(self.tmp, D.clean({"naics": "238220", "state": "TX"}))["census_firms_20_to_499"])  # the count is for the whole US
+
+    def test_industries_from_everyday_words(self):
+        for said, code in (("hvac", "238220"), ("vets", "541940"), ("machine shops", "33271"), ("5617", "5617"), ("HVAC companies", "238220")):
+            self.assertEqual(D.industries(said)[0]["code"], code, said)
+        self.assertEqual(D.industries("zzzz"), [])
+        self.assertTrue(set(D.WORDS.values()) <= set(D.naics()))
+        self.assertEqual(D.industry("33")["title"], "Manufacturing")
+
+    def test_without_a_directory(self):
+        self.assertIsNone(D.about(self.tmp))
+        with self.assertRaisesRegex(ValueError, "Load it first"):
+            D.search(self.tmp, {})
+
+
+class AddTests(DirectoryCase):
+    def test_add_scores_and_keeps_namesakes_apart(self):
+        self.load()
+        rows = self.find()
+        r = D.add(self.levi, [rows["Bright Air/TX"]["id"], rows["Bright Air/OK"]["id"]], "hvac texas")
+        self.assertEqual(len(r["added"]), 2)
+        a, b = (self.db.company(i) for i in r["added"])
+        self.assertEqual((a["name"], b["name"]), ("Bright Air", "Bright Air (Tulsa, OK)"))
+        fin = self.levi.financials(a["id"])
+        self.assertEqual([m["method"] for m in fin["methods"]], ["payroll"])
+        self.assertLessEqual(fin["confidence"], 0.4)
+        self.assertEqual(self.levi.dossier(a["id"])["profile"]["directory"]["url"], D.PAGE)
+        again = D.add(self.levi, [rows["Bright Air/OK"]["id"]], "hvac texas")
+        self.assertEqual((again["added"], again["tracked"]), ([], [b["id"]]))
+        with self.assertRaisesRegex(ValueError, "has changed"):
+            D.add(self.levi, [999], "x")
+
+    def test_match_needs_the_state_and_only_one_candidate(self):
+        self.load()
+        cid = self.co("Clear Pipes", state="TX")
+        for name, kw in (("Bright Air", {}), ("Big & Tall Machining", {"state": "TX"}), ("Taco Place", {"state": "TX", "model": "franchisor"})):
+            self.co(name, **kw)
+        self.assertEqual(D.match(self.levi), ["Clear Pipes"])
+        self.assertIn("payroll", [m["method"] for m in self.levi.financials(cid)["methods"]])
+
+
+class WebTests(ServerCase, DirectoryCase):
+    public = "https://levi.fund.test"
+
+    def test_browse_and_add(self):
+        self.person("admin")
+        viewer, analyst = self.person("viewer"), self.person("analyst")
+        self.assertEqual(self.req("GET", "/api/directory", cookie=viewer), (200, {"loaded": None}))
+        self.load()
+        code, r = self.req("GET", "/api/directory?naics=238220&state=TX", cookie=viewer)
+        self.assertEqual((code, r["total"], r["industries"][0]["code"]), (200, 3, "238220"))
+        ids = [x["id"] for x in r["rows"] if x["name"] == "Bright Air"]
+        self.assertEqual(self.req("POST", "/api/directory/add", {"ids": ids, "thesis": "HVAC Texas"}, viewer)[0], 403)
+        code, r = self.req("POST", "/api/directory/add", {"ids": ids, "thesis": "HVAC Texas"}, analyst)
+        self.assertEqual((code, r["added"]), (200, 1))
+        self.assertEqual(self.req("GET", f"/api/board?thesis={r['thesis']}", cookie=viewer)[1]["total"], 1)
+        rows = {x["name"] + x["state"]: x["tracked"] for x in self.req("GET", "/api/directory", cookie=viewer)[1]["rows"]}
+        self.assertTrue(rows["Bright AirTX"])
+        self.assertIsNone(rows["Bright AirOK"])  # another company of that name
+        for bad in ({"ids": ids}, {"ids": ["1 OR 1"], "thesis": "x"}, {"ids": [], "thesis": "x"}):
+            self.assertEqual(self.req("POST", "/api/directory/add", bad, analyst)[0], 400, bad)
+        self.assertEqual(self.req("GET", "/api/directory?naics=abc", cookie=viewer)[0], 400)
+        self.assertEqual(self.req("GET", "/api/directory/industries?q=dentist", cookie=viewer)[1]["industries"][0]["code"], "621210")
+
+
+class SiteTests(Case):
+    PAGE = "<title>Bright Air | Austin</title><p>Call Bright Air today. 1 Main St, Austin, TX 78701</p>" + "<p>We fix air conditioners.</p>" * 3
+
+    def http(self, pages):
+        return mock.Mock(get=lambda url, **kw: (200, pages[url]) if url in pages else (404, ""))
+
+    def test_believes_only_a_page_that_names_company_and_place(self):
+        web = self.http({"https://www.brightair.com/": self.PAGE})
+        self.assertEqual(sites.find(web, "Bright Air LLC", "Austin", "TX", "78701")[0], "https://www.brightair.com/")
+        self.assertIsNone(sites.find(web, "Bright Air LLC", "Tulsa", "OK", "74103"))  # a namesake
+        self.assertIsNone(sites.find(web, "Brighta Ir", "Austin", "TX", "78701"))
+        sale = self.http({"https://www.brightair.com/": "<title>brightair.com</title>This domain is for sale. Bright Air Austin, TX 78701"})
+        self.assertIsNone(sites.find(sale, "Bright Air", "Austin", "TX", "78701"))
+
+    def test_the_contact_page_may_hold_the_address(self):
+        web = self.http({"https://www.brightair.com/": "<title>Bright Air</title>Welcome", "https://www.brightair.com/contact": self.PAGE})
+        self.assertIn("78701", sites.find(web, "Bright Air", "Austin", "TX", "78701")[1])
+
+    def test_addresses_stay_well_formed_and_few(self):
+        for name in ("K&S Heating and Air Conditioning Services LLC", "A/B Co. #4", "O'Brien & Sons (Dallas, TX)", "Caf\xe9 Azul"):
+            made = sites.guesses(name, "TX")
+            self.assertLessEqual(len(made), 8)
+            for u in made:
+                self.assertRegex(u, r"^https://www\.[a-z0-9-]+\.com/$")
+
+    def test_run_fills_only_missing_websites(self):
+        a, b = self.co("Bright Air", city="Austin", state="TX"), self.co("Clear Pipes", city="Austin", state="TX", website="https://clear.example")
+        self.levi.http = self.http({"https://www.brightair.com/": self.PAGE})
+        r = sites.run(self.levi, [self.db.company(a), self.db.company(b)])
+        self.assertEqual((r["asked"], [f["id"] for f in r["found"]]), (1, [a]))
+        self.assertEqual(self.db.company(a)["website"], "https://www.brightair.com/")
+        self.assertIn("Bright Air", jobs.KINDS["sites"][3](self.levi, {"company": b}) + sites.to_text(r))
+
+
+class SaveTests(Case):
+    """Large downloads: broken connections resume, a changed file starts over."""
+
+    def serve(self, body, etag='"one"', break_at=None, ranges=True):
+        asked = self.asked = []
+        state = {"break": break_at}
+
+        class S(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/robots.txt":
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                r = self.headers.get("Range")
+                asked.append(r)
+                at = int(r[6:-1]) if r and ranges and self.headers.get("If-Range") == etag else 0
+                self.send_response(206 if at else 200)
+                self.send_header("Content-Length", str(len(body) - at))
+                self.send_header("ETag", etag)
+                self.end_headers()
+                stop, state["break"] = state["break"], None
+                try:
+                    self.wfile.write(body[at:stop] if stop else body[at:])
+                except ConnectionError:
+                    pass  # the reader had enough
+
+            def log_message(self, *a):
+                pass
+        srv = HTTPServer(("127.0.0.1", 0), S)
+        threading.Thread(target=srv.serve_forever, args=(0.02,), daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_port}/f.csv"
+
+    def setUp(self):
+        super().setUp()
+        import urllib.request
+        for p in (mock.patch.object(H, "_open", urllib.request.build_opener(urllib.request.ProxyHandler({})).open), mock.patch.object(H, "MIN_GAP_SECONDS", 0)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.dest = self.tmp / "f.csv"
+
+    def test_resumes_after_a_break(self):
+        body = bytes(range(256)) * 20_000
+        url = self.serve(body, break_at=2_000_000)
+        self.levi.http.save(url, self.dest)
+        self.assertEqual(self.dest.read_bytes(), body)
+        self.assertIsNone(self.asked[0])
+        self.assertRegex(self.asked[1], r"^bytes=[1-9]\d+-$")
+        self.assertEqual([p.name for p in self.tmp.glob("f.csv*")], ["f.csv"])
+
+    def test_a_changed_file_is_not_joined_to_the_old_half(self):
+        url = self.serve(b"new" * 1000, etag='"two"')
+        (self.tmp / "f.csv.part").write_bytes(b"old" * 10)
+        (self.tmp / "f.csv.tag").write_text('"one"')
+        self.levi.http.save(url, self.dest)
+        self.assertEqual(self.dest.read_bytes(), b"new" * 1000)
+
+    def test_stop_keeps_what_it_has_and_size_is_limited(self):
+        url = self.serve(b"x" * 3_000_000)
+        self.levi.http.stop = threading.Event()
+        self.levi.http.stop.set()
+        with self.assertRaises(Cancelled):
+            self.levi.http.save(url, self.dest)
+        self.levi.http.stop = None
+        with self.assertRaisesRegex(RuntimeError, "larger than expected"):
+            self.levi.http.save(url, self.dest, limit=1_000_000)
+        self.assertFalse(self.dest.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

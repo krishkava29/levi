@@ -156,6 +156,14 @@ dialog .end{display:flex;gap:8px;justify-content:flex-end;margin-top:6px}
 .menu>div>button:hover,.menu>div>a:hover{background:var(--hover)}
 #say{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--panel);padding:9px 16px;border-radius:8px;z-index:50;max-width:min(560px,calc(100vw - 24px))}
 
+.board.plain tbody tr{cursor:default} .board.plain span.name{cursor:text} .board.plain span.name:hover{text-decoration:none} .board .num{text-align:right}
+.filters.first{margin-top:14px} .typed{position:relative;display:block} .typed input{width:100%}
+.suggest{position:absolute;z-index:20;top:calc(100% + 4px);left:0;width:max(100%,340px);max-width:88vw;max-height:320px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px;box-shadow:0 8px 24px rgb(0 0 0/.14)}
+.suggest button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:5px;padding:7px 10px;cursor:pointer;color:var(--ink)} .suggest button:hover,.suggest button:focus{background:var(--hover)}
+.market{display:grid;grid-template-columns:minmax(180px,1fr) minmax(280px,1.4fr) minmax(220px,1.4fr);gap:14px 32px;padding:14px 0 16px} .market p{margin:0 0 4px} .market .big{font-size:30px;font-weight:650;line-height:1.1}
+.sizes caption{text-align:left;color:var(--ink2);padding-bottom:4px} .sizes th{width:1%;padding:2px 12px 2px 0;font-weight:400} .sizes td{padding:2px 0} .sizes td.num{width:1%;padding-left:12px;text-align:right}
+.where .chip{padding:2px 9px;cursor:pointer;color:var(--ink)} .where .chip:hover{background:var(--hover)} .about{max-width:80ch;padding:14px 0}
+@media (max-width:900px){.market{grid-template-columns:1fr}}
 @media (max-width:1700px){.body.open .hide-m{display:none}}
 @media (max-width:1500px){.body.open{grid-template-columns:minmax(0,1fr) minmax(430px,44%)} .body.open #side{display:none}}
 @media (max-width:900px){

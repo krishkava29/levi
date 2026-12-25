@@ -32,6 +32,10 @@ Writes are `POST` with a JSON body. Errors come as `{"error": "<what to do>"}`: 
 
 Revenue is always an **estimate** with a range and a confidence. Keep them together when you pass the numbers on.
 
+`/api/directory` searches the US company directory, tracked or not: `naics` (codes separated by `|`), `state`, `city`, `name`,
+`min_jobs`, `max_jobs`, `min_revenue`, `max_revenue`, `franchise` (`only` or `none`), `sort` (`revenue`, `jobs`, `payroll`, `name`)
+and `page`. `loaded` is null until someone loads it. `/api/directory/industries?q=hvac` turns words into codes.
+
 ## Write
 
 | `POST` | Body |
@@ -43,9 +47,10 @@ Revenue is always an **estimate** with a range and a confidence. Keep them toget
 | `/api/company/edit` | `id` and the fields to change |
 | `/api/company/not-sold` | `id`, `reason` |
 | `/api/company/delete` | `id` (admins) |
+| `/api/directory/add` | `ids` (up to 500, from `/api/directory`), `thesis` |
 | `/api/import` | `csv` (the text), `source`, `url`, `thesis`; `crm: true` for companies you already have |
 | `/api/views/save`, `/seen`, `/delete` | `name`, `filters`; `id`; `id` |
-| `/api/jobs/add` | `kind` and `params`: `run` (`thesis`, `enrich_top`, `memo_top`, `max_calls`), `watch` (`thesis`), `enrich` and `memo` (`company`), `fill` (`company` or `top`), `owner` (`company` or `top`, `ai`), `register` (`sector`, `state`, `least`, `top`), `hubspot` (`company`, or none for all), `backup` (admins) |
+| `/api/jobs/add` | `kind` and `params`: `run` (`thesis`, `enrich_top`, `memo_top`, `max_calls`), `watch` (`thesis`), `enrich` and `memo` (`company`), `fill` (`company` or `top`), `owner` (`company` or `top`, `ai`), `register` (`sector`, `state`, `least`, `top`), `directory` (nothing), `sites` (`company`, or `thesis` and `top`), `hubspot` (`company`, or none for all), `backup` (admins) |
 | `/api/jobs/stop` | `id` |
 
 There is no webhook out. Poll `/api/views` or `/api/digest`, or use the CSV formats.

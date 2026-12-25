@@ -32,6 +32,9 @@
   levi serve                          the web app, on this computer (--public-url for a team: docs/DEPLOY.md)
   levi user add <email> --role admin  accounts for the web app (also: list, reset, off, on)
   levi register dental TX             multi-location groups from the US health-provider register (free, no AI)
+  levi directory --load               download the US company directory, about 700,000 firms (free, once)
+  levi directory hvac --state TX --min-people 30 --max-people 150 [--add "hvac texas"]
+  levi sites --thesis "hvac texas"    find the missing websites (free, no AI)
   levi hubspot                        read HubSpot's companies, add the ones in your pipeline (HUBSPOT_TOKEN)
   levi backup <file>                  a safe copy of the database, even while Levi runs (restore puts one back)
   levi mcp                            MCP server, so Claude, Codex or any assistant can use Levi
@@ -489,6 +492,39 @@ def cmd_register(a):
         sys.exit(str(e))
 
 
+def cmd_directory(a):
+    from . import directory as DR
+    levi = _levi(a)
+    try:
+        if a.load is not None:
+            print(f"{DR.load(levi, a.load or None)['firms']:,} companies are ready to search.")
+            known = DR.match(levi)
+            print(f"{len(known)} you already track got their payroll record." if known else "None of the companies you track is in it under the same name and state.")
+            return
+        codes = []
+        if a.industry:
+            found = DR.industries(a.industry)
+            if not found:
+                sys.exit("No industry of that name. Try another word, or a NAICS code.")
+            codes = [found[0]["code"]]
+            print(f"Industry: {found[0]['title']} ({codes[0]})" + (". Others: " + "; ".join(f"{i['title']} ({i['code']})" for i in found[1:6]) if found[1:] else ""))
+        f = DR.clean({"naics": "|".join(codes), "state": a.state, "name": a.name, "city": a.city, "min_jobs": a.min_people, "max_jobs": a.max_people,
+                      "min_revenue": a.min_revenue, "max_revenue": a.max_revenue, "franchise": "none" if a.no_franchise else None})
+        r = DR.search(levi.s.home, f, a.sort, 1, a.top)
+        print(DR.to_text(r, DR.sizes(levi.s.home, f)))
+        if a.add:
+            got = DR.add(levi, [x["id"] for x in r["rows"]], a.add)
+            print(f"{len(got['added'])} added to '{a.add}', {len(got['tracked'])} already tracked.")
+    except (ValueError, RuntimeError, OSError) as e:
+        sys.exit(str(e))
+
+
+def cmd_sites(a):
+    from . import sites
+    levi = _levi(a)
+    print(sites.to_text(sites.run(levi, [levi.db.company(r["id"]) for r in levi.db.leaderboard(a.thesis, limit=a.top, include_passed=False)])))
+
+
 def cmd_hubspot(a):
     from . import hubspot
     try:
@@ -614,6 +650,11 @@ def main(argv=None):
     add("backup", cmd_backup, (["file"], {}))
     add("register", cmd_register, (["sector"], {}), (["state"], {}), (["--least"], {"type": int, "default": 2}),
         (["--top"], {"type": int, "default": 200}), (["--thesis"], {}))
+    add("directory", cmd_directory, (["industry"], {"nargs": "?"}), (["--load"], {"nargs": "?", "const": "", "metavar": "FILE"}), (["--state"], {}),
+        (["--city"], {}), (["--name"], {}), (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--min-revenue"], {"type": float}),
+        (["--max-revenue"], {"type": float}), (["--no-franchise"], {"action": "store_true"}), (["--sort"], {"choices": ["revenue", "jobs", "payroll", "name"], "default": "revenue"}),
+        (["--top"], {"type": int, "default": 25}), (["--add"], {"metavar": "THESIS"}))
+    add("sites", cmd_sites, (["--thesis"], {}), (["--top"], {"type": int, "default": 200}))
     add("hubspot", cmd_hubspot)
     add("restore", cmd_restore, (["file"], {}))
     add("mcp", cmd_mcp, (["--allow-llm"], {"action": "store_true", "help": "expose tools that spend your LLM budget"}))

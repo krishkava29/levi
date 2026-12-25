@@ -37,6 +37,8 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 | Do all of this in a browser, alone or as a team | `levi serve`, see below |
 | Know why a company scores as it does, and which missing fact matters most | `levi explain "Branch Basics"` |
 | Look up the missing facts that matter most | `levi fill --plan` to see the questions, then `levi fill --top 20` (about one LLM call per company) |
+| Search about 700,000 US companies by industry, state and size, free and without AI | `levi directory --load` once, then `levi directory hvac --state TX --min-people 30`, add `--add "hvac texas"` to track them |
+| Find missing websites, free | `levi sites --thesis "hvac texas"` |
 | Find health-care groups with several locations, free and without AI | `levi register dental TX --least 4` |
 | Keep HubSpot in step | `levi hubspot` (needs `HUBSPOT_TOKEN`) |
 | Put companies side by side | `levi compare "Summer Moon Coffee" "Ziggi's Coffee"` |
@@ -56,6 +58,20 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 companies where they matter most. The model must give a page and a word-for-word quote. Levi then opens the page itself,
 and scores the fact only if the quote is there, contains the number and is recent enough. Anything else is listed under
 "not scored" with the reason and link, for you to check. This proves the page says it, not that the page is right.
+
+**The company directory.** `levi directory --load`, or the Directory page in the browser, downloads the US government's public
+list of pandemic payroll loans over $150,000 (about 450 MB, once) and turns it into about 690,000 searchable companies with
+their industry, place, headcount and payroll. What to know before you rely on it:
+
+- It is from 2020-21. Some companies have since closed or been sold, and firms that took no such loan are missing.
+- Revenue is estimated from payroll and what Census says that industry takes in per payroll dollar. Against 197 listed
+  companies with $5M to $100M in revenue, the true figure was inside Levi's range for 70%. The width of the range was set on
+  these same companies, so expect somewhat worse on private firms (`tools/check_revenue.py` repeats the check).
+- The industry is what the borrower wrote on the form, and a few headcounts are typing errors. Levi marks the obvious ones.
+- It holds no contacts. Sole proprietors, and the owners' race, sex and veteran status that the file includes, are never stored.
+
+`levi sites` then looks for missing websites by trying addresses the name suggests. It accepts one only if the page names the
+company and its place, so it finds few: 20 of 120 in our test. The rest need a person or an AI search.
 
 **Already sold?** Many companies still call themselves family-owned after a sale. `levi owner` checks the brand lists and
 press releases of 17 buyers (`levi/buyers.toml`, mostly home services), then the company's homepage, then does one AI search
