@@ -118,7 +118,7 @@ class Api:
         return r | directory.sizes(home, f) | {"loaded": about, "industries": [{"code": c, "title": n["title"]} for c, n in zip(f.get("naics", []), names) if n]}
 
     def industries(self, q, user):
-        return {"industries": directory.industries(q.get("q") or "")}
+        return {"industries": directory.industries(q.get("q") or ""), "meant": directory.understand(q.get("q") or "")}
 
     def directory_add(self, b, user):
         ids, thesis = b.get("ids"), jobs.plain_text(b.get("thesis") or "")

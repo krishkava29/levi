@@ -34,7 +34,8 @@ Revenue is always an **estimate** with a range and a confidence. Keep them toget
 
 `/api/directory` searches the US company directory, tracked or not: `naics` (codes separated by `|`), `state`, `city`, `name`,
 `min_jobs`, `max_jobs`, `min_revenue`, `max_revenue`, `franchise` (`only` or `none`), `sort` (`revenue`, `jobs`, `payroll`, `name`)
-and `page`. `loaded` is null until someone loads it. `/api/directory/industries?q=hvac` turns words into codes.
+and `page`. `loaded` is null until someone loads it. `/api/directory/industries?q=hvac` turns words into codes; its `meant`
+reads a whole phrase, such as "hvac in Austin, TX", as `industry`, `state`, `city` and `name`.
 
 ## Write
 

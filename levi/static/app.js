@@ -16,6 +16,14 @@ function el(tag, attrs, ...kids) {
   if (attrs && "value" in attrs && attrs.value != null) n.value = attrs.value; // a select needs its options first
   return n;
 }
+const NS = "http://www.w3.org/2000/svg";
+const ICONS = {home: "M2.5 7.2 8 2.6l5.5 4.6v6.3h-11z", targets: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11M8 6.2a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6", directory: "M3 13.5v-11h6.5v11M9.5 6.5H13v7M1.8 13.5h12.4M5.2 5.3h2M5.2 8h2M5.2 10.7h2",
+  pipeline: "M2.5 2.8h2.8v10.4H2.5zM6.6 2.8h2.8v6.6H6.6zM10.7 2.8h2.8v8.4h-2.8z", activity: "M1.6 8.2h2.9l2-5 3 9.8 2-4.8h2.9", settings: "M2 4.7h6.4M12 4.7h2M2 11.3h2M7.600 11.3H14M10.2 3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4M5.800 9.600a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4",
+  search: "M7 2.700a4.300 4.300 0 1 0 0 8.600 4.300 4.300 0 0 0 0-8.600M10.200 10.200l3.300 3.300", plus: "M8 3v10M3 8h10", close: "M4 4l8 8M12 4l-8 8", filter: "M2.500 4h11M4.500 8h7M6.500 12h3", down: "M8 2.500v8M4.700 7.300 8 10.600l3.300-3.300M3 13.500h10",
+  view: "M4.200 2.500h7.600v11L8 10.700l-3.800 2.800z", tag: "M2.500 2.500h5.200l5.800 5.800-5.200 5.200-5.800-5.800zM5.300 5.300h.01", go: "M8 13V3M4 7l4-4 4 4", person: "M8 2.700a2.600 2.600 0 1 0 0 5.200 2.600 2.600 0 0 0 0-5.200M2.900 13.500c.5-2.500 2.500-3.900 5.100-3.900s4.600 1.400 5.100 3.900", more: "M3.500 8h.01M8 8h.01M12.500 8h.01", web: "M8 2.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11M2.500 8h11M8 2.500c3.200 3.300 3.200 7.700 0 11-3.200-3.300-3.200-7.700 0-11", list: "M2.500 4h11M2.500 8h11M2.500 12h11"};
+function icon(name) { const n = document.createElementNS(NS, "svg"), p = document.createElementNS(NS, "path"); n.setAttribute("viewBox", "0 0 16 16"); n.setAttribute("class", "ic"); n.setAttribute("aria-hidden", "true"); p.setAttribute("d", ICONS[name]); n.append(p); return n; }
+const face = name => el("span", {class: "face", "aria-hidden": "true", "data-hue": [...String(name)].reduce((a, c) => a + c.charCodeAt(0), 0) % 6}, (String(name).match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase());
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform), CMD = MAC ? "⌘K" : "Ctrl K";
 const link = (t, u) => /^https?:\/\//i.test(u || "") ? el("a", {href: u, target: "_blank", rel: "noopener noreferrer"}, t) : t;
 const usd = v => v == null ? "n/a" : v >= 1e9 ? "$" + (v / 1e9).toFixed(1) + "B" : v >= 1e6 ? "$" + (v / 1e6).toFixed(v >= 1e8 ? 0 : 1) + "M" : "$" + Math.round(v / 1e3) + "k";
 const pct = v => v == null ? "n/a" : Math.round(v * 100) + "%";
@@ -27,16 +35,19 @@ const plural = (n, one, many) => n.toLocaleString() + " " + (n === 1 ? one : man
 const place = c => [c.city, c.state].filter(Boolean).join(", ");
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const S = {me: null, page: "targets", f: {}, board: null, open: null, tab: "overview", detail: null, picked: new Set(), views: [], people: [], jobs: null, showFilters: false, logs: new Set(), fresh: new Set(), marketF: {}};
+const S = {me: null, page: "home", f: {}, board: null, open: null, tab: "overview", detail: null, picked: new Set(), views: [], people: [], jobs: null, showFilters: false, logs: new Set(), fresh: new Set(), marketF: {}};
 const can = role => S.me.roles.indexOf(S.me.user.role) >= S.me.roles.indexOf(role);
 
 /* ---------- talking to the server ---------- */
 let sayTimer;
 function say(text) { const s = $("#say"); s.textContent = text; s.hidden = false; clearTimeout(sayTimer); sayTimer = setTimeout(() => s.hidden = true, Math.max(3500, text.length * 70)); }
 class SignedOut extends Error {}
+let asking = 0;  // a thin line at the top moves while the server is thinking; quick answers never show it
+const busy = n => { asking += n; document.documentElement.toggleAttribute("data-busy", asking > 0); };
 async function api(path, body) {
+  busy(1);
   const r = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {})
-    .catch(() => { throw Error("Levi is not answering. Check your connection, or that `levi serve` is still running."); });
+    .catch(() => { throw Error("Levi is not answering. Check your connection, or that `levi serve` is still running."); }).finally(() => busy(-1));
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && path !== "/api/login") throw new SignedOut(j.error);
   if (!r.ok) throw Object.assign(Error(j.error || "Something went wrong (" + r.status + ")"), {code: j.code, told: r.status < 500});
@@ -62,13 +73,13 @@ function writeHash() {
 }
 function readHash() {
   const [page, q] = location.hash.slice(1).split("?"), p = Object.fromEntries(new URLSearchParams(q || ""));
-  S.page = ["targets", "pipeline", "week", "activity", "settings", "directory"].includes(page) ? page : "targets";
+  S.page = ["home", "targets", "pipeline", "activity", "settings", "directory"].includes(page) ? page : "home";
   S.open = +p.company || null; delete p.company;
   for (const k of ["status", "state", "thesis", "tag", "ownership"]) if (p[k]) p[k] = p[k].split("|");
   S.f = p;
 }
 const query = (extra = {}) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries({...S.f, ...extra})) if (v !== "" && v != null && v !== false) p.set(k, Array.isArray(v) ? v.join("|") : v === true ? 1 : v); return p.toString(); };
-const go = guard(async (page, f) => { S.page = page; if (f) S.f = f; S.open = null; S.picked.clear(); writeHash(); await load(); $("#list").scrollTop = 0; });
+const go = guard(async (page, f) => { S.page = page; if (f) S.f = f; S.open = null; S.picked.clear(); writeHash(); mark(); await load(); $("#list").scrollTop = 0; });
 const refine = guard(async change => { S.f = {...S.f, page: null, ...change}; writeHash(); await load(); });
 
 /* ---------- small pieces ---------- */
@@ -77,8 +88,8 @@ const field = (label, input) => el("label", {class: "field"}, label, input);
 const option = (value, text, selected) => el("option", {value, selected}, text ?? cap(value));
 const flags = r => [S.fresh.has(r.id) && el("span", {class: "tag new"}, "New here"), r.warning && el("span", {class: "flag"}, r.warning), r.in_crm && el("span", {class: "flag"}, "In CRM: " + r.in_crm), (r.tags || []).map(t => el("span", {class: "tag"}, t))];
 function statusPick(id, current, name) {
-  return el("select", {"aria-label": "Status of " + name, disabled: !can("analyst"), onclick: e => e.stopPropagation(), value: current,
-    onchange: guard(async e => { await api("/api/status", {id, state: e.target.value}); say(name + " is now " + e.target.value); await load(); })}, S.me.statuses.map(s => option(s)));
+  return el("span", {class: "status", "data-s": current, onclick: e => e.stopPropagation()}, el("select", {"aria-label": "Status of " + name, disabled: !can("analyst"), onclick: e => e.stopPropagation(), value: current,
+    onchange: guard(async e => { await api("/api/status", {id, state: e.target.value}); say(name + " is now " + e.target.value); await load(); })}, S.me.statuses.map(s => option(s))));
 }
 function dialog(title, intro, ...content) {
   const d = el("dialog", {"aria-label": title, onclose: () => d.remove(), onclick: e => { if (e.target === d) d.close(); }}, el("h2", {}, title), intro && el("p", {class: "soft"}, intro), content);
@@ -94,7 +105,7 @@ function secretBox(title, text, secret) {
     el("button", {class: "btn quiet", onclick: act(async () => { await navigator.clipboard.writeText(secret); say("Copied"); })}, "Copy"), el("button", {class: "btn", onclick: closing}, "Done")));
 }
 function menu(label, items, cls = "btn quiet") {
-  const box = el("div", {hidden: true}, items), b = el("button", {class: cls, "aria-haspopup": "true", "aria-expanded": "false"}, label), m = el("div", {class: "menu"}, b, box);
+  const box = el("div", {hidden: true}, items), b = el("button", {class: cls, "aria-haspopup": "true", "aria-expanded": "false", "aria-label": cls.includes("icon") ? "More" : null}, label), m = el("div", {class: "menu"}, b, box);
   const set = open => { box.hidden = !open; b.setAttribute("aria-expanded", String(open)); };
   b.addEventListener("click", () => set(box.hidden));
   m.addEventListener("keydown", e => { if (e.key === "Escape" && !box.hidden) { e.stopPropagation(); set(false); b.focus(); } });
@@ -111,8 +122,8 @@ async function signIn(message) {
   const back = new URLSearchParams(location.search).get("signin"); if (back) history.replaceState(null, "", "/" + location.hash);
   const single = how.sso && el("a", {class: "btn", href: "/sso/start"}, "Sign in with your work account");
   const came = back && el("p", {class: "bad", role: "alert", style: {margin: "0 0 14px"}}, back === "unknown" ? "Your work account is fine, but nobody has added it here. Ask an admin." : "That did not work. Try again, or ask whoever runs Levi to look at its log.");
-  if (!message && !how.password) return $("#app").replaceChildren(el("main", {class: "signin"}, el("h1", {}, "Levi"), came, single));
-  $("#app").replaceChildren(el("main", {class: "signin"}, el("h1", {}, "Levi"), came,
+  if (!message && !how.password) return $("#app").replaceChildren(el("main", {class: "signin"}, el("img", {src: "/icon.svg", alt: "", width: 36, height: 36}), el("h1", {}, "Levi"), came, single));
+  $("#app").replaceChildren(el("main", {class: "signin"}, el("img", {src: "/icon.svg", alt: "", width: 36, height: 36}), el("h1", {}, "Levi"), came,
     message ? el("p", {class: "notice"}, message) : el("form", {onsubmit: submit(async (v, form) => {
       const note = form.querySelector("[role=alert]"); note.textContent = "";
       try { S.me = await api("/api/login", v); } catch (e) { if (e.code) { form.querySelector("[data-code]").hidden = false; note.textContent = e.message; form.code.value = ""; form.code.focus(); return; } note.textContent = e.message; form.password.value = ""; form.password.focus(); return; }
@@ -130,7 +141,7 @@ const passwordForm = done => el("form", {onsubmit: submit(async (v, form) => {
   field("New password, at least 12 characters", el("input", {name: "new", type: "password", required: true, minlength: 12, autocomplete: "new-password"})),
   field("New password again", el("input", {name: "again", type: "password", required: true, autocomplete: "new-password"})), el("div", {}, el("button", {class: "btn"}, "Change password")));
 function firstPassword() {
-  $("#app").replaceChildren(el("main", {class: "signin"}, el("h1", {}, "Levi"), el("p", {style: {marginBottom: "16px"}}, "Welcome, " + S.me.user.name + ". Choose your own password to finish setting up."),
+  $("#app").replaceChildren(el("main", {class: "signin"}, el("img", {src: "/icon.svg", alt: "", width: 36, height: 36}), el("h1", {}, "Levi"), el("p", {style: {marginBottom: "16px"}}, "Welcome, " + S.me.user.name + ". Choose your own password to finish setting up."),
     passwordForm(guard(async () => { S.me = await api("/api/me"); await start(); }))));
 }
 
@@ -144,19 +155,84 @@ async function twoFactorForm(done) {
 const recovery = (codes, done) => dialog("Keep these recovery codes", "Each signs you in once if you lose your phone. They are shown only now. Store them away from the phone.", el("pre", {class: "secret", style: {margin: "14px 0"}}, codes.join("\n")), el("div", {class: "end"}, el("button", {class: "btn", onclick: guard(async e => { closing(e); await done(); })}, "I have saved them")));
 async function firstTwoFactor() {
   const form = await twoFactorForm(codes => recovery(codes, async () => { S.me = await api("/api/me"); await start(); }));
-  $("#app").replaceChildren(el("main", {class: "signin"}, el("h1", {}, "Levi"), el("p", {style: {marginBottom: "16px"}}, "Your team requires a second step at sign-in."), form));
+  $("#app").replaceChildren(el("main", {class: "signin"}, el("img", {src: "/icon.svg", alt: "", width: 36, height: 36}), el("h1", {}, "Levi"), el("p", {style: {marginBottom: "16px"}}, "Your team requires a second step at sign-in."), form));
 }
 
 /* ---------- the frame ---------- */
+const PAGES = [["home", "Home"], ["targets", "Targets"], ["directory", "Directory"], ["pipeline", "Pipeline"], ["activity", "Activity"]];
+const visit = k => { document.documentElement.removeAttribute("data-nav"); return go(k, k === S.page ? {} : k === "directory" ? S.marketF : ["targets", "pipeline"].includes(k) && ["targets", "pipeline"].includes(S.page) ? S.f : {}); };
+const signOut = guard(async () => { await api("/api/logout", {}); signIn(); });
+const ADD = () => [["One company", addCompany], ["Groups from the health-care register", searchRegister], ["A list (CSV)", () => importList(false)], ["Companies already in our CRM", () => importList(true)]];
 function frame() {
-  const pages = [["targets", "Targets"], ["directory", "Directory"], ["pipeline", "Pipeline"], ["week", "This week"], ["activity", "Activity"]];
-  $("#app").replaceChildren(el("div", {class: "shell"}, el("header", {}, el("h1", {}, "Levi"),
-    el("nav", {"aria-label": "Pages"}, pages.map(([k, t]) => el("button", {"data-page": k, onclick: () => go(k, k === S.page ? {} : k === "directory" ? S.marketF : ["targets", "pipeline"].includes(k) && ["targets", "pipeline"].includes(S.page) ? S.f : {})}, t))),
-    el("div", {class: "right"}, can("analyst") && el("button", {class: "btn", onclick: findCompanies}, "Find companies"),
-      can("analyst") && menu("Add", [el("button", {onclick: addCompany}, "One company"), el("button", {onclick: searchRegister}, "Groups from the health-care register"), el("button", {onclick: () => importList(false)}, "A list (CSV)"), el("button", {onclick: () => importList(true)}, "Companies already in our CRM")]),
-      menu(S.me.user.local ? "Settings" : S.me.user.name, [el("button", {onclick: () => go("settings", {})}, "Settings"),
-        !S.me.user.local && el("button", {onclick: guard(async () => { await api("/api/logout", {}); signIn(); })}, "Sign out")]))),
-    el("div", {class: "body", id: "body"}, el("aside", {id: "side", "aria-label": "Saved views"}), el("main", {id: "list", tabindex: "-1"}), el("aside", {id: "detail", hidden: true, "aria-label": "Company"}))));
+  const u = S.me.user;
+  $("#app").replaceChildren(el("div", {class: "shell"},
+    el("aside", {id: "rail"}, el("div", {class: "brand"}, el("img", {src: "/icon.svg", alt: "", width: 22, height: 22}), "Levi"),
+      el("button", {class: "ask", "aria-label": "Search or jump to", onclick: palette}, icon("search"), el("span", {}, "Search"), el("kbd", {}, CMD)),
+      el("nav", {"aria-label": "Pages"}, PAGES.map(([k, t]) => el("button", {"data-page": k, onclick: () => visit(k)}, icon(k), el("span", {}, t)))),
+      el("div", {id: "side"}),
+      el("div", {class: "me"}, menu([u.local ? icon("settings") : face(u.name), el("span", {}, u.local ? "Settings" : u.name)], [el("button", {onclick: () => visit("settings")}, "Settings"), el("div", {class: "seg", role: "group", "aria-label": "Colours"}, ["system", "light", "dark"].map(t => el("button", {"data-theme": t, "aria-pressed": String(theme() === t), onclick: e => { e.stopPropagation(); setTheme(t); }}, cap(t)))),
+        el("button", {onclick: shortcuts}, "Keyboard shortcuts"), !u.local && el("button", {onclick: signOut}, "Sign out")], "who"))),
+    el("button", {class: "veil", "aria-label": "Close the menu", onclick: () => document.documentElement.removeAttribute("data-nav")}),
+    el("div", {class: "stage"}, el("header", {}, el("button", {class: "btn quiet icon burger", "aria-label": "Menu", onclick: () => document.documentElement.toggleAttribute("data-nav")}, icon("list")), el("h1", {id: "title"}),
+      el("div", {class: "right"}, can("analyst") && menu([icon("plus"), "Add"], ADD().map(([t, f]) => el("button", {onclick: f}, t))), can("analyst") && el("button", {class: "btn", onclick: findCompanies}, "Find companies"))),
+      el("div", {class: "body", id: "body"}, el("main", {id: "list", tabindex: "-1"}), el("aside", {id: "detail", hidden: true, "aria-label": "Company"})))));
+}
+const theme = () => { try { return localStorage.getItem("theme") || "system"; } catch { return "system"; } };
+function setTheme(t) { try { localStorage.setItem("theme", t); } catch { /* private window: it lasts until the page closes */ } document.documentElement.style.colorScheme = t === "system" ? "" : t; document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.theme === t))); }
+if (theme() !== "system") document.documentElement.style.colorScheme = theme();
+function mark() {
+  document.querySelectorAll("nav button").forEach(b => b.dataset.page === S.page ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  $("#title").replaceChildren(S.page === "settings" ? "Settings" : PAGES.find(p => p[0] === S.page)[1]);
+}
+function shortcuts() {
+  dialog("Keyboard shortcuts", null, el("dl", {class: "keys"}, [[CMD, "Search, jump to a page or start something"], ["/", "Search this list"], ["J, K", "Next and previous company"], ["Esc", "Close the company"], ["?", "Show this"]].map(([k, t]) => [el("dt", {}, k.split(", ").map(x => el("kbd", {}, x))), el("dd", {}, t)])), el("div", {class: "end"}, el("button", {class: "btn", onclick: closing}, "Done")));
+}
+
+/* ---------- one box for everything (Ctrl K) ---------- */
+function palette() {
+  if ($("dialog.palette")) return;
+  const analyst = can("analyst"), doing = [...[...PAGES, ["settings", "Settings"]].map(([k, t]) => ["Go to " + t, k, () => visit(k)]),
+    ...(analyst ? [["Find companies with AI", "web", findCompanies], ...ADD().map(([t, f]) => ["Add " + t[0].toLowerCase() + t.slice(1), "plus", f]), ["Check who owns the top 500", "activity", () => startJob("owner", {top: 500}, "Checking who owns the top companies")], ["Refresh signals and news", "activity", () => startJob("watch", {}, "Refreshing signals and news")], ["Find missing websites", "activity", () => startJob("sites", {top: 500}, "Looking for missing websites")]] : []),
+    ["Switch to light colours", "settings", () => setTheme("light")], ["Switch to dark colours", "settings", () => setTheme("dark")], ["Keyboard shortcuts", "settings", shortcuts]];
+  let items = [], at = 0, turn = 0, t;
+  const list = el("div", {role: "listbox", id: "found", "aria-label": "Results"}), box = el("input", {type: "text", role: "combobox", "aria-expanded": "true", "aria-controls": "found", "aria-label": "Search or jump to", placeholder: "Search companies, or type what to do", autocomplete: "off", autofocus: true});
+  const d = el("dialog", {class: "palette", "aria-label": "Search or jump to", onclose: () => d.remove(), onclick: e => { if (e.target === d) d.close(); }}, el("div", {class: "ask-line"}, icon("search"), box, el("kbd", {}, "Esc")), list);
+  const pick = i => { const x = items[i]; if (x) { d.close(); guard(x.run)(); } };
+  const point = i => { at = Math.max(0, Math.min(items.length - 1, i)); list.querySelectorAll("[role=option]").forEach((n, j) => { n.setAttribute("aria-selected", String(j === at)); if (j === at) { n.scrollIntoView({block: "nearest"}); box.setAttribute("aria-activedescendant", n.id); } }); };
+  const show = groups => { items = groups.flatMap(g => g[1]); let i = 0;
+    list.replaceChildren(...groups.filter(g => g[1].length).flatMap(([name, xs]) => [el("p", {class: "group"}, name), ...xs.map(x => { const n = i++; return el("div", {role: "option", id: "opt" + n, onclick: () => pick(n), onpointermove: () => { if (at !== n) point(n); }}, x.face || icon(x.icon), el("span", {class: "what"}, x.text), x.sub && el("span", {class: "soft"}, x.sub)); })])); point(0); };
+  const look = async () => { const q = box.value.trim(), mine = ++turn, low = q.toLowerCase(), act = doing.filter(a => low.split(/\s+/).every(w => a[0].toLowerCase().includes(w))).map(([text, icon, run]) => ({text, icon, run}));
+    if (!q) return show([["Go and do", act]]);
+    const market = {text: `Look for “${q}” in the US directory`, icon: "directory", run: () => ask(q)};
+    if (!list.children.length) show([["Go and do", act], ["Search wider", [market]]]);
+    const b = await api("/api/board?q=" + encodeURIComponent(q)); if (mine !== turn) return;
+    show([["Your companies", b.rows.slice(0, 7).map(r => ({text: r.name, sub: [r.category, place(r)].filter(Boolean).join(" · "), face: face(r.name), run: async () => { if (S.page !== "targets" && S.page !== "pipeline") await visit("targets"); await openCo(r.id); }}))], ["Go and do", act], ["Search wider", [market]]]); };
+  box.addEventListener("input", () => { clearTimeout(t); t = setTimeout(guard(look), 120); });
+  d.addEventListener("keydown", e => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); point(at + (e.key === "ArrowDown" ? 1 : -1)); } if (e.key === "Enter") { e.preventDefault(); pick(at); } });
+  document.body.append(d); d.showModal(); guard(look)();
+}
+/* plain words -> the right place in the directory */
+const ask = guard(async q => { const m = (await api("/api/directory/industries?q=" + encodeURIComponent(q))).meant; await go("directory", {...(m.industry && {naics: m.industry.code}), ...Object.fromEntries(["state", "city", "name"].filter(k => m[k]).map(k => [k, m[k]]))}); });
+
+/* ---------- home ---------- */
+function home() {
+  const d = S.digest, b = S.board, analyst = can("analyst"), n = Object.fromEntries(b.facets.status.map(x => [x.value, x.n])), running = S.jobs.jobs.filter(live);
+  const co = (id, name) => el("button", {class: "name", onclick: () => openCo(id)}, name), tells = Object.entries(d.tells);
+  const sec = (t, items, f, sub) => items.length ? el("section", {class: "panel"}, el("h3", {}, t), sub && el("p", {class: "soft"}, sub), el("ul", {class: "lines"}, items.map(i => el("li", {}, f(i))))) : "";
+  const box = el("textarea", {name: "q", id: "ask", rows: 2, maxlength: 200, required: true, "aria-label": "What kind of company are you looking for?", placeholder: "HVAC companies in Texas", onkeydown: e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); } }});
+  const some = d.follow_ups.length || d.first_calls.length || tells.length || d.movers.length || d.new.length;
+  return el("div", {class: "home"}, el("h2", {}, "What kind of company are you looking for?"),
+    el("form", {class: "composer", onsubmit: submit(async v => { await ask(v.q); })}, box, el("div", {class: "row"}, analyst && S.me.ai && el("button", {type: "button", class: "btn quiet", onclick: () => findCompanies(box.value.trim())}, icon("web"), "Search the web with AI"), el("span", {class: "soft hide-s"}, "Free search of US companies, by industry, state or city"), el("button", {class: "btn send", "aria-label": "Search the directory"}, icon("go")))),
+    el("div", {class: "row tries"}, ["Vet clinics in Florida", "Machine shops in Ohio", "Pest control in Georgia", "IT services in Colorado"].map(t => el("button", {class: "chip", onclick: () => ask(t)}, t))),
+    b.tracked ? el("div", {class: "stats num"}, [["Companies tracked", b.tracked, () => go("targets", {})], ["Contacted", n.contacted || 0, () => go("pipeline", {})], ["In the pipeline", n.pipeline || 0, () => go("pipeline", {})], ["Follow-ups due", d.follow_ups.length, null]].map(([t, v, f]) => el(f ? "button" : "div", {class: "stat", onclick: f}, el("span", {}, t), el("b", {}, v.toLocaleString()))))
+      : analyst && el("section", {class: "panel start"}, el("h3", {}, "Or start with companies you know"), el("div", {class: "row"}, el("button", {class: "btn quiet", onclick: () => importList(false)}, "Import a list"), el("button", {class: "btn quiet", onclick: addCompany}, "Add one company"), el("button", {class: "btn quiet", onclick: searchRegister}, "Search the health-care register"))),
+    running.length > 0 && el("section", {class: "panel"}, el("h3", {}, "Working on it"), el("ul", {class: "lines"}, running.map(j => el("li", {}, el("span", {class: "pulse"}), j.label + (j.about ? ": " + words(j.about) : ""), " ", el("span", {class: "soft"}, STATE[j.status])))), el("button", {class: "link", onclick: () => go("activity", {})}, "See the details")),
+    b.tracked > 0 && [el("h2", {class: "minor"}, "The last 7 days"), el("div", {class: "panels"}, sec("Follow up", d.follow_ups, f => [co(f.id, f.name), " ", el("span", {class: "soft"}, f.why)]),
+      sec("Best first calls", d.first_calls, r => [co(r.id, r.name), el("span", {class: "soft num end"}, r.alpha.toFixed(1)), el("div", {class: "soft"}, r.reasons.join("; "))]),
+      tells.map(([k, items]) => sec(d.kinds[k][0], items, e => [co(e.company_id, e.name), " ", link(e.title, e.url), " ", el("span", {class: "soft"}, day(e.ts))], d.kinds[k][1])),
+      sec("Movers", d.movers, m => [co(m.id, m.name), " ", el("span", {class: "num"}, (m.delta > 0 ? "up " : "down ") + Math.abs(m.delta) + " to " + m.alpha), " ", m.warning && el("span", {class: "flag"}, cap(m.warning))]),
+      sec("New this week", d.new, r => [co(r.id, r.name), el("span", {class: "soft num end"}, r.alpha.toFixed(1))])),
+      el("p", {class: "soft foot"}, tells.length ? "Headlines are sorted by rules and can be misread. Open the link before acting on one." : [some ? "No news or hiring signals this week. " : "Nothing new this week. ", analyst && el("button", {class: "link", onclick: act(() => startJob("watch", {}, "Checking every company for news"))}, "Check for fresh ones now")])]);
 }
 
 /* ---------- directory: the whole market, before anyone tracks it ---------- */
@@ -189,8 +265,8 @@ function directory() {
     S.picked.size > 0 && el("div", {class: "selected"}, el("b", {}, plural(S.picked.size, "company", "companies") + " selected"), el("button", {class: "btn", onclick: addFromDirectory}, "Add to targets"), el("button", {class: "btn", onclick: () => { S.picked.clear(); render(); }}, "Deselect")),
     d.rows.length ? el("table", {class: "board plain"}, el("thead", {}, el("tr", {}, analyst && el("th", {class: "pick"}, el("input", {type: "checkbox", "aria-label": "Select all on this page", checked: free.length > 0 && free.every(r => S.picked.has(r.id)), onchange: e => { free.forEach(r => e.target.checked ? S.picked.add(r.id) : S.picked.delete(r.id)); render(); }})), head("name", "Company"), head("jobs", "People", "num"), head("revenue", "Revenue estimate", "num"))),
       el("tbody", {}, d.rows.map(r => el("tr", {}, analyst && el("td", {class: "pick"}, r.tracked ? "" : el("input", {type: "checkbox", "aria-label": "Select " + r.name, checked: S.picked.has(r.id), onchange: e => { e.target.checked ? S.picked.add(r.id) : S.picked.delete(r.id); render(); }})),
-        el("td", {}, r.tracked ? el("button", {class: "name", onclick: guard(async () => { await go("targets", {}); await openCo(r.tracked); })}, r.name) : el("span", {class: "name"}, r.name), el("div", {class: "soft"}, [r.industry, r.city + ", " + r.state].filter(Boolean).join(" · ")), el("div", {}, r.tracked ? el("span", {class: "tag"}, "Tracked") : "", r.franchise ? el("span", {class: "tag"}, "Franchisee: " + r.franchise) : "", r.esop ? el("span", {class: "tag"}, "Employee-owned") : "")),
-        el("td", {class: "num"}, people(r), r.odd ? el("div", {class: "soft"}, "doubtful") : ""), el("td", {class: "num"}, r.low ? usd(r.low) + " – " + usd(r.high) : "n/a"))))) : el("p", {class: "empty"}, "No company matches. Try a wider size or another industry."),
+        el("td", {}, el("div", {class: "co"}, face(r.name), el("div", {}, r.tracked ? el("button", {class: "name", onclick: guard(async () => { await go("targets", {}); await openCo(r.tracked); })}, r.name) : el("span", {class: "name"}, r.name), r.tracked ? el("span", {class: "tag"}, "Tracked") : "", r.franchise ? el("span", {class: "tag"}, "Franchisee: " + r.franchise) : "", r.esop ? el("span", {class: "tag"}, "Employee-owned") : "", el("div", {class: "soft clip"}, [r.industry, r.city + ", " + r.state].filter(Boolean).join(" · "))))),
+        el("td", {class: "num"}, people(r), r.odd ? el("div", {class: "soft"}, "doubtful") : ""), el("td", {class: "num"}, r.low ? usd(r.low) + " – " + usd(r.high) : "No estimate"))))) : el("p", {class: "empty"}, "No company matches. Try a wider size or another industry."),
     pages > 1 && el("div", {class: "pager"}, el("button", {class: "btn quiet", disabled: d.page <= 1, onclick: () => refine({page: String(d.page - 1)})}, "Previous"), el("span", {class: "soft"}, `Page ${d.page} of ${pages.toLocaleString()}`), el("button", {class: "btn quiet", disabled: d.page >= Math.min(pages, 1000), onclick: () => refine({page: String(d.page + 1)})}, "Next")),
     el("p", {class: "soft about"}, "Headcount and payroll are from 2020-21 loan records (", link("Small Business Administration", d.loaded.source), "). Revenue is estimated from payroll; for listed companies with $5M to $100M, the true figure was inside the range about seven times in ten; private firms may fit less well. Not every company took a loan, and some have since closed or been sold.")];
 }
@@ -204,17 +280,14 @@ function addFromDirectory() {
 
 /* ---------- targets ---------- */
 function sidebar() {
-  const same = f => JSON.stringify(Object.entries(tidy(f)).sort()) === JSON.stringify(Object.entries(tidy(S.f)).sort());
-  const item = (name, f, right, extra) => el("div", {class: "side-item", "aria-current": String(same(f))}, el("button", {onclick: extra?.open || (() => go("targets", f))}, el("span", {title: name}, name), right), extra?.del);
+  const same = f => S.page === "targets" && JSON.stringify(Object.entries(tidy(f)).sort()) === JSON.stringify(Object.entries(tidy(S.f)).sort());
+  const item = (pic, name, f, right, extra) => el("div", {class: "side-item", "aria-current": String(same(f))}, el("button", {onclick: extra?.open || (() => go("targets", f))}, icon(pic), el("span", {title: name}, name), right), extra?.del);
   const me = S.me.user.id;
-  $("#side").replaceChildren(
-    item("All targets", {}, el("span", {class: "soft num"}, String(S.board.tracked))),
-    me != null ? item("Assigned to me", {assignee: String(me)}) : "",
-    item("Founder owned, not sold", {ownership: ["founder"], hide_sold: "1"}),
-    ...(S.views.length ? [el("h3", {}, "Saved views"), ...S.views.map(v => item(v.name, asText(v.filters), v.new ? el("span", {class: "count num", title: plural(v.new, "new match", "new matches")}, "+" + v.new) : el("span", {class: "soft num"}, String(v.total)), {
+  $("#side").replaceChildren(...(!S.board.tracked ? [] : [el("h3", {}, "Views"), me != null ? item("person", "Assigned to me", {assignee: String(me)}) : "", item("view", "Founder owned, not sold", {ownership: ["founder"], hide_sold: "1"}),
+    ...S.views.map(v => item("view", v.name, asText(v.filters), v.new ? el("span", {class: "count num", title: plural(v.new, "new match", "new matches")}, "+" + v.new) : el("span", {class: "soft num"}, String(v.total)), {
       open: guard(async () => { S.fresh = new Set((await api("/api/views/seen", {id: v.id})).new); await go("targets", asText(v.filters)); }),
-      del: (v.mine || can("admin")) && el("button", {class: "del", "aria-label": "Delete view " + v.name, onclick: () => confirmBox("Delete this view?", `"${v.name}" goes away for everyone. The companies stay.`, "Delete", async () => { await api("/api/views/delete", {id: v.id}); await loadViews(); sidebar(); })}, "✕")}))] : []),
-    ...(S.board.facets.tag.length ? [el("h3", {}, "Tags"), ...S.board.facets.tag.map(t => item(t.value, {tag: [t.value]}, el("span", {class: "soft num"}, String(t.n))))] : []));
+      del: (v.mine || can("admin")) && el("button", {class: "del", "aria-label": "Delete view " + v.name, onclick: () => confirmBox("Delete this view?", `"${v.name}" goes away for everyone. The companies stay.`, "Delete", async () => { await api("/api/views/delete", {id: v.id}); await loadViews(); sidebar(); })}, icon("close"))})),
+    ...(S.board.facets.tag.length ? [el("h3", {}, "Tags"), ...S.board.facets.tag.map(t => item("tag", t.value, {tag: [t.value]}, el("span", {class: "soft num"}, String(t.n))))] : [])]));
 }
 const asText = f => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, Array.isArray(v) ? v : v === true ? "1" : String(v)]));
 const tidy = f => Object.fromEntries(Object.entries(f).filter(([k, v]) => k !== "page" && v !== "" && v != null && !(Array.isArray(v) && !v.length)));
@@ -257,8 +330,8 @@ function targets() {
   const head = (key, text, cls, title) => { const on = (f.sort || "alpha") === key, down = f.dir ? f.dir === "desc" : key !== "name";
     return el("th", {class: cls, "aria-sort": on ? down ? "descending" : "ascending" : "none"}, el("button", {class: "sort", title, "data-on": on, onclick: () => refine({sort: key, dir: on ? down ? "asc" : "desc" : key === "name" ? "asc" : "desc"})}, text, on ? down ? " ↓" : " ↑" : "")); };
   const all = b.rows.length && b.rows.every(r => S.picked.has(r.id)), last = Math.ceil(b.total / b.page_size);
-  return [el("div", {class: "bar-top"}, search, el("button", {class: "btn quiet", "aria-expanded": String(S.showFilters), onclick: () => { S.showFilters = !S.showFilters; render(); }}, "Filters" + (active ? ` (${active})` : "")),
-      menu("Export", [el("a", {href: "/api/export?" + query({page: null})}, `Spreadsheet, ${plural(b.total, "company", "companies")}`), S.me.crm_formats.map(x => el("a", {href: "/api/export?" + query({page: null, format: x})}, "For " + (x === "hubspot" ? "HubSpot" : cap(x))))])),
+  return [el("div", {class: "bar-top"}, el("span", {class: "find"}, icon("search"), search, el("kbd", {class: "hide-s"}, "/")), el("button", {class: "btn quiet", "aria-expanded": String(S.showFilters), onclick: () => { S.showFilters = !S.showFilters; render(); }}, icon("filter"), "Filters" + (active ? ` (${active})` : "")),
+      menu([icon("down"), "Export"], [el("a", {href: "/api/export?" + query({page: null})}, `Spreadsheet, ${plural(b.total, "company", "companies")}`), S.me.crm_formats.map(x => el("a", {href: "/api/export?" + query({page: null, format: x})}, "For " + (x === "hubspot" ? "HubSpot" : cap(x))))])),
     S.showFilters && filterPanel(), chips(), S.picked.size > 0 && bulkBar(),
     !b.rows.length ? el("div", {class: "empty"}, el("h2", {}, "No company matches"), el("p", {}, "Loosen a filter, or look for new companies of this kind."), el("button", {class: "btn quiet", onclick: () => go("targets", {})}, "Clear all filters")) :
       el("table", {class: "board"}, el("thead", {}, el("tr", {}, analyst && el("th", {class: "hide-s"}, el("input", {type: "checkbox", checked: !!all, "aria-label": "Select every company on this page", onchange: e => { b.rows.forEach(r => e.target.checked ? S.picked.add(r.id) : S.picked.delete(r.id)); render(); }})),
@@ -266,9 +339,9 @@ function targets() {
           head("coverage", "Evidence", "r hide-s hide-m", "Share of the signals Levi has evidence for"), S.people.length ? el("th", {class: "hide-s hide-m"}, "Owner") : "", el("th", {class: "hide-s"}, "Status"))),
         el("tbody", {}, b.rows.map(r => el("tr", {"data-id": r.id, "aria-selected": String(S.open === r.id), onclick: () => openCo(r.id)},
           analyst && el("td", {class: "hide-s", onclick: e => e.stopPropagation()}, el("input", {type: "checkbox", checked: S.picked.has(r.id), "aria-label": "Select " + r.name, onchange: e => { e.target.checked ? S.picked.add(r.id) : S.picked.delete(r.id); render(); }})),
-          el("td", {}, el("button", {class: "name"}, r.name), el("div", {class: "soft"}, [r.category, place(r)].filter(Boolean).join(" · ")), flags(r)),
+          el("td", {class: "who-cell"}, el("div", {class: "co"}, face(r.name), el("div", {}, el("button", {class: "name"}, r.name), flags(r), el("div", {class: "soft clip"}, [r.category, place(r)].filter(Boolean).join(" · "))))),
           el("td", {}, el("div", {class: "alpha num"}, r.alpha.toFixed(1), bar(r.alpha))), el("td", {class: "r num hide-s hide-m"}, r.score.toFixed(1)),
-          el("td", {class: "r num"}, r.rev_low ? usd(r.rev_low) + " – " + usd(r.rev_high) : el("span", {class: "soft"}, "n/a"), r.rev_low && el("div", {class: "soft"}, pct(r.rev_confidence) + " confident")),
+          el("td", {class: "r num"}, r.rev_low ? el("span", {class: "keep"}, usd(r.rev_low) + " – " + usd(r.rev_high)) : el("span", {class: "soft"}, "No estimate"), r.rev_low && el("div", {class: "soft"}, pct(r.rev_confidence) + " confident")),
           el("td", {class: "r num hide-s hide-m"}, pct(r.coverage)), S.people.length ? el("td", {class: "hide-s hide-m"}, r.assignee_name || "") : "", el("td", {class: "hide-s"}, statusPick(r.id, r.status, r.name)))))),
     b.total > b.page_size && el("div", {class: "pager num"}, el("span", {class: "soft"}, `${(b.page - 1) * b.page_size + 1} to ${Math.min(b.total, b.page * b.page_size)} of ${b.total.toLocaleString()}`),
       el("button", {class: "btn quiet", disabled: b.page <= 1, onclick: () => refine({page: b.page - 1})}, "Previous"), el("button", {class: "btn quiet", disabled: b.page >= last, onclick: () => refine({page: b.page + 1})}, "Next"))];
@@ -288,11 +361,11 @@ function saveView() {
 }
 
 /* ---------- adding companies ---------- */
-function findCompanies() {
+function findCompanies(words) {
   if (!S.me.ai) return dialog("Finding companies needs an AI model", "None is set up on the server yet. Whoever runs it can log in to Codex, or set OPENAI_API_KEY or ANTHROPIC_API_KEY, and restart Levi. Until then you can import lists, add companies and use every free check.", el("div", {class: "end", style: {marginTop: "16px"}}, el("button", {class: "btn", onclick: closing}, "OK")));
   const d = dialog("Find companies", "Levi searches the web, scores every company it finds, then researches the best ones. It runs in the background.", el("form", {onsubmit: submit(async v => {
     await api("/api/jobs/add", {kind: "run", params: v}); d.close(); say("Searching. Follow it under Activity"); await go("activity", {}); })},
-    field("What kind of company?", thesisInput("", true)),
+    field("What kind of company?", thesisInput(typeof words === "string" ? words : "", true)),
     el("div", {class: "pair"}, field("Research the best", el("input", {name: "enrich_top", type: "number", min: 0, max: 50, value: 10})), field("Write memos for", el("input", {name: "memo_top", type: "number", min: 0, max: 20, value: 3})), field("Most AI calls to spend", el("input", {name: "max_calls", type: "number", min: 1, max: 500, value: Math.min(60, S.jobs?.cap || 60)}))),
     buttons("Start searching")));
 }
@@ -319,23 +392,13 @@ function importList(crm) {
 
 /* ---------- pipeline and this week ---------- */
 function pipeline() {
-  const stages = S.me.statuses.filter(s => s !== "new"), rows = S.pipe;
+  const stages = S.me.statuses.filter(s => s !== "new"), rows = S.pipe, analyst = can("analyst");
   if (!rows.length) return el("div", {class: "empty"}, el("h2", {}, "Nothing in the pipeline yet"), el("p", {}, "Change a company's status in Targets and it appears here."), el("button", {class: "btn quiet", onclick: () => go("targets", {})}, "Go to targets"));
-  return el("div", {class: "cols"}, stages.map(s => { const mine = rows.filter(r => r.status === s);
-    return el("section", {"aria-label": cap(s)}, el("h3", {}, cap(s) + " ", el("span", {class: "soft num"}, String(mine.length))), mine.map(r => el("div", {class: "card"}, el("button", {class: "name", onclick: () => openCo(r.id)}, r.name),
-      el("div", {class: "soft num"}, "Alpha " + r.alpha.toFixed(1) + (r.rev_low ? " · " + usd(r.rev_low) + " – " + usd(r.rev_high) : "")), r.assignee_name && el("div", {class: "soft"}, r.assignee_name), el("div", {}, flags(r)), el("div", {style: {marginTop: "6px"}}, statusPick(r.id, r.status, r.name))))); }));
+  return el("div", {class: "cols"}, stages.map(s => { const mine = rows.filter(r => r.status === s), over = (e, on) => { if (e.dataTransfer.types.includes("text/levi")) { e.preventDefault(); e.currentTarget.toggleAttribute("data-over", on); } };
+    return el("section", {"aria-label": cap(s), ondragover: e => over(e, true), ondragleave: e => { if (!e.currentTarget.contains(e.relatedTarget)) over(e, false); }, ondrop: guard(async e => { over(e, false); const r = rows.find(x => String(x.id) === e.dataTransfer.getData("text/levi")); if (!r || r.status === s) return; await api("/api/status", {id: r.id, state: s}); say(r.name + " is now " + s); await load(); })},
+      el("h3", {}, el("span", {class: "status", "data-s": s}, cap(s)), el("span", {class: "soft num"}, String(mine.length))), mine.length ? mine.map(r => el("div", {class: "card", draggable: analyst ? "true" : null, ondragstart: e => { e.dataTransfer.setData("text/levi", String(r.id)); e.dataTransfer.effectAllowed = "move"; }}, el("div", {class: "co"}, face(r.name), el("div", {}, el("button", {class: "name", onclick: () => openCo(r.id)}, r.name),
+      el("div", {class: "soft num"}, r.rev_low ? usd(r.rev_low) + " – " + usd(r.rev_high) : "No revenue estimate"))), el("div", {}, flags(r)), el("div", {class: "foot-line"}, el("span", {class: "soft num"}, "Alpha " + r.alpha.toFixed(1) + (r.assignee_name ? " · " + r.assignee_name : "")), statusPick(r.id, r.status, r.name)))) : el("p", {class: "soft drop"}, analyst ? "Drag a company here" : "Empty")); }));
 }
-function week(d) {
-  const sec = (t, items, f, sub) => items.length ? [el("h3", {}, t, sub && el("span", {class: "soft", style: {fontWeight: 400}}, " " + sub)), el("ul", {class: "lines"}, items.map(i => el("li", {}, f(i))))] : [];
-  const co = (id, name) => el("button", {class: "name", onclick: () => openCo(id)}, name), tells = Object.entries(d.tells);
-  return el("div", {class: "page"}, el("h2", {}, "The last 7 days"), sec("Follow up", d.follow_ups, f => [co(f.id, f.name), " ", el("span", {class: "soft"}, f.why)]),
-    sec("Best first calls", d.first_calls, r => [co(r.id, r.name), " ", el("span", {class: "soft num"}, "Alpha " + r.alpha + ". " + r.reasons.join("; "))]),
-    tells.map(([k, items]) => sec(d.kinds[k][0], items, e => [co(e.company_id, e.name), " ", link(e.title, e.url), " ", el("span", {class: "soft"}, day(e.ts))], d.kinds[k][1])),
-    sec("Movers", d.movers, m => [co(m.id, m.name), " ", el("span", {class: "num"}, (m.delta > 0 ? "up " : "down ") + Math.abs(m.delta) + " to " + m.alpha), " ", m.warning && el("span", {class: "flag"}, cap(m.warning))]),
-    sec("New this week", d.new, r => [co(r.id, r.name), " ", el("span", {class: "soft num"}, "Alpha " + r.alpha)]),
-    el("p", {class: "soft", style: {marginTop: "20px"}}, tells.length ? "Headlines are sorted by rules and can be misread. Open the link before acting on one." : ["No news or hiring signals this week. ", can("analyst") && el("button", {class: "link", onclick: act(() => startJob("watch", {}, "Checking every company for news"))}, "Check for fresh ones now")]));
-}
-
 /* ---------- activity: jobs and schedules ---------- */
 async function startJob(kind, params, text) { await api("/api/jobs/add", {kind, params}); say(text + ". You can keep working"); await loadJobs(); watchJobs(); if (S.page === "activity") render(); }
 const STATE = {waiting: "Waiting", running: "Working", stopping: "Stopping", done: "Done", failed: "Did not work", stopped: "Stopped", interrupted: "Interrupted"};
@@ -343,13 +406,13 @@ const live = j => ["waiting", "running", "stopping"].includes(j.status);
 function activity() {
   const J = S.jobs, analyst = can("analyst"), admin = can("admin");
   const when = s => (s.every === "day" ? "Every day" : "Every " + WEEKDAYS[s.weekday]) + " at " + String(s.hour).padStart(2, "0") + ":00";
-  return el("div", {class: "page"}, el("div", {class: "top"}, el("h2", {}, "Activity"), analyst && menu("Start", [
+  return el("div", {class: "page"}, el("div", {class: "top"}, el("p", {class: "soft"}, "What Levi is doing and has done, newest first."), analyst && menu("Start", [
       el("button", {onclick: act(() => startJob("watch", {}, "Refreshing signals and news"))}, "Refresh signals and news"), el("button", {onclick: act(() => startJob("owner", {top: 500}, "Checking who owns the top companies"))}, "Check who owns the top 500 (free)"), el("button", {onclick: act(() => startJob("sites", {top: 500}, "Looking for missing websites"))}, "Find missing websites (free)"),
       S.me.hubspot && el("button", {onclick: act(() => startJob("hubspot", {}, "Syncing with HubSpot"))}, "Sync with HubSpot: read its companies, add our pipeline"),
       J.ai && el("button", {onclick: act(() => startJob("fill", {top: 20}, "Filling missing facts"))}, "Fill missing facts for the top 20"), admin && el("button", {onclick: act(() => startJob("backup", {}, "Backing up"))}, "Back up the database")])),
     !J.working && el("p", {class: "notice"}, "Background work is off: another copy of Levi is using this folder, or it stopped. Restart the server."),
     !J.jobs.length && el("p", {class: "soft", style: {padding: "20px 0"}}, "Nothing has run yet."),
-    J.jobs.map(j => el("div", {class: "job"}, el("div", {class: "top"}, el("div", {}, el("b", {}, j.label), j.about && ": " + words(j.about), el("div", {class: "soft num"},
+    J.jobs.map(j => el("div", {class: "job", "data-s": j.status}, el("div", {class: "top"}, el("div", {}, el("b", {}, j.label), j.about && ": " + words(j.about), el("div", {class: "soft num"},
         el("span", {class: j.status === "failed" ? "bad" : j.status === "done" ? "good" : ""}, STATE[j.status]), " · " + j.who + " · " + moment(j.created) + (j.finished && j.started ? " · took " + took(j.finished - j.started) : "") + (j.calls ? " · " + plural(j.calls, "AI call") : ""))),
         el("div", {class: "row"}, el("button", {class: "btn quiet", "aria-expanded": String(S.logs.has(j.id)), onclick: guard(async () => { S.logs.has(j.id) ? S.logs.delete(j.id) : S.logs.add(j.id); await loadLogs(); render(); })}, S.logs.has(j.id) ? "Hide log" : "Log"),
           live(j) && analyst && el("button", {class: "btn quiet", disabled: j.status === "stopping", onclick: act(async () => { await api("/api/jobs/stop", {id: j.id}); say("It stops after the step it is on"); await loadJobs(); render(); })}, "Stop"))),
@@ -403,7 +466,7 @@ const reload = async () => { await load(); };
 function chart(h) { // one point per day, last reading wins
   const pts = [...new Map(h.map(p => [new Date(p.ts * 1000).toDateString(), p])).values()];
   if (pts.length < 2) return null;
-  const W = 400, H = 96, NS = "http://www.w3.org/2000/svg", t0 = pts[0].ts, t1 = pts.at(-1).ts, vs = pts.map(p => Math.round(p.alpha * 10) / 10), lo = Math.max(0, Math.floor(Math.min(...vs) - 4)), hi = Math.min(100, Math.ceil(Math.max(...vs) + 4));
+  const W = 400, H = 96, t0 = pts[0].ts, t1 = pts.at(-1).ts, vs = pts.map(p => Math.round(p.alpha * 10) / 10), lo = Math.max(0, Math.floor(Math.min(...vs) - 4)), hi = Math.min(100, Math.ceil(Math.max(...vs) + 4));
   const x = p => (p.ts - t0) / (t1 - t0) * W, y = p => H - (p.alpha - lo) / (hi - lo) * H, s = (t, a) => { const n = document.createElementNS(NS, t); for (const k in a) n.setAttribute(k, a[k]); return n; };
   const svg = s("svg", {viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img", "aria-label": `Alpha went from ${vs[0]} to ${vs.at(-1)} between ${day(t0)} and ${day(t1)}`});
   svg.append(s("line", {x1: 0, x2: W, y1: H, y2: H, stroke: "var(--line)", "vector-effect": "non-scaling-stroke"}), s("polyline", {points: pts.map(p => x(p) + "," + y(p)).join(" "), fill: "none", stroke: "var(--fill)", "stroke-width": 2, "stroke-linejoin": "round", "vector-effect": "non-scaling-stroke"}));
@@ -423,18 +486,19 @@ function company(d) {
   const news = d.events.filter(x => ["sale_process", "sold", "raised"].includes(x.kind) && !(flagged && sale.evidence.some(e => e.url === x.url)));
   const tabs = [["overview", "Overview"], ["evidence", "Evidence"], ["memo", "Memo"], ["notes", "Notes" + (d.touches.length ? ` (${d.touches.length})` : "")]];
   const move = e => { const i = tabs.findIndex(t => t[0] === S.tab) + ({ArrowRight: 1, ArrowLeft: -1}[e.key] || 0); if (e.key.startsWith("Arrow") && tabs[i]) { S.tab = tabs[i][0]; render(); $(".tabs [aria-selected=true]").focus(); } };
-  return [el("div", {class: "top"}, el("div", {}, el("h2", {}, name), el("p", {class: "soft"}, [c.category, place(c)].filter(Boolean).join(" · ")),
-      c.website && el("p", {}, link(c.website.replace(/^https?:\/\/(www\.)?|\/$/g, ""), /^http/.test(c.website) ? c.website : "https://" + c.website))),
-      el("div", {class: "row noprint"}, menu("More", [el("a", {href: "/api/report?id=" + id}, "Download the report"), el("button", {onclick: () => print()}, "Print"), analyst && el("button", {onclick: () => editCompany(d)}, "Edit details"), analyst && S.me.hubspot && el("button", {onclick: act(() => startJob("hubspot", {company: id}, "Sending " + name + " to HubSpot"))}, "Send to HubSpot"),
-        can("admin") && el("button", {class: "bad", onclick: () => confirmBox("Delete " + name + "?", "Its scores, notes and history go too. This cannot be undone. To keep it but hide it, use the status Passed.", "Delete for good", async () => { await api("/api/company/delete", {id}); S.open = S.detail = null; writeHash(); say(name + " deleted"); await load(); })}, "Delete")]), el("button", {class: "btn quiet", onclick: shut}, "Close"))),
+  return [el("div", {class: "top"}, el("div", {class: "co large"}, face(name), el("div", {}, el("h2", {}, name), el("p", {class: "soft"}, [c.category, place(c)].filter(Boolean).join(" · ")))),
+      el("div", {class: "row noprint"}, menu(icon("more"), [el("a", {href: "/api/report?id=" + id}, "Download the report"), el("button", {onclick: () => print()}, "Print"), analyst && el("button", {onclick: () => editCompany(d)}, "Edit details"), analyst && S.me.hubspot && el("button", {onclick: act(() => startJob("hubspot", {company: id}, "Sending " + name + " to HubSpot"))}, "Send to HubSpot"),
+        can("admin") && el("button", {class: "bad", onclick: () => confirmBox("Delete " + name + "?", "Its scores, notes and history go too. This cannot be undone. To keep it but hide it, use the status Passed.", "Delete for good", async () => { await api("/api/company/delete", {id}); S.open = S.detail = null; writeHash(); say(name + " deleted"); await load(); })}, "Delete")], "btn quiet icon"), el("button", {class: "btn quiet icon", "aria-label": "Close", onclick: shut}, icon("close")))),
     d.hooks.already_in_crm && el("p", {}, el("span", {class: "flag"}, "Already in your CRM: " + d.hooks.already_in_crm)),
     flagged && el("div", {class: "notice"}, el("b", {}, sale.label), sale.evidence.map(e => el("p", {}, e.buyer + (e.backing ? ` (owned by ${e.backing})` : "") + ": " + e.says + (e.why ? ". Not proven: " + e.why : "") + " ", e.url && link("Source", e.url))),
       analyst && el("button", {class: "link", onclick: () => { const x = dialog("This company was not sold", "Levi puts the score back and will not raise the same page again.", el("form", {onsubmit: submit(async v => { await api("/api/company/not-sold", {id, reason: v.reason}); x.close(); await reload(); })}, field("How do you know?", el("input", {name: "reason", required: true, maxlength: 500, autofocus: true, placeholder: "Spoke to the owner; same name, different company"})), buttons("Clear the flag"))); }}, "This is wrong")),
     news.map(w => el("p", {}, el("span", {class: "flag"}, d.kinds[w.kind]), " ", link(w.title, w.url))),
-    el("div", {class: "big num"}, el("div", {}, el("b", {}, s.levi_alpha ?? "n/a"), "Alpha"), el("div", {}, el("b", {}, s.levi_score ?? "n/a"), "Score"), el("div", {}, el("b", {}, pct(s.coverage)), "Evidence")),
-    el("div", {class: "row", style: {marginTop: "12px"}}, statusPick(id, c.status, name), S.people.length ? el("select", {"aria-label": "Owner on our team", disabled: !analyst, value: d.assignee == null ? "" : String(d.assignee), onchange: guard(async e => { await api("/api/bulk", {ids: [id], assignee: e.target.value || null}); say("Owner changed"); await reload(); })}, option("", "No owner"), S.people.map(p => option(String(p.id), p.name))) : "",
-      d.tags.map(t => el("span", {class: "chip"}, t, analyst && el("button", {"aria-label": "Remove tag " + t, onclick: guard(async () => { await api("/api/bulk", {ids: [id], untag: t}); await reload(); })}, "✕"))),
-      analyst && el("form", {onsubmit: submit(async v => { await api("/api/bulk", {ids: [id], tag: v.tag}); await reload(); })}, el("input", {name: "tag", size: 9, required: true, maxlength: 40, placeholder: "Add tag", "aria-label": "Add tag"}), el("button", {class: "btn", hidden: true}, "Add"))),
+    el("div", {class: "stats three num"}, [["Alpha", s.levi_alpha, s.levi_alpha], ["Score", s.levi_score, s.levi_score], ["Evidence", s.coverage == null ? null : pct(s.coverage), (s.coverage || 0) * 100]].map(([t, v, w]) => el("div", {class: "stat"}, el("span", {}, t), el("b", {}, v ?? "n/a"), bar(w)))),
+    el("dl", {class: "props"}, el("dt", {}, "Status"), el("dd", {}, statusPick(id, c.status, name)),
+      S.people.length ? [el("dt", {}, "Owner"), el("dd", {}, el("select", {class: "bare", "aria-label": "Owner on our team", disabled: !analyst, value: d.assignee == null ? "" : String(d.assignee), onchange: guard(async e => { await api("/api/bulk", {ids: [id], assignee: e.target.value || null}); say("Owner changed"); await reload(); })}, option("", "Nobody yet"), S.people.map(p => option(String(p.id), p.name))))] : "",
+      el("dt", {}, "Website"), el("dd", {}, c.website ? link(c.website.replace(/^https?:\/\/(www\.)?|\/$/g, ""), /^http/.test(c.website) ? c.website : "https://" + c.website) : el("span", {class: "soft"}, "Not known")),
+      el("dt", {}, "Tags"), el("dd", {class: "row"}, d.tags.map(t => el("span", {class: "chip"}, t, analyst && el("button", {"aria-label": "Remove tag " + t, onclick: guard(async () => { await api("/api/bulk", {ids: [id], untag: t}); await reload(); })}, "✕"))),
+        analyst && el("form", {onsubmit: submit(async v => { await api("/api/bulk", {ids: [id], tag: v.tag}); await reload(); })}, el("input", {class: "bare", name: "tag", size: 9, required: true, maxlength: 40, placeholder: "Add tag", "aria-label": "Add tag"}), el("button", {class: "btn", hidden: true}, "Add")))),
     analyst && el("div", {class: "row noprint", style: {marginTop: "10px"}}, ai("enrich", "Research", "Researching"), ai("fill", "Fill missing facts", "Filling facts for"), el("button", {class: "btn quiet", disabled: !!busyWith(id, "owner"), onclick: act(() => startJob("owner", {company: id, ai: S.me.ai}, "Checking who owns " + name).then(render))}, busyWith(id, "owner") ? "Working…" : "Check ownership")),
     el("div", {class: "tabs noprint", role: "tablist", onkeydown: move}, tabs.map(([k, t]) => el("button", {role: "tab", "aria-selected": String(S.tab === k), tabindex: S.tab === k ? 0 : -1, onclick: () => { S.tab = k; render(); }}, t))),
     el("div", {role: "tabpanel"}, {overview, evidence, memo, notes}[S.tab](d))];
@@ -448,7 +512,8 @@ function overview(d) {
   return [el("h3", {}, "Ownership"), el("p", {}, words(d.company.ownership?.replaceAll("_", " ") || "unknown") + ". ", el("span", {class: "soft"}, !d.sale ? "Not checked against known buyers yet." : d.sale.verdict === "none" ? `No sale found on the pages of ${d.sale.checked.buyers} buyers, as of ${day(d.sale.ts)}. That does not prove it is independent.` : ""), d.sale?.claim && el("span", {class: "soft"}, ` Its website says: "${d.sale.claim}"`)),
     f.mid && [el("h3", {}, "Revenue estimate"), el("p", {class: "num"}, el("b", {}, usd(f.low) + " – " + usd(f.high)), ` (${pct(f.confidence)} confident)`),
       el("p", {class: "soft num"}, `EBITDA ${usd(p.ebitda_range[0])} – ${usd(p.ebitda_range[1])}, from an industry margin, not reported by the company.`), p.filed_net_income != null && el("p", {class: "num"}, el("b", {}, `Its own filing shows a net ${p.filed_net_income < 0 ? "loss" : "income"} of ${usd(Math.abs(p.filed_net_income))}.`), " Trust that over the industry figure.")],
-    s.pillars && [el("h3", {}, "Pillars"), el("div", {class: "pillars num"}, Object.entries(P).map(([k, n]) => [el("span", {}, n), s.pillars[k] == null ? el("span", {class: "soft"}, "No evidence yet") : bar(s.pillars[k]), el("span", {style: {textAlign: "right"}}, s.pillars[k] == null ? "" : String(Math.round(s.pillars[k])))]))],
+    s.pillars && [el("h3", {}, "Pillars"), el("div", {class: "pillars num"}, Object.entries(P).filter(([k]) => s.pillars[k] != null).map(([k, n]) => [el("span", {}, n), bar(s.pillars[k]), el("span", {style: {textAlign: "right"}}, String(Math.round(s.pillars[k])))])),
+      Object.keys(P).some(k => s.pillars[k] == null) && el("p", {class: "soft", style: {marginTop: "8px"}}, "No evidence yet: " + Object.entries(P).filter(([k]) => s.pillars[k] == null).map(([, n]) => n.toLowerCase()).join(", ") + ".")],
     chart(d.history), moves("Lifting alpha", e.helping), moves("Holding it back", e.hurting),
     lines("Find out next", e.next.slice(0, 4), n => [el("b", {}, n.name), " ", el("span", {class: "soft num"}, `Alpha would land between ${n.if_bad} and ${n.if_good}. ${n.how}`)]),
     lines("Reasons to call now", d.hooks.hooks, h => [link(h.hook, h.source), h.date && el("span", {class: "soft"}, " " + h.date)]),
@@ -484,16 +549,16 @@ function editCompany(d) {
 /* ---------- drawing and loading ---------- */
 function render() {
   if (!$("#list")) return;
-  document.querySelectorAll("nav button").forEach(b => { b.dataset.page === S.page ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
-    if (b.dataset.page === "activity") { const n = (S.jobs?.jobs || []).filter(live).length; b.replaceChildren("Activity", ...(n ? [" ", el("span", {class: "count num"}, String(n))] : [])); } });
-  const page = {targets, directory, pipeline, week: () => week(S.digest), activity, settings}[S.page], box = $("#list"), top = box.scrollTop, f = document.activeElement, typing = f?.id === "find" && [f.value, f.selectionStart];
-  const withSide = S.page === "targets" && S.board.tracked > 0, side = $("#side"); side.hidden = !withSide; if (withSide) sidebar();
+  mark(); sidebar();
+  const n = (S.jobs?.jobs || []).filter(live).length, a = $("nav [data-page=activity]"); a.querySelector(".count")?.remove(); if (n) a.append(el("span", {class: "count num", title: plural(n, "job") + " running or waiting"}, String(n)));
+  const page = {targets, directory, pipeline, home, activity, settings}[S.page], box = $("#list"), top = box.scrollTop, f = document.activeElement, typing = ["find", "ask"].includes(f?.id) && [f.value, f.selectionStart, f.id], asked = $("#ask")?.value;
   box.replaceChildren(...[page()].flat(9).filter(Boolean)); box.scrollTop = top;
-  if (typing) { const n = $("#find"); if (n) { n.value = typing[0]; n.focus(); n.setSelectionRange(typing[1], typing[1]); } }
+  if (asked && $("#ask")) $("#ask").value = asked;
+  if (typing) { const n = $("#" + typing[2]); if (n) { n.value = typing[0]; n.focus(); n.setSelectionRange(typing[1], typing[1]); } }
   const pane = $("#detail"), showing = !!S.detail; pane.hidden = !showing;
   const draft = pane.querySelector("textarea")?.value, was = pane.scrollTop, whose = pane.dataset.id;
   if (showing) { pane.replaceChildren(...[company(S.detail)].flat(9).filter(Boolean)); pane.dataset.id = S.detail.id; if (whose == S.detail.id) { pane.scrollTop = was; const t = pane.querySelector("textarea"); if (t && draft) t.value = draft; } }
-  $("#body").className = "body" + (withSide ? "" : " wide") + (showing ? " open" : "");
+  $("#body").className = "body" + (showing ? " open" : "");
   document.title = (S.detail ? S.detail.company.name + " · " : "") + "Levi";
 }
 const loadViews = async () => { S.views = (await api("/api/views")).views; };
@@ -507,14 +572,14 @@ async function load() {
   const turn = ++loading, page = S.page, want = [api("/api/board?" + (page === "targets" ? query() : ""))];
   if (page === "directory") want.push(api("/api/directory?" + query()));
   if (page === "pipeline") want.push(allRows());
-  if (page === "week") want.push(api("/api/digest?days=7"));
+  if (page === "home") want.push(api("/api/digest?days=7"));
   if (page === "settings") want.push(Promise.all([can("admin") ? api("/api/users") : {users: []}, S.me.user.id != null ? api("/api/tokens") : {tokens: []}, can("admin") ? api("/api/audit") : {entries: []}, api("/api/me")]));
   const [[board, more], people, , , detail] = await Promise.all([Promise.all(want), api("/api/people"), loadViews(), loadJobs(), S.open ? api("/api/company?id=" + S.open) : null]);
   if (turn !== loading) return; // a newer click already asked for something else
   S.board = board; S.people = people.people; S.detail = detail;
   if (page === "directory") { S.market = more; S.marketF = S.f; }
   if (page === "pipeline") S.pipe = more;
-  if (page === "week") S.digest = more;
+  if (page === "home") S.digest = more;
   if (page === "settings") { S.set = {users: more[0].users, tokens: more[1].tokens, audit: more[2].entries}; S.me = more[3]; }
   render(); watchJobs();
 }
@@ -526,14 +591,16 @@ function watchJobs() {
   clearTimeout(jobTimer); if (!S.jobs?.jobs.some(live)) return;
   jobTimer = setTimeout(guard(async () => { const done = await loadJobs(); if (!S.me) return;
     if (done.length) { const j = done[0]; say(`${j.label}${j.about ? " (" + words(j.about) + ")" : ""}: ${STATE[j.status].toLowerCase()}`); if (document.querySelector("dialog[open]")) watchJobs(); else await load(); }
-    else { if (S.page === "activity" || S.page === "directory" && !S.market?.loaded) render(); watchJobs(); } }), document.hidden ? 15000 : 3000);
+    else { if (["activity", "home"].includes(S.page) || S.page === "directory" && !S.market?.loaded) render(); watchJobs(); } }), document.hidden ? 15000 : 3000);
 }
 
 addEventListener("popstate", guard(async () => { if (S.me) { readHash(); S.picked.clear(); await load(); } }));
 addEventListener("keydown", e => {
+  if (S.me && $("#rail") && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k" && !document.querySelector("dialog[open]")) { e.preventDefault(); return palette(); }
   if (!S.me || document.querySelector("dialog[open]") || e.metaKey || e.ctrlKey || e.altKey) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
   if (e.key === "Escape" && S.open && !typing) shut();
+  if (e.key === "?" && !typing && $("#rail")) shortcuts();
   if (e.key === "/" && !typing && $("#find")) { e.preventDefault(); $("#find").focus(); }
   if ((e.key === "j" || e.key === "k") && !typing && S.page === "targets" && S.board?.rows.length) { const ids = S.board.rows.map(r => r.id), i = ids.indexOf(S.open), n = ids[i < 0 ? 0 : i + (e.key === "j" ? 1 : -1)]; if (n) openCo(n).then(() => $(`tr[data-id="${n}"]`)?.scrollIntoView({block: "nearest"})); }
 });

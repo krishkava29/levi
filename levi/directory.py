@@ -32,14 +32,15 @@ NEEDS = 1_000_000_000
 WORDS = {  # what people type -> industry code
     "hvac": "238220", "heating": "238220", "plumbing": "238220", "plumber": "238220", "electrician": "238210", "electrical contractor": "238210",
     "roofing": "238160", "landscaping": "561730", "lawn care": "561730", "pest control": "561710", "janitorial": "561720", "cleaning": "561720",
-    "security": "5616", "staffing": "5613", "dental": "621210", "dentist": "621210", "veterinary": "541940", "vet": "541940", "vets": "541940",
+    "security": "5616", "staffing": "5613", "dental": "621210", "dentist": "621210", "veterinary": "541940", "vet": "541940",
     "physical therapy": "621340", "home health": "621610", "home care": "621610", "med spa": "812199", "gym": "713940", "fitness": "713940",
     "car wash": "811192", "auto repair": "81111", "collision": "811121", "body shop": "811121", "childcare": "624410", "daycare": "624410",
     "funeral": "812210", "it services": "5415", "msp": "5415", "software": "5112", "saas": "5112", "accounting": "5412", "cpa": "541211",
-    "insurance agency": "524210", "insurance broker": "524210", "marketing agency": "541810", "engineering": "541330", "machine shop": "332710",
+    "law": "5411", "legal": "5411", "insurance agency": "524210", "insurance broker": "524210", "marketing agency": "541810", "engineering": "541330", "machine shop": "332710",
     "trucking": "484", "logistics": "488", "restaurant": "7225", "coffee": "722515", "bakery": "3118", "brewery": "312120", "self storage": "531130",
     "property management": "53131", "waste": "562", "dog boarding": "812910", "pet care": "812910", "laundry": "8123", "fire protection": "238220",
-    "elevator": "238290", "painting": "238320", "flooring": "238330", "concrete": "238110", "paving": "237310", "garage door": "238290", "pool": "561790"}
+    "elevator": "238290", "painting": "238320", "flooring": "238330", "concrete": "238110", "paving": "237310", "garage door": "238290", "pool": "561790",
+    "hotel": "7211", "motel": "72111", "school": "6111"}
 SORTS = {"jobs": "jobs DESC", "revenue": "high DESC", "name": "name", "payroll": "payroll DESC"}
 
 
@@ -65,7 +66,7 @@ def industry(code: str) -> dict | None:
     return next((naics()[code[:n]] for n in range(len(code), 1, -1) if code[:n] in naics()), None)
 
 
-def industries(text: str, limit: int = 12) -> list[dict]:
+def industries(text: str, limit: int = 12, typing: bool = True) -> list[dict]:
     """Codes for what a person typed: 'hvac', 'machine shops', or a code."""
     text = " ".join(text.lower().split())
     if not text:
@@ -73,7 +74,8 @@ def industries(text: str, limit: int = 12) -> list[dict]:
     if text.isdigit():
         hits = [r for c, r in naics().items() if c.startswith(text)]
     else:
-        first = [code for w, code in WORDS.items() if w.startswith(text) or re.search(rf"\b{re.escape(w)}\b", text)]
+        first = [WORDS[w] for w in sorted(WORDS, key=len, reverse=True)  # "coffee roasting software" is about the longest word it knows
+                 if (typing and w.startswith(text)) or re.search(rf"\b{re.escape(w[:-1])}(y|ies)\b" if w.endswith("y") else rf"\b{re.escape(w)}s?\b", text)]
         stems = [w[:-1] if len(w) > 4 and w.endswith("s") else w for w in re.findall(r"[a-z]{3,}", text) if w not in ("and", "the", "for")]
         said = [r for r in naics().values() if stems and all(s in r["title"].lower() for s in stems)]
         hits = [naics()[c] for c in dict.fromkeys(first)] + sorted(said, key=lambda r: (len(r["title"]), r["code"]))
@@ -81,6 +83,30 @@ def industries(text: str, limit: int = 12) -> list[dict]:
     for r in hits:
         seen.setdefault(r["title"], {"code": r["code"], "title": r["title"]})
     return list(seen.values())[:limit]
+
+
+def understand(text: str) -> dict:
+    """'HVAC companies in Austin, TX' -> industry, state and city, for a search box that takes plain words. Words that are not an
+    industry come back as `name`, so nothing the person typed is dropped without a trace."""
+    from .sites import STATE
+    text = " ".join(str(text).split())[:200].rstrip(" .?!")
+    text = re.sub(r"\bnew york city\b|\bnyc\b", "New York, NY", re.sub(r"\bwashington,? d\.?c\b", "Washington, DC", text, flags=re.I), flags=re.I)
+    low, state = text.lower(), None
+    m = re.search(r"(?:\bin |, ?)([A-Za-z]{2})$|\b([A-Z]{2})$", text)  # "in tx", or capitals at the end; never a stray "in" or "or"
+    if m and (m[1] or m[2]).upper() in STATES:
+        state, low = (m[1] or m[2]).upper(), low[:m.start()]
+    else:
+        for code, name in sorted(STATE.items(), key=lambda kv: -len(kv[1])):  # West Virginia before Virginia; Kansas City is not Kansas
+            if code != "DC" and (m := re.search(rf"\b{name.lower()}\b(?! city)", low)):
+                state, low = code, low[:m.start()] + low[m.end():]
+                break
+    where = re.search(r"\b(?:in|near|around)\s+(?:the )?([a-z][a-z .'-]{2,}?)[\s,]*$", low)
+    if where:
+        low = low[:where.start()]
+    low = " ".join(re.sub(r"\b(in|near|the|a|an|of|for|with|independent|private|founder|family|owned|run|small|local|businesses|business|companies|company|firms|firm|clinics|practices)\b|[^a-z0-9& ]", " ", low).split())
+    hits = industries(low, 1, typing=False)  # "law" is not the start of "lawn care" in a finished phrase
+    out = {"industry": hits[0] if hits else None, "state": state, "city": where[1].title() if where else None, "name": low if low and not hits else None}
+    return {k: v for k, v in out.items() if v}
 
 
 def revenue(payroll: float, jobs: int, code: str, capped: bool = False) -> tuple[int, int] | None:

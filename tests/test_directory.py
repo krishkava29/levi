@@ -128,11 +128,22 @@ class SearchTests(DirectoryCase):
         self.assertIsNone(D.sizes(self.tmp, D.clean({"naics": "238220", "state": "TX"}))["census_firms_20_to_499"])  # the count is for the whole US
 
     def test_industries_from_everyday_words(self):
-        for said, code in (("hvac", "238220"), ("vets", "541940"), ("machine shops", "33271"), ("5617", "5617"), ("HVAC companies", "238220")):
+        for said, code in (("hvac", "238220"), ("vets", "541940"), ("machine shops", "332710"), ("5617", "5617"), ("HVAC companies", "238220")):
             self.assertEqual(D.industries(said)[0]["code"], code, said)
         self.assertEqual(D.industries("zzzz"), [])
         self.assertTrue(set(D.WORDS.values()) <= set(D.naics()))
         self.assertEqual(D.industry("33")["title"], "Manufacturing")
+
+    def test_plain_words_give_an_industry_and_a_state(self):
+        for said, code, state, city in (
+                ("HVAC companies in Texas", "238220", "TX", None), ("independent vet clinics in West Virginia", "541940", "WV", None), ("machine shops, oh", "332710", "OH", None),
+                ("plumbing OK", "238220", "OK", None), ("roofing or siding", "238160", None, None), ("law firms in New York", "5411", "NY", None), ("dentists in Austin, TX", "621210", "TX", "Austin"),
+                ("plumbers in Dallas", "238220", None, "Dallas"), ("bakeries in Kansas City", "3118", None, "Kansas City"), ("hotels in New York City", "7211", "NY", "New York"),
+                ("gyms in Washington, D.C.", "713940", "DC", "Washington"), ("hotels in Washington", "7211", "WA", None), ("Texas", None, "TX", None)):
+            m = D.understand(said)
+            self.assertEqual((m.get("industry", {}).get("code"), m.get("state"), m.get("city")), (code, state, city), said)
+        self.assertEqual(D.understand("Acme Widgetry in Ohio"), {"name": "acme widgetry", "state": "OH"}, "words it does not know become a name search")
+        self.assertEqual(D.understand(" "), {})
 
     def test_without_a_directory(self):
         self.assertIsNone(D.about(self.tmp))
