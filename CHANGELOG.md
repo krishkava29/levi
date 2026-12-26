@@ -1,5 +1,45 @@
 # Changelog
 
+## 1.6.0
+
+Made after a real search, "HVAC in Texas, $5M to $20M", whose results were checked by hand.
+
+- **The whole search in one step**: `levi hunt hvac --state TX --min-revenue 5e6 --max-revenue 20e6`, or **Find who to call** on the Directory
+  page. It takes the companies from the directory, finds and reads their websites, looks for past sales and ranks who to call. Free, no AI.
+  The middle of the revenue estimate must be in your range, and names that clearly show another trade (plumbers, when you asked for HVAC) are left out.
+- **More past sales found**: 51 more buyers, now also in roofing, paving, car repair, dental, veterinary and manufacturing, among them Service Logic, Modigent, PremiStar, CoolSys and Fidelity Building Services Group.
+  Levi now also reads "A ... Group Company" on a company's own homepage and accepts a town that its own homepage names. In that search it found
+  8 companies already sold, where 1.5 found 1.
+- **Newer head counts.** `levi directory --plans` loads the yearly staff plan filings of the Department of Labor, free and without AI. About a third of the
+  companies in twelve test searches got a count from 2024 or 2025, and their revenue range takes the change into account.
+- **Buyers' announcements are read in full**, up to 30 per page, so "acquires two machine shops" now yields the two names. The first check takes about
+  a minute longer; an assistant that checks one company does not wait for it, and says what was left out.
+- **Fixed: the first dozen requests of every run came back empty**, a fault since 1.0. The web client was shared between threads before it was complete, so some
+  buyers' lists and company websites were missed. Websites recorded as not found are looked for once more.
+- **Companies without a website can be called too.** Those filings carry the company's phone number. Across the twelve searches the call lists grew
+  from 643 to 838 companies. They come after those whose website was read, and say where the number is from.
+- **"Look first"** marks a company whose staff plan stopped being filed, which often follows a sale. 19 of 23 companies known to be sold show it, against
+  100 of 574 others. Of eight newly marked ones looked up by hand, five had been sold. It is a hint, never a verdict.
+- **"Proud to be part of ..."** and "part of the ... network of companies" on a company's own site now flag a possible owner.
+- **Old web addresses are followed.** When a company's address now opens another company's website, Levi flags a possible sale, with the link, or a
+  sale when the new owner is a known buyer. A company that only changed its own name keeps its new address. Addresses that are for sale or
+  switched off are listed, because those companies may have closed.
+- **The small print is read.** Whoever runs a website has to say so in its privacy policy. Levi reads that page, the terms and the careers page, and
+  flags a company whose own site names an owner. Of 54 veterinary clinics in Georgia whose sites it read, this raised those found sold from 2 to 30,
+  among them clinics that call themselves family-owned. Known groups count as proof; an unknown name is flagged for you to check.
+- **Fewer false alarms**: a company of the same name in another state is no longer flagged.
+- **Possibly sold is shown** on the board and the call list, with its link, and those companies come last.
+- **Your assistant can look for past sales** (`levi_report_sale`, and the prompt "Check who was already sold"). A sale counts only when the
+  page proves it word for word; otherwise it is flagged for a person. "Looked and found nothing" is kept too, with who and when.
+- **Right phone numbers**: the number may stand in plain text, and the state regulator's phone and address are no longer taken for the company's.
+- **Fewer wrong facts**: headcounts from decades ago, founding years of other organisations and mailing addresses no longer count.
+- **Checked on two more markets** (plumbing in Florida, machine shops in Ohio): two records with one website are now one line, and when either was
+  contacted, sold or asked not to be contacted, neither is listed. A phone number is also looked for on the contact page.
+- **More websites found.** Doctors, dentists and vets are often registered under a person's name; Levi now finds the practice when its site names that
+  doctor by title at the same place, or when Overture Maps lists the site under the registered name and the site shows the company's ZIP code and trade.
+  Sites that answer only with `www` or only without a certificate are read too. A site that asks programs not to read it is listed for you to open.
+- **Call list as a spreadsheet**: `levi calls --csv calls.csv`, or Download on the page.
+
 ## 1.5.0
 
 - **Your own assistant does the research.** Connected over MCP, Claude or ChatGPT asks Levi what is missing about a company, searches the web

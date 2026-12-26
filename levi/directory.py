@@ -121,9 +121,12 @@ def revenue(payroll: float, jobs: int, code: str, capped: bool = False) -> tuple
     return None
 
 
+DBA = re.compile(r"\bd\s?[./]?\s?b\s?[./]?\s?a\b[./:]?", re.I)
+
+
 def _brand(legal: str) -> str:
     """'Old Co LLC dba Bright Air' trades as Bright Air. The register cuts long names off, so a stub after 'dba' is ignored."""
-    parts = re.split(r"\bd\s?[./]?\s?b\s?[./]?\s?a\b[./:]?", legal, flags=re.I)
+    parts = DBA.split(legal)
     named = [p for p in (_key(x) for x in parts) if len(p) >= 5]
     return named[-1] if len(parts) > 1 and named else _key(legal)
 
@@ -304,9 +307,9 @@ def _where(f: dict) -> tuple[str, list]:
         a.append(f["city"].replace("%", "").replace("_", "") + "%")
     for k, test in (("min_jobs", "jobs >= ?"), ("max_jobs", "jobs <= ?"), ("min_revenue", "high >= ?"), ("max_revenue", "low <= ?")):
         if k in f:
-            w.append(test)
+            w.append({"min_revenue": "(low + high) / 2.0 >= ?", "max_revenue": "(low + high) / 2.0 <= ?"}.get(k, test) if f.get("middle") else test)
             a.append(f[k])
-    if f.get("franchise"):
+    if f.get("franchise"):  # f["middle"]: the middle of the estimate must be inside, not just its edge
         w.append("franchise IS NOT NULL" if f["franchise"] == "only" else "franchise IS NULL")
     return " AND ".join(w), a
 
@@ -406,6 +409,8 @@ def add(levi, ids: list[int], thesis: str) -> dict:
                                           "category": (industry(r["naics"]) or {}).get("title")})
         _attach(levi, cid, r)
         out["tracked" if old else "added"].append(cid)
+    from . import plans  # it reads names the way this file does
+    plans.attach(levi, [levi.db.company(i) for i in out["added"] + out["tracked"]])
     return out
 
 
@@ -426,6 +431,7 @@ def match(levi) -> list[str]:
 
 
 def to_text(r: dict, s: dict) -> str:
+    from . import plans
     from .financials import fmt_usd
     L = [f"{r['total']:,} companies. " + ", ".join(f"{x['n']:,} with {x['size']} people" for x in s["sizes"]) + "."]
     if s["census_firms_20_to_499"]:
@@ -434,4 +440,5 @@ def to_text(r: dict, s: dict) -> str:
     for x in r["rows"]:
         L.append(f"{x['id']:>7}  {x['name'][:38]:<38} {x['city'][:16]}, {x['state']}  {x['jobs']:>3} people{'?' if x['odd'] else ' '} "
                  + (f"{fmt_usd(x['low'])}-{fmt_usd(x['high'])}" if x["low"] else "") + f"  {x['industry'] or ''}")
+        L += [f"         {t}" for t in (plans.words(x.get("plan")), plans.note(x.get("plan"))) if t]
     return "\n".join(L + ["", "People and payroll are from 2020-21 loan records; revenue is estimated from payroll. Some companies have since closed or been sold."])

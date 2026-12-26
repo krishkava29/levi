@@ -39,6 +39,7 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 | Look up the missing facts that matter most | `levi fill --plan` to see the questions, then `levi fill --top 20` (about one LLM call per company) |
 | Search about 700,000 US companies by industry, state and size, free and without AI | `levi directory --load` once, then `levi directory hvac --state TX --min-people 30`, add `--add "hvac texas"` to track them |
 | Find missing websites, free | `levi sites --thesis "hvac texas"` |
+| Do the whole search in one step: right-sized companies, their websites, past sales, who to call. Free, without AI | `levi hunt hvac --state TX --min-revenue 5e6 --max-revenue 20e6` (add `--plan` to only count, `--csv calls.csv` for a spreadsheet) |
 | Read companies' own websites and get a ranked call list, free and without AI | `levi read --thesis "hvac texas"`, then `levi calls` |
 | Find smaller companies near one you own | `levi own "Anchor Heating & Air"`, then `levi near "Anchor Heating & Air" --miles 100` |
 | Tell Levi why you passed, and see what it learned | `levi status "Ziggi's Coffee" passed --why too_big`, then `levi taste` |
@@ -69,6 +70,14 @@ list of pandemic payroll loans over $150,000 (about 450 MB, once) and turns it i
 their industry, place, headcount and payroll. What to know before you rely on it:
 
 - It is from 2020-21. Some companies have since closed or been sold, and firms that took no such loan are missing.
+- **Newer head counts**: `levi directory --plans`, or "Add newer head counts" on that page, adds the yearly staff plan filings (Form 5500) from the
+  [Department of Labor](https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets): about 460 MB to
+  download, 260 MB on disk, no AI. In twelve test searches it gave about a third of the companies a count from 2024 or 2025. It counts plan members,
+  not always everybody, so the revenue range gets wider towards the new size instead of jumping to it.
+- The filing also gives the company's **phone number**. A company whose website Levi could not find or read is then still on the call list, after the
+  others. Where both were known, the number was the same as on the company's website for 196 of 271. Nothing on its own site was checked, so look it up first.
+- **A plan that stopped** marks a company "Look first" and moves it down the call list. In those searches this was so for 19 of 23 companies known
+  to be sold, and for 100 of 574 others. Of eight newly marked ones looked up by hand, five had been sold. It is a hint, never proof: plans also end when a company closes or changes its plan.
 - Revenue is estimated from payroll and what Census says that industry takes in per payroll dollar. Against 197 listed
   companies with $5M to $100M in revenue, the true figure was inside Levi's range for 70%. The width of the range was set on
   these same companies, so expect somewhat worse on private firms (`tools/check_revenue.py` repeats the check).
@@ -83,7 +92,7 @@ Places data: [Overture Maps Foundation](https://docs.overturemaps.org/attributio
 transformed to the Overture schema) and others.
 
 **Already sold?** Many companies still call themselves family-owned after a sale. `levi owner` checks the brand lists and
-press releases of 17 buyers (`levi/buyers.toml`, mostly home services), then the company's homepage, then does one AI search
+press releases of 68 buyers (`levi/buyers.toml`: home services, vets, dentists, roofing, body shops, some paving, car repair and manufacturing), then the company's homepage, then does one AI search
 whose quote it verifies on the page. Every flag comes with its link, and a shown sale overrides a "family-owned" claim.
 A name match alone is marked "possible" and changes no score. "No sale found" never means independent. Add buyers in
 `~/.levi/buyers.toml`; undo a wrong flag with `levi owner "<Company>" --not-sold "<reason>"`. `levi run` and `levi watch`

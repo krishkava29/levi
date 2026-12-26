@@ -33,6 +33,7 @@
   levi user add <email> --role admin  accounts for the web app (also: list, reset, off, on)
   levi register dental TX             multi-location groups from the US health-provider register (free, no AI)
   levi directory --load               download the US company directory, about 700,000 firms (free, once)
+  levi directory --plans              add newer head counts from staff plan filings (free, about 460 MB, once a year)
   levi directory hvac --state TX --min-people 30 --max-people 150 [--add "hvac texas"]
   levi sites --thesis "hvac texas"    find the missing websites (free, no AI)
   levi hubspot                        read HubSpot's companies, add the ones in your pipeline (HUBSPOT_TOKEN)
@@ -512,12 +513,17 @@ def cmd_register(a):
 
 def cmd_directory(a):
     from . import directory as DR
+    from . import plans
     levi = _levi(a)
     try:
         if a.load is not None:
             print(f"{DR.load(levi, a.load or None)['firms']:,} companies are ready to search.")
             known = DR.match(levi)
+            plans.attach(levi)
             print(f"{len(known)} you already track got their payroll record." if known else "None of the companies you track is in it under the same name and state.")
+            return
+        if a.plans:
+            print(plans.to_text(plans.load(levi), plans.attach(levi)))
             return
         codes = []
         if a.industry:
@@ -529,6 +535,7 @@ def cmd_directory(a):
         f = DR.clean({"naics": "|".join(codes), "state": a.state, "name": a.name, "city": a.city, "min_jobs": a.min_people, "max_jobs": a.max_people,
                       "min_revenue": a.min_revenue, "max_revenue": a.max_revenue, "franchise": "none" if a.no_franchise else None})
         r = DR.search(levi.s.home, f, a.sort, 1, a.top)
+        plans.add_to(levi.s.home, r["rows"])
         print(DR.to_text(r, DR.sizes(levi.s.home, f)))
         if a.add:
             got = DR.add(levi, [x["id"] for x in r["rows"]], a.add)
@@ -554,7 +561,30 @@ def cmd_read(a):
 def cmd_calls(a):
     from . import reader
     levi = _levi(a)
-    print(reader.calls_text(reader.call_list(levi, _thesis(levi, a))[:a.limit]))
+    hits = reader.call_list(levi, _thesis(levi, a))
+    if a.csv:
+        Path(a.csv).write_text(reader.calls_csv(hits), newline="")
+        print(f"wrote {len(hits)} companies -> {a.csv}")
+        return
+    print(reader.calls_text(hits[:a.limit]))
+
+
+def cmd_hunt(a):
+    from . import hunt, reader
+    levi = _levi(a)
+    p = {k: getattr(a, k) for k in ("industry", "state", "city", "only", "min_revenue", "max_revenue", "min_people", "max_people", "top", "thesis", "franchisees")}
+    try:
+        if a.plan:
+            r = hunt.choose(levi, p)
+            print(f"{r['industry']}: {r['match']:,} companies match, {r['other_trade']} left out by name, {len(r['rows'])} would be added as '{r['thesis']}'. Nothing was saved.")
+            return
+        r = hunt.run(levi, p)
+    except (ValueError, RuntimeError, OSError) as e:
+        sys.exit(str(e))
+    print(hunt.to_text(r, a.limit))
+    if a.csv:
+        Path(a.csv).write_text(reader.calls_csv(r["calls"]), newline="")
+        print(f"wrote {len(r['calls'])} companies -> {a.csv}")
 
 
 def cmd_near(a):
@@ -735,14 +765,19 @@ def main(argv=None):
     add("backup", cmd_backup, (["file"], {}))
     add("register", cmd_register, (["sector"], {}), (["state"], {}), (["--least"], {"type": int, "default": 2}),
         (["--top"], {"type": int, "default": 200}), (["--thesis"], {}))
-    add("directory", cmd_directory, (["industry"], {"nargs": "?"}), (["--load"], {"nargs": "?", "const": "", "metavar": "FILE"}), (["--state"], {}),
+    add("directory", cmd_directory, (["industry"], {"nargs": "?"}), (["--load"], {"nargs": "?", "const": "", "metavar": "FILE"}), (["--plans"], {"action": "store_true"}), (["--state"], {}),
         (["--city"], {}), (["--name"], {}), (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--min-revenue"], {"type": float}),
         (["--max-revenue"], {"type": float}), (["--no-franchise"], {"action": "store_true"}), (["--sort"], {"choices": ["revenue", "jobs", "payroll", "name"], "default": "revenue"}),
         (["--top"], {"type": int, "default": 25}), (["--add"], {"metavar": "THESIS"}))
     SEARCH = (["--search"], {"action": "store_true", "help": "also spend one SerpAPI search on each company no guess found"})
     add("sites", cmd_sites, (["--thesis"], {}), (["--top"], {"type": int, "default": 200}), SEARCH)
     add("read", cmd_read, (["company"], {"nargs": "?"}), T, (["--top"], {"type": int, "default": 200}), SEARCH)
-    add("calls", cmd_calls, T, LIM)
+    add("calls", cmd_calls, T, LIM, (["--csv"], {"metavar": "FILE", "help": "write the whole list to a spreadsheet file"}))
+    add("hunt", cmd_hunt, (["industry"], {}), (["--state"], {"required": True}), (["--city"], {}), (["--min-revenue"], {"type": float}), (["--max-revenue"], {"type": float}),
+        (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--top"], {"type": int, "default": 200, "help": "at most 500"}), (["--thesis"], {}),
+        (["--only"], {"choices": ["hvac", "plumbing"], "help": "these share one industry code; leave out names that show the other"}),
+        (["--franchisees"], {"action": "store_true", "help": "keep franchisees"}), (["--plan"], {"action": "store_true", "help": "only count, save nothing"}),
+        (["--csv"], {"metavar": "FILE"}), LIM)
     add("near", cmd_near, CO, (["--miles"], {"type": float, "default": 50}), (["--industry"], {}), (["--bigger"], {"action": "store_true", "help": "larger ones too"}), LIM)
     add("own", cmd_own, CO, (["--off"], {"action": "store_true"}))
     add("taste", cmd_taste, (["turn"], {"nargs": "?", "choices": ["on", "off"]}))

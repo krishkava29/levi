@@ -26,7 +26,7 @@ from . import analysis as A
 from . import digest as D
 from . import outreach as O
 from . import owner as OW
-from . import crm, directory, geo, hubspot, mail, mcp, reader, register, sites, taste
+from . import crm, directory, geo, hubspot, mail, mcp, plans, reader, register, sites, taste
 from .auth import ROLES, Auth, AuthError, may
 from .db import STATUSES, slugify
 from .intel import KINDS
@@ -41,6 +41,7 @@ FILES = {"/": ("index.html", "text/html"), "/oauth/authorize": ("index.html", "t
 NOTE_KINDS = ["note", "call", "email", "meeting"]
 YOU = {"id": None, "name": "You", "email": "", "role": "admin", "must_change": False, "must_2fa": False, "local": True}
 PAGE_SIZE = 100
+MOST_CALLS = 500
 CSP = ("default-src 'none'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
@@ -77,7 +78,7 @@ class Api:
             (g, "/api/tokens"): (self.tokens, "viewer"), (p, "/api/tokens/add"): (self.add_token, "viewer"),
             (p, "/api/tokens/delete"): (self.delete_token, "viewer"), (g, "/api/directory"): (self.directory, "viewer"),
             (g, "/api/directory/industries"): (self.industries, "viewer"), (p, "/api/directory/add"): (self.directory_add, "analyst"),
-            (g, "/api/calls"): (self.calls, "viewer"), (g, "/api/taste"): (self.taste, "viewer"), (p, "/api/taste"): (self.set_taste, "analyst"),
+            (g, "/api/calls"): (self.calls, "viewer"), (g, "/api/calls/export"): (self.calls_export, "viewer"), (g, "/api/taste"): (self.taste, "viewer"), (p, "/api/taste"): (self.set_taste, "analyst"),
             (g, "/api/near"): (self.near, "viewer"), (p, "/api/company/mark"): (self.mark, "analyst"),
             (g, "/api/outreach"): (self.outreach, "viewer"), (g, "/api/outreach/fill"): (self.fill_draft, "viewer"),
             (p, "/api/outreach/save"): (self.save_draft, "analyst"), (p, "/api/outreach/sent"): (self.mark_sent, "analyst"),
@@ -117,7 +118,7 @@ class Api:
                     "sale": sale and {"verdict": sale["verdict"], "label": OW.LABEL[sale["verdict"]], "evidence": sale["evidence"],
                                       "claim": sale.get("claim"), "checked": sale["checked"], "ts": sale["ts"]},
                     "about": {k: prof.get(k) for k in ("pe_angle", "red_flags", "buzz", "growth_evidence")},
-                    "register": prof.get("register"), "directory": prof.get("directory"), "site_proof": prof.get("site_proof"), "sources": enr.get("sources") or prof.get("sources") or prof.get("evidence") or []}
+                    "register": prof.get("register"), "directory": prof.get("directory"), "plan": prof.get("plan"), "look": plans.note(prof.get("plan")), "site_proof": prof.get("site_proof"), "sources": enr.get("sources") or prof.get("sources") or prof.get("evidence") or []}
 
     def directory(self, q, user):
         """The market you describe, from the directory on this server. {"loaded": null} when there is none yet."""
@@ -130,8 +131,9 @@ class Api:
         for x in r["rows"]:
             c = ours.get(slugify(f"{x['name']} ({x['city']}, {x['state']})")) or ours.get(slugify(x["name"]))
             x["tracked"] = c["id"] if c and c["state"] in (None, x["state"]) else None
+        plans.add_to(home, r["rows"])
         names = [directory.industry(c) for c in f.get("naics", [])]
-        return r | directory.sizes(home, f) | {"loaded": about, "industries": [{"code": c, "title": n["title"]} for c, n in zip(f.get("naics", []), names) if n]}
+        return r | {"plans": plans.about(home)} | directory.sizes(home, f) | {"loaded": about, "industries": [{"code": c, "title": n["title"]} for c, n in zip(f.get("naics", []), names) if n]}
 
     def industries(self, q, user):
         return {"industries": directory.industries(q.get("q") or ""), "meant": directory.understand(q.get("q") or "")}
@@ -208,7 +210,18 @@ class Api:
     def calls(self, q, user):
         everything = search.rows(self.levi)
         hits = reader.call_list(self.levi, q.get("thesis") or None, everything)
-        return {"rows": hits[:PAGE_SIZE], "total": len(hits), "read": sum(r["site"] is not None for r in everything), "tracked": len(everything)}
+        return {"rows": hits[:MOST_CALLS], "total": len(hits), "read": sum(r["site"] is not None for r in everything), "tracked": len(everything)}
+
+    def calls_export(self, q, user):
+        hits = reader.call_list(self.levi, q.get("thesis") or None)
+        self.db.log_action(user, "exported the call list", q.get("thesis") or "", f"{len(hits)} companies")
+        return File(f"levi-calls-{time.strftime('%Y-%m-%d')}.csv", "text/csv", reader.calls_csv(hits))
+
+    def report_sale(self, b, user):
+        cid = self._cid(b)
+        r = OW.submit(self.levi, cid, b.get("sales") or [], user["name"])
+        self.db.log_action(user, "looked for a past sale of", r["name"], OW.LABEL[r["verdict"]])
+        return r
 
     def taste(self, q, user):
         return taste.summary(self.levi)

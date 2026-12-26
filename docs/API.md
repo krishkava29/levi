@@ -38,7 +38,7 @@ Revenue is always an **estimate** with a range and a confidence. Keep them toget
 
 `/api/directory` searches the US company directory, tracked or not: `naics` (codes separated by `|`), `state`, `city`, `name`,
 `min_jobs`, `max_jobs`, `min_revenue`, `max_revenue`, `franchise` (`only` or `none`), `sort` (`revenue`, `jobs`, `payroll`, `name`)
-and `page`. `loaded` is null until someone loads it. `/api/directory/industries?q=hvac` turns words into codes; its `meant`
+and `page`. `loaded` is null until someone loads it. `plans` is null until the staff plan filings are loaded; then a row can have a `plan` with `then`, `now`, their years and `status` (`filed`, `ended`, `new`). `/api/directory/industries?q=hvac` turns words into codes; its `meant`
 reads a whole phrase, such as "hvac in Austin, TX", as `industry`, `state`, `city` and `name`.
 
 ## Write
@@ -61,7 +61,7 @@ reads a whole phrase, such as "hvac in Austin, TX", as `industry`, `state`, `cit
 | `/api/directory/add` | `ids` (up to 500, from `/api/directory`), `thesis` |
 | `/api/import` | `csv` (the text), `source`, `url`, `thesis`; `crm: true` for companies you already have |
 | `/api/views/save`, `/seen`, `/delete` | `name`, `filters`; `id`; `id` |
-| `/api/jobs/add` | `kind` and `params`: `run` (`thesis`, `enrich_top`, `memo_top`, `max_calls`), `watch` (`thesis`), `enrich` and `memo` (`company`), `fill` (`company` or `top`), `owner` (`company` or `top`, `ai`), `register` (`sector`, `state`, `least`, `top`), `directory` (nothing), `sites` and `read` (`company`, or `thesis` and `top`), `crm` (`system`: `hubspot`, `salesforce`, `affinity` or `dealcloud`; `company`, or none for all), `draft` (`company`, one AI call), `email` (admins), `backup` (admins) |
+| `/api/jobs/add` | `kind` and `params`: `run` (`thesis`, `enrich_top`, `memo_top`, `max_calls`), `watch` (`thesis`), `enrich` and `memo` (`company`), `fill` (`company` or `top`), `owner` (`company` or `top`, `ai`), `register` (`sector`, `state`, `least`, `top`), `directory` and `plans` (nothing), `sites` and `read` (`company`, or `thesis` and `top`), `crm` (`system`: `hubspot`, `salesforce`, `affinity` or `dealcloud`; `company`, or none for all), `draft` (`company`, one AI call), `email` (admins), `backup` (admins) |
 | `/api/jobs/stop` | `id` |
 
 AI assistants use `/mcp` instead, with their own sign-in: see [MCP.md](MCP.md). An API token works there too.

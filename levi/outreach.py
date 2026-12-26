@@ -5,6 +5,7 @@ import json
 import re
 import time
 
+from . import plans
 from . import prompts as P
 
 # only things a founder would be glad to hear mentioned; a sale rumour or a lawsuit is not an opening line
@@ -40,6 +41,8 @@ def hooks(levi, cid: int) -> dict:
     group = next((f for f in (sig.get("_site") or {}).get("facts") or [] if f["kind"] == "group"), None)
     if group:
         before.append(f"Its website says: {group['quote']} ({group['url']})")
+    if stopped := plans.note(prof.get("plan")):
+        before.append(f"{stopped} ({plans.PAGE})")
     if row["no_contact"]:
         before.insert(0, "They asked not to be contacted")
     return {"company": row["name"], "hooks": [h for _, h in out[:6]], "read_first": before,

@@ -3,6 +3,8 @@ and every fact keeps the words it came from and the page they are on. What a sit
 this changes a score. It orders the call list, with the points shown."""
 from __future__ import annotations
 
+import csv
+import io
 import json
 import re
 import time
@@ -11,27 +13,39 @@ from concurrent.futures import ThreadPoolExecutor
 from html import unescape
 
 from . import collectors as C
-from . import sites
+from . import plans, sites
 from .db import SHARED_HOSTS, core_name, domain_of
 from .http import Cancelled
 
+NUMBERS = re.compile(r"(?<![\d-])(?:1[ .-])?\(?[2-9]\d\d\)?[ .-]{1,2}\d{3}[ .-]\d{4}(?![\d-])")
+FREE = {"800", "833", "844", "855", "866", "877", "888"}
 NUMBER = {w: n for n, w in enumerate("two three four five six seven eight nine ten eleven twelve".split(), 2)}
 COUNT = r"(\d{1,3}|" + "|".join(NUMBER) + r")"
 CAPS = r"((?:[A-Z][\w&'’.-]*|of|and|the|&)(?: (?:[A-Z][\w&'’.-]*|of|and|&)){0,5})"
-FAMILY = re.compile(r"\b(?:family and )?(?:family|locally|owner|privately|independently|employee)(?:[- ](?:owned|run|operated)\b)(?:\s*(?:and|&|/|,)\s*(?:locally |family[- ])?(?:owned|operated|run)\b)?(?! (?:businesses|companies|restaurants|stores|farms|shops))", re.I)
+FAMILY = re.compile(r"(?<!from a )(?<!from a small )(?<!from a local )\b(?:family and )?(?:family|locally|owner|privately|independently|employee)(?:[- ](?:owned|run|operated)\b)(?:\s*(?:and|&|/|,)\s*(?:locally |family[- ])?(?:owned|operated|run)\b)?(?! (?:businesses|companies|restaurants|stores|farms|shops))", re.I)
 GENERATION = re.compile(r"(?<!he is a )(?<!she is a )\b(second|third|fourth|fifth|sixth|2nd|3rd|4th|5th|6th)[- ]generation\b", re.I)
-FOUNDED = re.compile(r"\b(?:founded|established|est\.?|incorporated|started|opened(?: its| our)? doors|in business|began|formed)(?: \w+){0,6}? (?:in |since |back in )?((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
+FOUNDED = re.compile(r"\b(?:founded|established|est\.?|incorporated|(?<!Jr\. )(?<!Sr\. )started(?! (?:roofing|plumbing|working|welding|out|his|her|their|as|with|at|in the)\b)|opened(?: its| our)? doors|in business|began|formed)(?: \w+){0,6}? (?:in |since |back in )?((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
 SINCE = re.compile(r"\bsince ((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
 YEARS = re.compile(r"\b(\d{2,3})\+? years (?:in business|of service|serving|in the (?:business|industry))\b", re.I)
 NOT_AGE = re.compile(r"\b(?:members?|licensed|accredited|certified|dealers?|partners?|customers?|clients?|reviews?|rated|copyright|cdc|act of)\b", re.I)
 GROUP = re.compile(r"\b(?:is |are |now |a |the |proud(?:ly)? )*(?:(?i:division|subsidiary) of (?:the )?" + CAPS + r"|(?i:part|member) of (?:the )?" + CAPS + r" (?i:family of (?:companies|brands)|family|portfolio|group of companies)\b"
                    r"|(?i:acquired by|backed by|portfolio company of|joined forces with|partnered with|in partnership with) " + CAPS + r")")
+OWNER_LINE = re.compile(r"(?:^|[|•·–—-]\s*)[Aa]n? ((?:[A-Z][\w&'’.-]* ){1,5}(?:Group|Partners|Holdings|Brands|Capital|Industries)) [Cc]ompany\b")
+GOVERNMENT = re.compile(r"\bDivision of (?:Insurance|Labor|Water|Consumer|Professional|Corporations|Occupational|Real Estate|Securities|Workers)\b", re.I)
 MONEY = re.compile(r"\b(?:Capital|Partners|Equity|Holdings|Investments?|Growth)\b")
 PLACES = re.compile(rf"\b{COUNT} (?:convenient |full[- ]service |area |retail |branch |office |service |local |different )*(?:locations|offices|branches|clinics|stores|showrooms|facilities)\b(?! (?:served|serviced|nationwide|worldwide|we serve))", re.I)
-TEAM = re.compile(r"\b(?:team|staff|crew|workforce) of (?:over |more than |nearly |about |approximately )?(\d{2,4})\b|\b(?:over |more than )?(\d{2,4})\+? (?:full[- ]time )?(?:employees|team members|technicians|staff members)\b", re.I)
-HIRING = re.compile(r"\b(?:now hiring|we(?:'|’)?re hiring|we are hiring|currently hiring|open positions|current openings|job openings|always looking for|join our (?:growing )?team|apply (?:now|today|online))\b", re.I)
+TEAM = re.compile(r"\b(?:team|staff|crew|workforce) of (?:over |more than |nearly |about |approximately )?(\d{2,4})\b|(?<![\d–-])(?:over |more than )?(\d{2,4})\+? (?:full[- ]time )?(?:employees|team members|technicians|staff members)\b", re.I)
+HIRING = re.compile(r"\b(?:now hiring|we(?:'|’)?re hiring|we are hiring|currently hiring|open positions|current openings|job openings|always looking for (?!(?:new |more |better )?(?:ways|opportunities|deals)\b)|join our (?:growing )?team|apply (?:now|today|online))\b", re.I)
 PLANS = re.compile(r"\b(?:(?:preventive |preventative |planned )?maintenance (?:plan|agreement|contract|program|membership)s?|service (?:agreement|contract|plan)s?|membership (?:plan|program)s?)\b", re.I)
+PERKS = re.compile(r"\b(?:YMCA|gym|dental|health|medical|401|insurance)\b", re.I)  # what staff get, not what customers buy
 AWARD = re.compile(r"\b(?:Inc\.? ?5000|Fast 500|Best Places to Work)\b")
+# The state's licence notice has an address and a phone number of its own, and they are not the company's
+OFFICE = re.compile(r"regulated by|department of licens|licens\w* (?:and|&) regulation|state (?:licen[sc]e )?board|board of plumbing|tdlr|tsbpe|cslb|\bcomplaints?\b", re.I)
+BOX = re.compile(r"\bp\.? ?o\.? box", re.I)
+AREAS = re.compile(r"service areas?|areas we serve|we (?:also )?serve|surrounding (?:areas|communities)", re.I)
+THEN = re.compile(r"\b(?:(?:by|in|since) (?:19|20)\d\d|decade['’]?s? end)\b(?!.*\b(?:has grown|have grown|now|today|currently)\b)", re.I)  # a headcount from long ago
+OTHERS = re.compile(r"\b(?:we|i) have (?:taken|used|been (?:going|taking|using|a (?:client|customer)|clients|customers))\b|\b(?:lectured|taught|practiced with|himself|herself|testimonials?|rating|voted|given back|donated)\b|\b(?:NATE|Lennox|Trane|Carrier|Goodman|Rheem|Daikin|YMCA)\b|\b(?:married|resident|graduated|lived)\b|been working|\b(?:institute|association|technician excellence|award)\b|began working|started working|\b(?:his|her|their) (?:\w+ )?career\b", re.I)
+FIRST = re.compile(r"(?<![&.])(?<!& )\bI(?:['’](?:ve|m))?\b(?! ?[&.])")  # a review or a personal story
 ADDRESS = re.compile(r"\b([A-Z]{2})[ ,]+(\d{5})(?:-\d{4})?\b")
 PAGES = ((r"\b(about|our story|history|who we are|company)\b", 2), (r"\b(locations?|contact|offices)\b", 2), (r"\b(careers?|jobs|employment|join (?:our|the) team|hiring)\b", 1))
 
@@ -73,39 +87,43 @@ def facts(pages: list[tuple[str, str]], company: str = "") -> list[dict]:
     zips: dict = {}
     for url, html in pages:
         parts, seen = _parts(html), Counter()
-        for p in parts:
+        for i, p in enumerate(parts):
             seen[p] += 1
             if seen[p] > 1:
                 continue  # menus and footers repeat
-            if m := FAMILY.search(p):
+            if (m := FAMILY.search(p)) and not (FIRST.search(p) and re.search(r"\b(?:this|they|them)\b", p)):  # a review
                 employee = m[0].lower().startswith("employee")
                 keep("family", "Employee-owned" if employee else "Says it is " + re.sub(r"\s+", " ", m[0].lower()).replace("owned and operated", "owned"), m[0].lower(), p, m, url, "family" in m[0].lower())
-            if m := GENERATION.search(p):
+            if (m := GENERATION.search(p)) and not FIRST.search(p):
                 keep("generation", m[1].capitalize() + " generation", m[1].lower(), p, m, url)
             for pat, rank in ((FOUNDED, 2), (SINCE, 1)):
                 for m in pat.finditer(p):
-                    if 1850 <= int(m[1]) < year and not NOT_AGE.search(p[max(0, m.start() - 30):m.end()]):
+                    if 1850 <= int(m[1]) < year and not (FIRST.search(p) and not re.search(r"\b(?:company|business)\b", p, re.I)) and not NOT_AGE.search(p[max(0, m.start() - 30):m.end()]) and " years" not in m[0] and not OTHERS.search(p[max(0, m.start() - 110):m.end() + 90]):
                         years.append((rank, int(m[1]), p, m, url))
             if (m := YEARS.search(p)) and 10 <= int(m[1]) <= 170:
                 years.append((0, year - int(m[1]), p, m, url))
             if m := GROUP.search(p):
                 name = next(g for g in m.groups() if g).strip(" .,")
-                if (m[1] or m[2] or MONEY.search(name) or "acquired by" in m[0].lower()) and len(name) > 3 and not (company and _own(company) & _own(name)) and not re.search(r"\b(?:not|never|isn.t)\b", p[:m.start()][-30:], re.I):
+                own = re.sub(r"[^a-z0-9]", "", name.lower()) in re.sub(r"[^a-z0-9]", "", domain_of(url) or "")  # its trading name
+                if not own and (m[1] or m[2] or MONEY.search(name) or "acquired by" in m[0].lower()) and len(name) > 3 and not FIRST.search(p) and not GOVERNMENT.search(p) and not re.search(r"\b(?:List|Network|Association|Alliance|Program|Chamber|Dealers?)\b", name) and not (company and _own(company) & _own(name)) and not re.search(r"\b(?:not|never|isn.t)\b", p[:m.start()][-30:], re.I) and "dealers" not in p[m.end():m.end() + 15]:
                     keep("group", "May belong to " + name, name, p, m, url)
-            if m := PLACES.search(p):
+            if m := OWNER_LINE.search(p):
+                if not (company and _own(company) & _own(m[1])) and re.sub(r"[^a-z0-9]", "", m[1].lower()) not in re.sub(r"[^a-z0-9]", "", domain_of(url) or ""):
+                    keep("group", "May belong to " + m[1], m[1], p, m, url, 1)
+            if (m := PLACES.search(p)) and not FIRST.search(p) and not AREAS.search(" ".join(parts[max(0, i - 2):i + 1])):
                 n = NUMBER.get(m[1].lower()) or int(m[1]) if not m[1].isdigit() else int(m[1])
                 if 2 <= n <= 300:
                     keep("locations", f"{n} locations", n, p, m, url, 1)
-            if (m := TEAM.search(p)) and 10 <= int(m[1] or m[2]) <= 5000 and int(m[1] or m[2]) not in range(1950, year + 1):
+            if (m := TEAM.search(p)) and 10 <= int(m[1] or m[2]) <= 5000 and int(m[1] or m[2]) not in range(1950, year + 1) and not THEN.search(p[max(0, m.start() - 110):m.start()]):
                 keep("team", f"About {m[1] or m[2]} people", int(m[1] or m[2]), p, m, url)
             if m := HIRING.search(p):
                 keep("hiring", "Hiring", True, p, m, url, bool(re.search(PAGES[2][0], url.replace("-", " "), re.I)))
-            if m := PLANS.search(p):
+            if (m := PLANS.search(p)) and not PERKS.search(p):
                 keep("plans", "Sells service plans", True, p, m, url)
             if m := AWARD.search(p):
                 keep("award", m[0], m[0], p, m, url)
             for m in ADDRESS.finditer(p):
-                if m[1] in sites.STATE:
+                if m[1] in sites.STATE and not OFFICE.search(" ".join(parts[max(0, i - 2):i + 1])) and not BOX.search(" ".join(parts[max(0, i - 1):i + 1])):
                     zips.setdefault(m[2], (p, m, url))
     if years:
         best = max(r for r, *_ in years)
@@ -120,10 +138,18 @@ def facts(pages: list[tuple[str, str]], company: str = "") -> list[dict]:
 
 
 def phone(html: str) -> str | None:
-    """The number the business itself puts on its front page."""
-    for m in re.findall(r"""href=["']tel:([^"']{7,25})["']""", html, re.I):
-        d = re.sub(r"\D", "", unescape(m).split(";")[0]).removeprefix("1")
-        if len(d) == 10 and d[0] not in "01":
+    """The number the business itself puts on its front page, most repeated first. Never the regulator's."""
+    def digits(raw):
+        d = re.sub(r"\D", "", unescape(raw).split(";")[0]).removeprefix("1")
+        return d if len(d) == 10 and d[0] not in "01" else None
+    parts = _parts(html)
+    beside = {j for i, p in enumerate(parts) if OFFICE.search(p) for j in range(i, i + 4)}
+    seen = [(i in beside, digits(n)) for i, p in enumerate(parts) for n in NUMBERS.findall(p)]
+    office = {d for near, d in seen if near} - {d for near, d in seen if not near}  # its own number stands elsewhere too
+    for found in (re.findall(r"""href=["']tel:([^"']{7,25})["']""", html, re.I), [n for p in parts for n in NUMBERS.findall(p)]):
+        good = Counter(d for n in found if (d := digits(n)) and d not in office)
+        if good:
+            d = max(good, key=lambda x: (good[x], x[:3] not in FREE))
             return f"({d[:3]}) {d[3:6]}-{d[6:]}"
     return None
 
@@ -147,7 +173,7 @@ def read(http, website: str, name: str = "") -> dict:
                 status, html = http.get(url, timeout=15)
                 if status == 200:
                     got.append((url, html))
-    out = {"facts": facts(got, name), "pages": [u for u, _ in got], "phone": phone(home)}
+    out = {"facts": facts(got, name), "pages": [u for u, _ in got], "phone": next((n for _, h in got if (n := phone(h))), None)}
     ats = next((a for a in (C.find_ats(h) for _, h in got) if a), None)
     if ats:
         roles = C.jobs(http, ats)[0].get("open_roles")
@@ -165,7 +191,7 @@ def run(levi, rows: list, search: bool = False) -> dict:
     """Finds missing websites first, then reads every company that has one."""
     found = sites.run(levi, rows, search)
     rows = [levi.db.company(r["id"]) for r in rows]
-    todo, out = [r for r in rows if r["website"]], {"asked": len(rows), "websites": len(found["found"]), "read": [], "quiet": []}
+    todo, out = [r for r in rows if r["website"]], {"asked": len(rows), "websites": len(found["found"]), "read": [], "quiet": [], "gone": found["gone"]}
 
     def one(r):
         return r, read(levi.http, r["website"], r["name"])
@@ -175,7 +201,7 @@ def run(levi, rows: list, search: bool = False) -> dict:
             for n, j in enumerate(jobs, 1):
                 r, site = j.result()
                 if site.get("problem"):
-                    out["quiet"].append({"name": r["name"], "why": site["problem"]})
+                    out["quiet"].append({"id": r["id"], "name": r["name"], "url": r["website"], "why": site["problem"]})
                     if (levi.db.latest_signals(r["id"]).get("_site") or {}).get("facts"):
                         continue  # what it said last time still stands
                 levi.db.snap(r["id"], "_site", None, raw=site | {"ts": time.time()}, source="website")
@@ -190,13 +216,41 @@ def run(levi, rows: list, search: bool = False) -> dict:
     return out
 
 
+def _filed(r: dict) -> dict:
+    """The phone number from the company's staff plan filing, and for a company whose website Levi could not read, that filing as its one fact."""
+    p, s = r["plan"], r["site"]
+    if s:
+        return s | {"phone": p.get("phone"), "phone_from": "filing"}
+    return {"facts": [{"kind": "plan", "text": plans.words(p), "value": p["now"], "quote": None, "url": p["url"]}], "phone": p["phone"], "phone_from": "filing", "points": 0,
+            "ts": None, "unread": True}
+
+
 def call_list(levi, thesis: str | None = None, everything: list[dict] | None = None) -> list[dict]:
-    """Who to call first: read websites only, without those passed on, sold, owned, off limits or already in the CRM."""
+    """Who to call first: those whose website was read, then those with only a phone number in a staff plan filing, without those passed on, sold, owned, off limits or already in the CRM.
+    Those whose staff plan stopped, and then those that may have been sold, come last, so that a person looks before calling."""
     from . import search
     rows = search.rows(levi) if everything is None else everything
-    hit = [r for r in rows if r["site"] and (r["status"] in ("new", "watching")) and not (r["sold"] or r["in_crm"] or r["owned"] or r["no_contact"])
-           and (not thesis or r["thesis"] == thesis)]
-    return sorted(hit, key=lambda r: (-r["site"]["points"], -(r["fit"] if r["fit"] is not None else r["alpha"]), r["name"]))
+    closed = lambda r: r["sold"] or r["owned"] or r["no_contact"] or r["in_crm"] or r["status"] not in ("new", "watching")  # noqa: E731
+    open_ = lambda r: not closed(r) and (not thesis or r["thesis"] == thesis)  # noqa: E731
+    hit = [r for r in rows if r["site"] and r["website"] and open_(r)]
+    def site(r):
+        d = domain_of(r["website"])
+        return d if d not in SHARED_HOSTS else None
+    shut = {site(r) for r in rows if closed(r)} - {None}
+    hit = [r for r in hit if site(r) not in shut]  # the same company under a second name
+    digits = lambda t: re.sub(r"\D", "", t or "")[-10:]  # noqa: E731
+    tel = lambda r: digits((r["site"] or {}).get("phone")) or digits((r["plan"] or {}).get("phone"))  # noqa: E731
+    known = {tel(r) for r in hit} | {tel(r) for r in rows if closed(r)}
+    for r in rows:
+        if not r["site"] and open_(r) and r["plan"] and r["plan"].get("phone") and tel(r) not in known and not (site(r) and site(r) in shut):
+            known.add(tel(r))
+            hit.append(r)
+    hit = [r if r["site"] and (r["site"]["phone"] or not (r["plan"] or {}).get("phone")) else r | {"site": _filed(r)} for r in hit]
+    hit = sorted(hit, key=lambda r: (r["maybe_sold"], bool(r["look"]), bool(r["site"].get("unread")), -r["site"]["points"], -(r["fit"] if r["fit"] is not None else r["alpha"]), r["name"]))
+    one: dict = {}
+    for r in hit:
+        one.setdefault(site(r) or r["id"], []).append(r)
+    return [g[0] | {"also": [x["name"] for x in g[1:]]} for g in one.values()]
 
 
 def to_text(r: dict) -> str:
@@ -212,8 +266,30 @@ def calls_text(rows: list[dict]) -> str:
     L = []
     for n, r in enumerate(rows, 1):
         L.append(f"{n}. {r['name']} ({', '.join(x for x in (r['city'], r['state']) if x) or 'place unknown'}) {r['site']['phone'] or ''}  {r['site']['points']} points, alpha {r['alpha']}")
-        L += [f"     {f['text']}: \"{f['quote']}\" {f['url']}" for f in r["site"]["facts"]]
+        if r["maybe_sold"]:
+            L.append(f"     POSSIBLY SOLD to {r['sale_buyer']}: look before you call. {r['sale_url'] or ''}")
+        if r["look"]:
+            L.append(f"     Look first: {r['look']}. {plans.PAGE}")
+        if r["also"]:
+            L.append(f"     Same website: {', '.join(r['also'])}")
+        if r["site"].get("unread"):
+            L.append("     No website read: phone from its staff plan filing. Check who owns it before you call.")
+        L += [f"     {f['text']}" + (f": \"{f['quote']}\"" if f["quote"] else "") + f" {f['url']}" for f in r["site"]["facts"]]
     return "\n".join(L) if L else "No website has been read yet. Run `levi read --thesis <name>` first."
+
+
+def calls_csv(rows: list[dict]) -> str:
+    from .report import _cell
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["place", "company", "city", "state", "phone", "website", "check first", "points", "alpha", "status", "revenue estimate, low", "revenue estimate, high",
+                "estimate confidence", "what its website or filing says", "pages", "phone from"])
+    for n, r in enumerate(rows, 1):
+        facts, s = r["site"]["facts"], r["site"]
+        check = f"Possibly sold to {r['sale_buyer']}: {r['sale_url'] or ''}" if r["maybe_sold"] else r["look"] or r["warning"] or ("No website read: check who owns it" if s.get("unread") else "")
+        w.writerow([_cell(x) for x in (n, r["name"], r["city"], r["state"], s["phone"], r["website"], check, s["points"], r["alpha"], r["status"], r["rev_low"], r["rev_high"],
+                    r["rev_confidence"], "; ".join(f["text"] for f in facts), " ".join(dict.fromkeys(f["url"] for f in facts)), "staff plan filing" if s.get("phone_from") else "website" if s["phone"] else "")])
+    return buf.getvalue()
 
 
 def load(raw: str | None) -> dict | None:

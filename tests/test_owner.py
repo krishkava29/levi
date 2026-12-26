@@ -2,7 +2,7 @@
 import unittest
 from unittest import mock
 
-from test_features import Case, REAL_READ_LISTS
+from tests.test_features import Case, REAL_READ_LISTS
 
 from levi import digest as D, mcp, outreach as O, owner as OW
 from levi.llm import LLMError
@@ -70,6 +70,17 @@ class ListTests(OwnerCase):
     def test_links_in_a_press_listing_and_the_buyer_itself_do_not_count(self):
         self.assertEqual(self.check(self.co("Vendor Works", website="vendor.com"))["verdict"], "none")
         self.assertEqual(self.check(self.co("Big Trades Group", website="bigtrades.com"))["verdict"], "none")
+
+    def test_the_announcement_names_whom_the_headline_does_not(self):
+        self.pages["https://news.com/big-trades"] = "<a href='/r/2'>Big Trades Group Acquires Two Machine Shops</a><a href='/deals'>Acquisitions, mergers and takeovers</a>"
+        self.pages["https://news.com/r/2"] = ("<p>Big Trades Group has acquired Able Tool of Dayton and Planet Products. It ships with Lunar Freight of Dayton.</p>")
+        cid = self.co("Able Tool", city="Dayton", state="OH")
+        fast = OW.run(self.levi, [{"id": cid}], ai=False, quick=True)  # nobody waits a minute for one company, but the answer says what is missing
+        self.assertEqual((fast["companies"][0]["verdict"], fast["unread"]), ("none", 1))
+        self.assertIn("Announcements by buyers not read yet: 1", OW.to_md(fast))
+        self.assertEqual(self.check(cid)["verdict"], "sold")
+        self.assertEqual(self.check(self.co("Able Tool Works", city="Tampa", state="FL"))["verdict"], "none")
+        self.assertEqual(self.check(self.co("Lunar Freight", city="Dayton", state="OH"))["verdict"], "none", "named, but not in a sentence about a deal")
 
     def test_none_found_is_never_called_independent(self):
         self.pages["https://indie.com/"] = "<p>We have never been sold to private equity.</p>"
