@@ -35,9 +35,24 @@ It has your role but never the AI tools.
 - "What changed in Levi this week, and who should I follow up with?"
 - "Find HVAC companies in Texas with 20 to 100 people. Show me before you add any."
 - "Prepare me for a call with Acme Heating."
+- "Research the five companies in Levi where it would help most."
+- "Find the missing websites for my Texas HVAC companies."
 - "Read the hooks for Acme and save a draft email. I will send it."
 
-Assistants that show prompts also offer *The week in Levi*, *Find targets* and *Prepare a call*.
+Assistants that show prompts also offer *The week in Levi*, *Find targets*, *Research a company* and *Prepare a call*.
+
+## Research with your own assistant
+
+Levi needs no AI key for this: your assistant searches the web and Levi checks its work.
+
+1. `levi_research` gives the assistant the missing facts that would move a score most, as exact questions.
+2. It searches, then sends each fact with the page, a word-for-word quote and a date (`levi_submit_facts`).
+3. Levi opens the page and looks for the quote, the number in it, the company's name and the date. Only confirmed facts are scored. The
+   others are kept apart on the company page, with the reason.
+
+It never replaces a fact Levi has from another source, such as a filing. `levi_suggest_website` keeps an address only if the site names the
+company and its place, and `levi_save_memo` stores a memo the assistant wrote, signed with its name. A quote proves that a page says
+something, not that it is true: open the link before you rely on it.
 
 ## What it cannot do
 

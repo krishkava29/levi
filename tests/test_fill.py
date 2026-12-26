@@ -3,7 +3,7 @@ import unittest
 from datetime import date
 from unittest import mock
 
-from test_features import Case
+from tests.test_features import Case
 
 from levi import fill as F, mcp
 from levi.llm import LLMError

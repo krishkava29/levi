@@ -26,7 +26,7 @@ from . import analysis as A
 from . import digest as D
 from . import outreach as O
 from . import owner as OW
-from . import crm, directory, geo, hubspot, mail, mcp, reader, register, taste
+from . import crm, directory, geo, hubspot, mail, mcp, reader, register, sites, taste
 from .auth import ROLES, Auth, AuthError, may
 from .db import STATUSES, slugify
 from .intel import KINDS
@@ -103,7 +103,7 @@ class Api:
         prof = d.pop("profile")
         enr = prof.get("enrichment") or {}
         ck = d.pop("checked") or {"added": {}, "held": {}}
-        d["checked"] = {k: [{"text": fill.shown(i["field"], i["value"])} | {x: i.get(x) for x in ("quote", "url", "as_of", "why")}
+        d["checked"] = {k: [{"text": fill.shown(i["field"], i["value"])} | {x: i.get(x) for x in ("quote", "url", "as_of", "why", "by")}
                             for i in ck[k].values()] for k in ("added", "held")}
         row = self.db.company(cid)
         sale = d.pop("owner_check")
@@ -320,6 +320,32 @@ class Api:
         cid = self._cid(b)
         self.db.add_touch(cid, b["kind"], text[:5000], due, None if user.get("local") else user["name"])
         self.db.log_action(user, f"logged a {b['kind']}", self.db.company(cid)["name"])
+        return {"ok": True}
+
+    # ------------------------------------------------ research from someone's own assistant (mcp.py)
+    def submit_facts(self, b, user):
+        cid = self._cid(b)
+        r = fill.submit(self.levi, cid, b["facts"], user["name"])
+        if r["added"]:
+            self.db.log_action(user, "added checked facts", self.db.company(cid)["name"], "; ".join(fill.shown(i["field"], i["value"]) for i in r["added"]))
+        return r
+
+    def suggest_website(self, b, user):
+        cid = self._cid(b)
+        said = sites.suggest(self.levi, cid, str(b["url"])[:500])
+        self.db.log_action(user, "added the website of", self.db.company(cid)["name"], self.db.company(cid)["website"])
+        return said
+
+    def save_memo(self, b, user):
+        def text(v, most):
+            return str(v or "").strip()[:most]
+        cid = self._cid(b)
+        m = {k: text(b.get(k), n) for k, n in (("headline", 300), ("thesis", 4000), ("outreach_hook", 600))}
+        m |= {k: [text(x, 600) for x in b.get(k) or [] if text(x, 600)][:12] for k in ("why_now", "value_creation", "key_risks", "diligence_questions")}
+        if not m["headline"] or not m["thesis"] or not m["key_risks"]:
+            raise ValueError("a memo needs a headline, a thesis and at least one risk")
+        self.db.snap(cid, "_memo", None, raw=m | {"by": user["name"]}, source="assistant")
+        self.db.log_action(user, "saved a memo on", self.db.company(cid)["name"])
         return {"ok": True}
 
     def _fields(self, b) -> dict:
