@@ -21,15 +21,15 @@ import zipfile
 from pathlib import Path
 
 from .directory import DBA, _brand
-from .register import _key
+from .register import STATES, _key, _title
 
 PAGE = "https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets"
 FILE = "https://askebsa.dol.gov/FOIA%20Files/{0}/Latest/{1}_{0}_Latest.zip"
-FORMS = {  # name, trade name, city, state, ZIP, tax number, kind of plan (one employer), people at the end, at the start, last filing, end of year, phone
+FORMS = {  # name, trade name, city, state, ZIP, tax number, kind of plan (one employer), people at the end, at the start, last filing, end of year, phone, industry
     "F_5500_SF": ("SF_SPONSOR_NAME", "SF_SPONSOR_DFE_DBA_NAME", "SF_SPONS_US_CITY", "SF_SPONS_US_STATE", "SF_SPONS_US_ZIP", "SF_SPONS_EIN", "SF_PLAN_ENTITY_CD", "1",
-                  "SF_TOT_ACT_PARTCP_EOY_CNT", "SF_TOT_ACT_PARTCP_BOY_CNT", "SF_FINAL_FILING_IND", "SF_TAX_PRD", "SF_SPONS_PHONE_NUM"),
+                  "SF_TOT_ACT_PARTCP_EOY_CNT", "SF_TOT_ACT_PARTCP_BOY_CNT", "SF_FINAL_FILING_IND", "SF_TAX_PRD", "SF_SPONS_PHONE_NUM", "SF_BUSINESS_CODE"),
     "F_5500": ("SPONSOR_DFE_NAME", "SPONS_DFE_DBA_NAME", "SPONS_DFE_MAIL_US_CITY", "SPONS_DFE_MAIL_US_STATE", "SPONS_DFE_MAIL_US_ZIP", "SPONS_DFE_EIN", "TYPE_PLAN_ENTITY_CD", "2",
-               "TOT_ACTIVE_PARTCP_CNT", "TOT_ACT_PARTCP_BOY_CNT", "FINAL_FILING_IND", "FORM_TAX_PRD", "SPONS_DFE_PHONE_NUM")}
+               "TOT_ACTIVE_PARTCP_CNT", "TOT_ACT_PARTCP_BOY_CNT", "FINAL_FILING_IND", "FORM_TAX_PRD", "SPONS_DFE_PHONE_NUM", "BUSINESS_CODE")}
 THEN = 2020
 LEAST = 5  # smaller plans come and go, and say little
 PERSON = re.compile(r"\b(D\.?V\.?M|D\.?D\.?S|D\.?M\.?D|M\.?D)\b", re.I)  # a practice filed under the doctor: the name adds nothing
@@ -59,7 +59,7 @@ def _count(v) -> int:
 
 
 def rows(source: Path, form: str, tick=lambda n: None):
-    name, dba, city, state, zip5, ein, kind, one, end, start, last, period, phone = FORMS[form]
+    name, dba, city, state, zip5, ein, kind, one, end, start, last, period, phone, code = FORMS[form]
     with zipfile.ZipFile(source) as z:
         inside = [i for i in z.infolist() if i.filename.lower().endswith(".csv")]
         if len(inside) != 1 or inside[0].file_size > UNPACKED:
@@ -76,7 +76,7 @@ def rows(source: Path, form: str, tick=lambda n: None):
                     continue
                 legal, trade = " ".join(r[name].split()), " ".join((r[dba] or "").split())
                 for key in keys(legal) | (keys(trade) if trade else set()):
-                    yield r[ein], key, legal, (r[city] or "").strip().title(), (r[state] or "").strip().upper(), (r[zip5] or "")[:5], int(year), people, r[last] == "1", tel(r[phone])
+                    yield r[ein], key, legal, (r[city] or "").strip().title(), (r[state] or "").strip().upper(), (r[zip5] or "")[:5], int(year), people, r[last] == "1", tel(r[phone]), (r[code] or "").strip()
 
 
 def build(home: Path, files: list[tuple[Path, str, bool]], log=lambda m: None, stop=lambda: False) -> dict:
@@ -92,18 +92,18 @@ def build(home: Path, files: list[tuple[Path, str, bool]], log=lambda m: None, s
     db = sqlite3.connect(new)
     try:
         db.executescript("""PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;
-            CREATE TABLE raw (old INTEGER, ein TEXT, key TEXT, name TEXT, city TEXT, state TEXT, zip TEXT, year INTEGER, people INTEGER, last INTEGER, phone TEXT);""")
+            CREATE TABLE raw (old INTEGER, ein TEXT, key TEXT, name TEXT, city TEXT, state TEXT, zip TEXT, year INTEGER, people INTEGER, last INTEGER, phone TEXT, code TEXT);""")
         for source, form, old in files:
             log(f"reading {source.name}")
-            db.executemany("INSERT INTO raw VALUES (?,?,?,?,?,?,?,?,?,?,?)", ((old, *r) for r in rows(source, form, tick)))
+            db.executemany("INSERT INTO raw VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", ((old, *r) for r in rows(source, form, tick)))
         tick(0)
         # an old year's file has late filings for other years; and one company can have several plans, so its largest one counts
-        db.executescript(f"""CREATE TABLE firms AS SELECT ein, old, MAX(year) year, 0 people, 0 last, NULL phone FROM raw GROUP BY ein, old;
+        db.executescript(f"""CREATE TABLE firms AS SELECT ein, old, MAX(year) year, 0 people, 0 last, NULL phone, NULL code FROM raw GROUP BY ein, old;
             CREATE UNIQUE INDEX one ON firms (ein, old);
-            CREATE TABLE top AS SELECT r.ein, r.old, MAX(r.people) people, MIN(r.last) last, MAX(r.phone) phone FROM raw r JOIN firms f ON f.ein=r.ein AND f.old=r.old AND f.year=r.year GROUP BY r.ein, r.old;
+            CREATE TABLE top AS SELECT r.ein, r.old, MAX(r.people) people, MIN(r.last) last, MAX(r.phone) phone, MAX(r.code) code FROM raw r JOIN firms f ON f.ein=r.ein AND f.old=r.old AND f.year=r.year GROUP BY r.ein, r.old;
             CREATE UNIQUE INDEX two ON top (ein, old);
             UPDATE firms SET people=(SELECT people FROM top t WHERE t.ein=firms.ein AND t.old=firms.old), last=(SELECT last FROM top t WHERE t.ein=firms.ein AND t.old=firms.old),
-              phone=(SELECT phone FROM top t WHERE t.ein=firms.ein AND t.old=firms.old);
+              phone=(SELECT phone FROM top t WHERE t.ein=firms.ein AND t.old=firms.old), code=(SELECT code FROM top t WHERE t.ein=firms.ein AND t.old=firms.old);
             -- a number that many companies give belongs to whoever files for them
             UPDATE firms SET phone=NULL WHERE phone IN (SELECT phone FROM firms WHERE NOT old GROUP BY phone HAVING COUNT(*)>3);
             DELETE FROM firms WHERE ein NOT IN (SELECT ein FROM firms WHERE people>={LEAST});
@@ -120,10 +120,61 @@ def build(home: Path, files: list[tuple[Path, str, bool]], log=lambda m: None, s
         db.execute("VACUUM")
         db.close()
         new.replace(path(home))
+        extend(home, log)
     finally:
         db.close()
         new.unlink(missing_ok=True)
     return about(home)
+
+
+ENOUGH = 30  # companies, before their middle pay per head stands for an industry
+MORE = 10  # people: smaller plans belong to firms below what this tool looks for
+NOT_FOR_SALE = re.compile(r"\b(church|ministr\w*|diocese|parish|foundation|univers\w+|college|school|academy|hospital|county|city of|town of|village of|authority|district|union|local \d+|"
+                          r"association|assn|society|council|charit\w*|trust|museum|ymca|ywca|humane|shelter|club|cooperative|credit union|"
+                          r"acquisitions?|buyer|bidco|midco|intermediate|parent)\b", re.I)  # the last ones are shells that investors set up
+
+
+def extend(home: Path, log=lambda m: None) -> int:
+    """Add to the directory the companies that file a plan but took no loan. Nothing is known of their payroll, so it is the usual pay
+    per head in their industry times the people in the plan, and the revenue range is a little wider. For 170,000 companies whose
+    loan is known too, the middle of the payroll estimate was inside the plain range nine times in ten."""
+    from . import directory as D
+    if not path(home).exists() or not D.path(home).exists():
+        return 0
+    p, d = _open(home), sqlite3.connect(D.path(home), timeout=60)
+    try:
+        if not about(home)["industries"]:
+            return 0  # loaded by 1.6
+        have, pay = set(), {}
+        for key, state, code, jobs, payroll, odd in d.execute("SELECT key, state, naics, jobs, payroll, odd FROM firms WHERE id < ?", (D.FILED,)):
+            have.add((key, state))
+            if jobs and 10 <= jobs < 500 and not odd:
+                for n in (6, 4, 2):
+                    pay.setdefault(code[:n], []).append(payroll / jobs)
+        pay = {k: sorted(v)[len(v) // 2] for k, v in pay.items() if len(v) >= ENOUGH}
+        taken = {r["ein"] for r in p.execute("SELECT ein, key, state FROM names") if (r["key"], r["state"]) in have}
+        newest, seen, out = about(home)["newest"], set(), []
+        for r in p.execute("SELECT f.ein, f.people, f.year, f.code, n.key, n.name, n.city, n.state, n.zip FROM firms f JOIN names n ON n.ein=f.ein AND NOT n.old "
+                           "WHERE NOT f.old AND NOT f.last AND f.year>=? AND f.people BETWEEN ? AND 500 ORDER BY f.people DESC, f.ein, n.name", (newest - 1, MORE)):
+            key = _brand(r["name"])
+            if r["ein"] in taken or (key, r["state"]) in seen or r["state"] not in STATES or not key or not re.fullmatch(r"\d{6}", r["code"] or "") \
+                    or r["code"].startswith(("813", "92", "622", "525", "551", "999")) or NOT_FOR_SALE.search(r["name"]):
+                continue
+            taken.add(r["ein"])
+            seen.add((key, r["state"]))
+            head = next((pay[r["code"][:n]] for n in (6, 4, 2) if r["code"][:n] in pay), None)
+            low, high = D.revenue(head * r["people"], r["people"], r["code"]) or (None, None) if head else (None, None)
+            out.append((D.FILED + int(r["ein"]), _title(key), r["name"], key, r["city"], r["state"], r["zip"], r["code"], r["people"], None,
+                        low and round(low * 0.8), high and round(high * 1.2), 0, r["year"], None, 0, 0))
+        with d:
+            d.execute("DELETE FROM firms WHERE id >= ?", (D.FILED,))
+            d.executemany(f"INSERT INTO firms VALUES ({','.join('?' * 17)})", out)
+            d.execute("UPDATE about SET firms=(SELECT COUNT(*) FROM firms)")
+        log(f"{len(out):,} companies that took no loan joined the directory")
+        return len(out)
+    finally:
+        p.close()
+        d.close()
 
 
 def about(home: Path) -> dict | None:
@@ -131,7 +182,7 @@ def about(home: Path) -> dict | None:
         return None
     c = _open(home)
     try:
-        return dict(c.execute("SELECT * FROM about").fetchone())
+        return dict(c.execute("SELECT * FROM about").fetchone()) | {"industries": "code" in {r["name"] for r in c.execute("PRAGMA table_info(firms)")}}  # not when 1.6 loaded it
     finally:
         c.close()
 

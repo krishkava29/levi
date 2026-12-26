@@ -55,15 +55,15 @@ class PlanTests(DirectoryCase):
     """Newer head counts from staff plan filings: small made-up files in the Department of Labor's format."""
 
     def file(self, form, year, plans):
-        name, dba, city, state, zip5, ein, kind, one, end, start, last, period, phone = PL.FORMS[form]
+        name, dba, city, state, zip5, ein, kind, one, end, start, last, period, phone, code = PL.FORMS[form]
         p = self.tmp / f"{form}_{year}.zip"
-        cols = [name, dba, city, state, zip5, ein, kind, end, start, last, period, phone, "SF_ADMIN_SIGNED_NAME"]
+        cols = [name, dba, city, state, zip5, ein, kind, end, start, last, period, phone, code, "SF_ADMIN_SIGNED_NAME"]
         f = io.StringIO()
         w = csv.writer(f)
         w.writerow(cols)
         for x in plans:
-            x = {"dba": "", "city": "AUSTIN", "state": "TX", "zip": "787021234", "kind": one, "people": 40, "start": 0, "last": "0", "year": year, "phone": ""} | x
-            w.writerow([x["name"], x["dba"], x["city"], x["state"], x["zip"], x["ein"], x["kind"], x["people"], x["start"], x["last"], f"{x['year']}-12-31", x["phone"], "PAT SIGNER"])
+            x = {"dba": "", "city": "AUSTIN", "state": "TX", "zip": "787021234", "kind": one, "people": 40, "start": 0, "last": "0", "year": year, "phone": "", "code": ""} | x
+            w.writerow([x["name"], x["dba"], x["city"], x["state"], x["zip"], x["ein"], x["kind"], x["people"], x["start"], x["last"], f"{x['year']}-12-31", x["phone"], x["code"], "PAT SIGNER"])
         with zipfile.ZipFile(p, "w") as z:
             z.writestr(f"{form.lower()}.csv", f.getvalue())
             z.writestr("layout.txt", "x")
@@ -172,6 +172,33 @@ class PlanTests(DirectoryCase):
         self.assertEqual((r["warning"], r["look_url"]), ("Look first", "https://bright.test/"))
         self.assertIn("never mentions the trade", r["look"])
         self.assertIn("never mentions the trade", outreach.hooks(self.levi, cid)["read_first"][0])
+
+    def test_companies_that_took_no_loan_join_the_directory(self):
+        f = [str(n) * 9 for n in range(1, 9)]
+        now = [{"name": "NEW AIR LLC", "ein": f[0], "people": 40, "code": "238220"}, {"name": "BRIGHT AIR LLC", "ein": f[1], "people": 44, "code": "238220"},
+               {"name": "WIDE TOOL INC", "ein": f[2], "people": 30, "code": "332700"}, {"name": "SAINT MARK CHURCH", "ein": f[3], "people": 30, "code": "238220"},
+               {"name": "TINY AIR LLC", "ein": f[4], "people": 6, "code": "238220"}, {"name": "HVAC BUYER LLC", "ein": f[5], "people": 60, "code": "238220"},
+               {"name": "GONE AIR LLC", "ein": f[6], "people": 60, "code": "238220", "last": "1"}]
+        before = self.load()["firms"]
+        with mock.patch.object(PL, "ENOUGH", 1):
+            self.plans([], now)
+        self.assertEqual(D.about(self.tmp)["firms"], before + 2)  # Bright Air is there already; the others are too small, gone, or not for sale
+        r = next(x for x in D.search(self.tmp, D.clean({"naics": "238220", "state": "TX"}))["rows"] if x["name"] == "New Air")
+        self.assertEqual((r["id"], r["jobs"], r["year"], r["payroll"]), (D.FILED + 111111111, 40, 2025, None))
+        self.assertGreater(r["high"], r["low"])
+        tools = D.search(self.tmp, D.clean({"naics": "332710"}))["rows"]
+        self.assertEqual([x["name"] for x in tools if x["id"] >= D.FILED], ["Wide Tool"], "the filings know machine shops only by a wider code")
+        self.assertNotIn("Wide Tool", [x["name"] for x in D.search(self.tmp, D.clean({"naics": "238220"}))["rows"]])
+        self.assertIn("* known only from its staff plan filing", D.to_text(D.search(self.tmp, D.clean({"name": "new air"})), D.sizes(self.tmp, D.clean({"name": "new air"}))))
+        cid = D.add(self.levi, [r["id"]], "hvac")["added"][0]
+        d = self.levi.dossier(cid)
+        self.assertTrue(d["profile"]["directory"]["filed"])
+        how = next(e for e in self.db.latest_signals(cid)["_financials"]["methods"] if e["method"] == "payroll")
+        self.assertIn("people in its 2025 staff plan", how["note"])
+        self.assertEqual(how["source"], PL.PAGE)
+        with mock.patch.object(PL, "ENOUGH", 1):
+            self.load()  # loading the loans again keeps them
+        self.assertEqual(D.about(self.tmp)["firms"], before + 2)
 
     def test_the_filed_number_proves_a_website(self):
         page = "Welcome to Bright Air. Call 512.555.0142 today"

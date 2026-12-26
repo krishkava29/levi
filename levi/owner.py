@@ -87,6 +87,17 @@ def buyers(home: Path | None = None, log=lambda m: None) -> list[dict]:
     return list(out.values())
 
 
+FIRM = set("group partners holdings brands companies".split())
+
+
+def is_buyer(name: str, website: str | None, known: list[dict]) -> bool:
+    """The company is one of the known buyers itself: by its website, or 'Friendly Home Services Group' for the buyer Friendly Group."""
+    d = domain_of(website)
+    own = lambda n: {w for w in words(n) if w not in LEGAL | FIRM | {"home", "service", "services"}}  # noqa: E731
+    mine, firm = own(name), bool(FIRM & set(words(name)))
+    return any(d and d not in SHARED_HOSTS and d == b["domain"] or mine and mine == own(b["name"]) and (firm or words(name) == words(b["name"])) for b in known)
+
+
 def parse(html: str, base: str) -> tuple[dict, list]:
     """({outside domain: page}, [(label, link or None)]) from a brand list or a press listing."""
     html = re.sub(r"(?is)<(script|style|noscript)\b.*?</\1>", " ", html)

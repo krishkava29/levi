@@ -41,6 +41,16 @@ class NameTests(unittest.TestCase):
         self.assertFalse(OW.named_in(None, "anything"))
 
 
+class BuyerTests(unittest.TestCase):
+    def test_a_buyer_is_nobody_to_call(self):
+        known = [{"name": "Friendly Group", "domain": "friendlygroup.com"}, {"name": "Sila Services", "domain": "sila.com"}]
+        for n in ("Friendly Home Services Group", "Sila Services"):
+            self.assertTrue(OW.is_buyer(n, None, known), n)
+        self.assertTrue(OW.is_buyer("FHSG", "https://www.friendlygroup.com/", known))
+        for n in ("Friendly Plumbing", "Friendly", "Sila Roofing Services Group", "Home Services Group"):
+            self.assertFalse(OW.is_buyer(n, "https://x.test", known), n)
+
+
 class ListTests(OwnerCase):
     def test_a_link_on_the_brand_list_is_proof_and_beats_family_owned(self):
         cid = self.co("Acme Heating", website="https://acmeheating.com", ownership="family_owned")
