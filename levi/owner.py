@@ -337,6 +337,9 @@ def moved(http, row, lists: list[dict]) -> list[dict]:
     known = next((b for b in lists if new == b["domain"] or new in b["links"]), None)
     if known and named_in(f" {' '.join(words(known['name']))} ", row["name"]):
         return []
+    label, mine = re.sub(r"[^a-z0-9]", "", new.rsplit(".", 1)[0]), "".join(w for w in words(row["name"]) if w not in LEGAL)
+    if not known and len(mine) > 2 and mine not in TRADE | COMMON and (label.startswith(mine) or label.endswith(mine)):
+        return []  # its own second address: ppx.ltd opens texasplumbersbyppx.com
     return [_evidence("own website", known or {"name": new}, was["to"], f"its web address {was['from']} now opens {new}" + (f" (\"{was['title']}\")" if was.get("title") else ""), bool(known))]
 
 

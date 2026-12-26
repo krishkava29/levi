@@ -187,7 +187,7 @@ class PlanTests(DirectoryCase):
         r = next(x for x in D.search(self.tmp, D.clean({"naics": "238220", "state": "TX"}))["rows"] if x["name"] == "New Air")
         self.assertEqual((r["id"], r["jobs"], r["year"], r["payroll"]), (D.FILED + 111111111, 40, 2025, None))
         self.assertGreater(r["high"], r["low"])
-        for cut, whole in (("FACILITY RESPONSE GROUPS INCORPORAT", "FACILITY RESPONSE GROUPS"), ("NATIONWIDE REFRIGERATION WORKS & AND"[:35], "NATIONWIDE REFRIGERATION WORKS"),
+        for cut, whole in (("FACILITY RESPONSE GROUP INCORPOR", "FACILITY RESPONSE GROUP"), ("VESTAL VOLUNTEER EMERGENCY SQUAD, I", "VESTAL VOLUNTEER EMERGENCY SQUAD"), ("NATIONWIDE REFRIGERATION WORKS & AND"[:35], "NATIONWIDE REFRIGERATION WORKS"),
                            ("BIG COMPANY INC", "BIG COMPANY INC")):
             self.assertEqual(PL._whole(cut), whole)
         tools = D.search(self.tmp, D.clean({"naics": "332710"}))["rows"]

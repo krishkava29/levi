@@ -136,8 +136,9 @@ NOT_FOR_SALE = re.compile(r"\b(church|volunteers?|fire (department|dept|district
 
 
 def _whole(name: str) -> str:
-    """Some filers' software cuts a name at 35 letters: drop what is left of an 'Incorporated' or an 'and'."""
-    return re.sub(r"[ ,&]+(I|IN|INCO\w*|L|LL|LLC?|C|CO|COR|CORP\w*|LI|LIM\w*|LT|P|AND?|A|OF?|THE?|D ?B?)$", "", name, flags=re.I) if len(name) == 35 else name
+    """Some filers' software cuts a name, often at 35 letters: drop what is left of an 'Incorporated' or an 'and'."""
+    name = re.sub(r"[ ,&]+(INCORP\w*|AND)$", "", name, flags=re.I)
+    return re.sub(r"[ ,&]+(I|IN|INCO\w*|L|LL|C|CO|COR|LI|LIM\w*|LT|P|AN|A|OF?|THE?|D ?B?)$", "", name, flags=re.I) if len(name) == 35 else name
 
 
 def extend(home: Path, log=lambda m: None) -> int:

@@ -114,6 +114,7 @@ class OwnerFixes(TO.OwnerCase):
         self.assertEqual([(e["buyer"], e["sure"]) for e in OW.moved(web({}), row, [vive])], [("Vive", True)])
         self.assertEqual([(e["buyer"], e["sure"]) for e in OW.moved(web({}), row, [])], [("vive.test", False)])
         self.assertEqual(OW.moved(web({}), row | {"name": "Vive Collision"}, [vive]), [])
+        self.assertEqual(OW.moved(web({}), {"name": "PPX", "website": None, "profile": json.dumps({"old_site": {"from": "ppx.test", "to": "https://plumbersbyppx.test/"}})}, []), [], "its own second address")
         http = web({"https://elmauto.test/": "Vive repairs cars"})
         http.landed = lambda u: "https://vive.test/"
         self.assertTrue(OW.moved(http, row | {"website": "https://elmauto.test", "profile": "{}"}, [vive]))

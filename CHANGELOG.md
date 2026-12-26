@@ -8,6 +8,7 @@
 - **Their revenue is a rougher guess**: people in the plan, times the usual pay in the industry, times sales per payroll dollar. Tested on 170,000 companies
   whose payroll is known, the plain range held the middle of the payroll-based estimate nine times in ten. The confidence is lower and the method is named.
 - **Some trades are wider there**: the filings know machine shops only together with screw makers, so such a company shows the wider industry.
+- **Fewer false alarms**: a web address that opens the company's own second website is no longer shown as a possible sale.
 - **Buyers are no longer on call lists**, by their website or their name, for example "Friendly Home Services Group".
 
 ## 1.6.0
