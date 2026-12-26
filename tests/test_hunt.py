@@ -41,6 +41,28 @@ class ReaderFixes(Case):
             self.assertNotIn(kind, self.facts(f"<p>{text}</p>"), text)
         self.assertEqual(self.facts("<p>Bright Air has been in business since 1984.</p>")["since"]["value"], 1984)
 
+    def test_a_persons_dates_and_perks_are_not_the_companys(self):
+        for text, kind in (("Mike has been married to the same wonderful lady since 1982.", "since"), ("Since 1985, Lennox has been at the forefront of heating.", "since"),
+                           ("Mark started plumbing in 1982 with a small company.", "since"), ("He has been a resident here since 1972.", "since"), ("Stevie has been working under the Bright name since 2003.", "since"),
+                           ("We have been in business for over 25 years and in 2010 expanded.", "since"), ("I've used them at two different locations.", "locations"),
+                           ("YMCA Membership plan", "plans"), ("By decade’s end: about 20 employees and a branded fleet.", "team")):
+            self.assertNotIn(kind, self.facts(f"<p>{text}</p>"), text)
+        self.assertEqual(self.facts("<p>Joe started his own plumbing company in 1987.</p><p>Bright Air started in 1987.</p>")["since"]["value"], 1987)
+
+    def test_the_phone_may_be_on_the_contact_page(self):
+        pages = {"https://x.test/": '<a href="/contact">Contact</a>' + LONG, "https://x.test/contact": "<p>Call 512-555-0100</p>"}
+        self.assertEqual(reader.read(web(pages), "https://x.test", "Bright Air")["phone"], "(512) 555-0100")
+
+    def test_two_records_with_one_website(self):
+        a, b = self.co("Bright Air", website="https://x.test"), self.co("Bright Air and Heat")
+        self.db.write("UPDATE companies SET website='https://www.x.test/' WHERE id=?", b)  # found later, by the website finder
+        for i in (a, b, self.co("One", website="https://facebook.com/one"), self.co("Two", website="https://facebook.com/two")):
+            self.db.snap(i, "_site", None, raw={"facts": [], "pages": [], "phone": None}, source="website")
+        got = reader.call_list(self.levi)
+        self.assertEqual([(r["name"], r["also"]) for r in got], [("Bright Air", ["Bright Air and Heat"]), ("One", []), ("Two", [])])
+        self.db.write("UPDATE companies SET no_contact=1 WHERE id=?", b)
+        self.assertEqual([r["name"] for r in reader.call_list(self.levi)], ["One", "Two"], "asking to be left alone counts for both")
+
     def test_a_group_named_in_the_footer(self):
         f = self.facts("<p>© 2025 Bright Air | A Fidelity Building Services Group Company | Website</p>")
         self.assertEqual(f["group"]["value"], "Fidelity Building Services Group")
@@ -63,6 +85,14 @@ class OwnerFixes(TO.OwnerCase):
         got = self.check(self.co("Infinity Contractors International", city="Fort Worth", state="TX"))
         self.assertEqual((got["verdict"], "spells this name" in got["evidence"][0]["says"]), ("possible", True))
         self.assertEqual(self.check(self.co("Infinity Roofing", city="Waco", state="TX"))["verdict"], "none")
+
+    def test_a_list_of_towns_or_another_company_is_not_the_name(self):
+        self.pages["https://bigtrades.com/brands"] += """<h3>Fort Myers, Cape Coral and Naples</h3><h3>Certified Quiet Harbor</h3>
+            <a href="https://calmbay.com">Calm Bay Heating</a>"""
+        self.pages["https://calmbay.com"] = "Calm Bay Heating serves Tampa, Florida."
+        for name, city in (("Cape Coral Plumbing", "Fort Myers"), ("Quiet Harbor Services", "Miami"), ("Calm Bay Services", "Miami")):
+            self.assertEqual(self.check(self.co(name, city=city, state="FL", website=name.split()[0].lower() + "-fl.test"))["verdict"], "none", name)
+        self.assertEqual(self.check(self.co("Calm Bay Air", city="Tampa", state="FL", website="calm-fl.test"))["verdict"], "possible", "same town: a person should look")
 
     def test_its_own_footer_is_a_claim(self):
         self.pages["https://lane.test/"] = "<p>James Lane | A Northwind Services Group Company | 2025</p>" + LONG

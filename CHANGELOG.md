@@ -16,6 +16,8 @@ Made after a real search, "HVAC in Texas, $5M to $20M", whose results were check
   page proves it word for word; otherwise it is flagged for a person. "Looked and found nothing" is kept too, with who and when.
 - **Right phone numbers**: the number may stand in plain text, and the state regulator's phone and address are no longer taken for the company's.
 - **Fewer wrong facts**: headcounts from decades ago, founding years of other organisations and mailing addresses no longer count.
+- **Checked on two more markets** (plumbing in Florida, machine shops in Ohio): two records with one website are now one line, and when either was
+  contacted, sold or asked not to be contacted, neither is listed. A phone number is also looked for on the contact page.
 - **Call list as a spreadsheet**: `levi calls --csv calls.csv`, or Download on the page.
 
 ## 1.5.0

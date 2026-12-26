@@ -24,7 +24,7 @@ COUNT = r"(\d{1,3}|" + "|".join(NUMBER) + r")"
 CAPS = r"((?:[A-Z][\w&'’.-]*|of|and|the|&)(?: (?:[A-Z][\w&'’.-]*|of|and|&)){0,5})"
 FAMILY = re.compile(r"\b(?:family and )?(?:family|locally|owner|privately|independently|employee)(?:[- ](?:owned|run|operated)\b)(?:\s*(?:and|&|/|,)\s*(?:locally |family[- ])?(?:owned|operated|run)\b)?(?! (?:businesses|companies|restaurants|stores|farms|shops))", re.I)
 GENERATION = re.compile(r"(?<!he is a )(?<!she is a )\b(second|third|fourth|fifth|sixth|2nd|3rd|4th|5th|6th)[- ]generation\b", re.I)
-FOUNDED = re.compile(r"\b(?:founded|established|est\.?|incorporated|started|opened(?: its| our)? doors|in business|began|formed)(?: \w+){0,6}? (?:in |since |back in )?((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
+FOUNDED = re.compile(r"\b(?:founded|established|est\.?|incorporated|started(?! (?:plumbing|working|welding|out|his|her|their|as|with|in the)\b)|opened(?: its| our)? doors|in business|began|formed)(?: \w+){0,6}? (?:in |since |back in )?((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
 SINCE = re.compile(r"\bsince ((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
 YEARS = re.compile(r"\b(\d{2,3})\+? years (?:in business|of service|serving|in the (?:business|industry))\b", re.I)
 NOT_AGE = re.compile(r"\b(?:members?|licensed|accredited|certified|dealers?|partners?|customers?|clients?|reviews?|rated|copyright|cdc|act of)\b", re.I)
@@ -36,13 +36,14 @@ PLACES = re.compile(rf"\b{COUNT} (?:convenient |full[- ]service |area |retail |b
 TEAM = re.compile(r"\b(?:team|staff|crew|workforce) of (?:over |more than |nearly |about |approximately )?(\d{2,4})\b|\b(?:over |more than )?(\d{2,4})\+? (?:full[- ]time )?(?:employees|team members|technicians|staff members)\b", re.I)
 HIRING = re.compile(r"\b(?:now hiring|we(?:'|’)?re hiring|we are hiring|currently hiring|open positions|current openings|job openings|always looking for|join our (?:growing )?team|apply (?:now|today|online))\b", re.I)
 PLANS = re.compile(r"\b(?:(?:preventive |preventative |planned )?maintenance (?:plan|agreement|contract|program|membership)s?|service (?:agreement|contract|plan)s?|membership (?:plan|program)s?)\b", re.I)
+PERKS = re.compile(r"\b(?:YMCA|gym|dental|health|medical|401|insurance)\b", re.I)  # what staff get, not what customers buy
 AWARD = re.compile(r"\b(?:Inc\.? ?5000|Fast 500|Best Places to Work)\b")
 # The state's licence notice has an address and a phone number of its own, and they are not the company's
 OFFICE = re.compile(r"regulated by|department of licens|licens\w* (?:and|&) regulation|state (?:licen[sc]e )?board|board of plumbing|tdlr|tsbpe|cslb|\bcomplaints?\b", re.I)
 BOX = re.compile(r"\bp\.? ?o\.? box", re.I)
 AREAS = re.compile(r"service areas?|areas we serve|we (?:also )?serve|surrounding (?:areas|communities)", re.I)
-THEN = re.compile(r"\b(?:by|in|since) (?:19|20)\d\d\b(?!.*\b(?:has grown|have grown|now|today|currently)\b)", re.I)  # a headcount from long ago
-OTHERS = re.compile(r"\bNATE\b|\b(?:institute|association|technician excellence|award)\b|began working|started working|\b(?:his|her|their) (?:\w+ )?career\b", re.I)
+THEN = re.compile(r"\b(?:(?:by|in|since) (?:19|20)\d\d|decade['’]?s? end)\b(?!.*\b(?:has grown|have grown|now|today|currently)\b)", re.I)  # a headcount from long ago
+OTHERS = re.compile(r"\b(?:NATE|Lennox|Trane|Carrier|Goodman|Rheem|Daikin|YMCA)\b|\b(?:married|resident|graduated|lived)\b|been working|\b(?:institute|association|technician excellence|award)\b|began working|started working|\b(?:his|her|their) (?:\w+ )?career\b", re.I)
 ADDRESS = re.compile(r"\b([A-Z]{2})[ ,]+(\d{5})(?:-\d{4})?\b")
 PAGES = ((r"\b(about|our story|history|who we are|company)\b", 2), (r"\b(locations?|contact|offices)\b", 2), (r"\b(careers?|jobs|employment|join (?:our|the) team|hiring)\b", 1))
 
@@ -95,7 +96,7 @@ def facts(pages: list[tuple[str, str]], company: str = "") -> list[dict]:
                 keep("generation", m[1].capitalize() + " generation", m[1].lower(), p, m, url)
             for pat, rank in ((FOUNDED, 2), (SINCE, 1)):
                 for m in pat.finditer(p):
-                    if 1850 <= int(m[1]) < year and not NOT_AGE.search(p[max(0, m.start() - 30):m.end()]) and not OTHERS.search(p[max(0, m.start() - 60):m.end() + 90]):
+                    if 1850 <= int(m[1]) < year and not NOT_AGE.search(p[max(0, m.start() - 30):m.end()]) and " years" not in m[0] and not OTHERS.search(p[max(0, m.start() - 60):m.end() + 90]):
                         years.append((rank, int(m[1]), p, m, url))
             if (m := YEARS.search(p)) and 10 <= int(m[1]) <= 170:
                 years.append((0, year - int(m[1]), p, m, url))
@@ -106,7 +107,7 @@ def facts(pages: list[tuple[str, str]], company: str = "") -> list[dict]:
             if m := OWNER_LINE.search(p):
                 if not (company and _own(company) & _own(m[1])):
                     keep("group", "May belong to " + m[1], m[1], p, m, url, 1)
-            if (m := PLACES.search(p)) and not AREAS.search(" ".join(parts[max(0, i - 2):i + 1])):
+            if (m := PLACES.search(p)) and not re.search(r"\bI(?:['’]ve)?\b", p) and not AREAS.search(" ".join(parts[max(0, i - 2):i + 1])):
                 n = NUMBER.get(m[1].lower()) or int(m[1]) if not m[1].isdigit() else int(m[1])
                 if 2 <= n <= 300:
                     keep("locations", f"{n} locations", n, p, m, url, 1)
@@ -114,7 +115,7 @@ def facts(pages: list[tuple[str, str]], company: str = "") -> list[dict]:
                 keep("team", f"About {m[1] or m[2]} people", int(m[1] or m[2]), p, m, url)
             if m := HIRING.search(p):
                 keep("hiring", "Hiring", True, p, m, url, bool(re.search(PAGES[2][0], url.replace("-", " "), re.I)))
-            if m := PLANS.search(p):
+            if (m := PLANS.search(p)) and not PERKS.search(p):
                 keep("plans", "Sells service plans", True, p, m, url)
             if m := AWARD.search(p):
                 keep("award", m[0], m[0], p, m, url)
@@ -169,7 +170,7 @@ def read(http, website: str, name: str = "") -> dict:
                 status, html = http.get(url, timeout=15)
                 if status == 200:
                     got.append((url, html))
-    out = {"facts": facts(got, name), "pages": [u for u, _ in got], "phone": phone(home)}
+    out = {"facts": facts(got, name), "pages": [u for u, _ in got], "phone": next((n for _, h in got if (n := phone(h))), None)}
     ats = next((a for a in (C.find_ats(h) for _, h in got) if a), None)
     if ats:
         roles = C.jobs(http, ats)[0].get("open_roles")
@@ -219,7 +220,16 @@ def call_list(levi, thesis: str | None = None, everything: list[dict] | None = N
     rows = search.rows(levi) if everything is None else everything
     hit = [r for r in rows if r["site"] and (r["status"] in ("new", "watching")) and not (r["sold"] or r["in_crm"] or r["owned"] or r["no_contact"])
            and (not thesis or r["thesis"] == thesis)]
-    return sorted(hit, key=lambda r: (r["maybe_sold"], -r["site"]["points"], -(r["fit"] if r["fit"] is not None else r["alpha"]), r["name"]))
+    def site(r):
+        d = domain_of(r["website"])
+        return d if d not in SHARED_HOSTS else None
+    shut = {site(r) for r in rows if r["sold"] or r["owned"] or r["no_contact"] or r["in_crm"] or r["status"] not in ("new", "watching")} - {None}
+    hit = [r for r in hit if site(r) not in shut]  # the same company under a second name
+    hit = sorted(hit, key=lambda r: (r["maybe_sold"], -r["site"]["points"], -(r["fit"] if r["fit"] is not None else r["alpha"]), r["name"]))
+    one: dict = {}
+    for r in hit:
+        one.setdefault(site(r) or r["id"], []).append(r)
+    return [g[0] | {"also": [x["name"] for x in g[1:]]} for g in one.values()]
 
 
 def to_text(r: dict) -> str:
@@ -237,6 +247,8 @@ def calls_text(rows: list[dict]) -> str:
         L.append(f"{n}. {r['name']} ({', '.join(x for x in (r['city'], r['state']) if x) or 'place unknown'}) {r['site']['phone'] or ''}  {r['site']['points']} points, alpha {r['alpha']}")
         if r["maybe_sold"]:
             L.append(f"     POSSIBLY SOLD to {r['sale_buyer']}: look before you call. {r['sale_url'] or ''}")
+        if r["also"]:
+            L.append(f"     Same website: {', '.join(r['also'])}")
         L += [f"     {f['text']}: \"{f['quote']}\" {f['url']}" for f in r["site"]["facts"]]
     return "\n".join(L) if L else "No website has been read yet. Run `levi read --thesis <name>` first."
 

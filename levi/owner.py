@@ -139,12 +139,25 @@ def match(row, buyer: dict) -> tuple | None:
         return None  # the buyer itself
     if d and d in buyer["links"]:
         return _evidence("brand list", buyer, buyer["links"][d], f"{buyer['name']} links to {d} on its own list of brands", True), None
-    hits = [(label, link, page) for label, link, page in buyer["labels"] if named_in(ph, label)]
+    hits = [(label, link, page) for label, link, page in buyer["labels"] if named_in(ph, label) and not other_name(ph, label)]
     if not hits:
         site = None if d else spelled(row["name"], ph, buyer["links"])
         return (_evidence("name only", buyer, buyer["links"][site], f"{buyer['name']} lists {site}, which spells this name", False), f"https://{site}/") if site else None
     label, link, page = next((h for h in hits if h[1]), hits[0])
     return _evidence("name only", buyer, link or page, f"{buyer['name']} mentions the name: \"{label}\"", False), link
+
+
+LEAD = set("the a visit about meet welcome to learn more view explore see our with at logo website brand brands partner partners company".split())
+
+
+def other_name(ph: str, label: str) -> bool:
+    """'Certified Climate Control' is not Climate Control, and 'Fort Myers, Cape Coral and Naples' is a list of towns."""
+    ws, own = words(label), ph.split()
+    at = next(i for i in range(len(ws)) if ws[i:i + len(own)] == own)
+    if at and len(ws) <= 6 and not re.search(SALE, label, re.I) and not set(ws[:at]) <= LEAD:
+        return True
+    name = r"[\s'’-]+".join(map(re.escape, own))
+    return bool(re.search(rf"(?:,|·|\band)\s+{name}\s*(?:,|\band\b|$)", label, re.I)) and not set(ws) & TRADE and not re.search(SALE, label, re.I)
 
 
 def spelled(name: str, ph: str | None, links) -> str | None:
@@ -201,6 +214,9 @@ def confirm(http, row, buyer: dict, ev: dict, link: str | None, home: str = "") 
     by_site = bool(d) and d not in SHARED_HOSTS and re.search(rf"(?<![\w.-])(?:www\.)?{re.escape(d)}(?![\w-])", page, re.I)
     near = around(row["name"], text)
     by_town = same_town(row, near, home)
+    theirs = domain_of(link)
+    if d and not by_site and d not in SHARED_HOSTS and theirs not in (d, buyer["domain"]) and theirs in buyer["links"] and not (row["city"] and re.search(rf"\b{re.escape(row['city'])}\b", text, re.I)):
+        return None  # the buyer's company has another website, and that one never names this town
     if named_in(phrase(row["name"]), text) and named_in(f" {' '.join(words(buyer['name']))} ", text) and re.search(DEAL, text, re.I) and (by_site or by_town):
         return ev | {"kind": "announcement", "sure": True, "says": ev["says"].replace("mentions the name", "announced or lists it")
                      + (f"; the page gives its website {d}" if by_site else f"; the page places it in {by_town}")}
