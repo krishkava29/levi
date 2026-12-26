@@ -1,7 +1,7 @@
 # Buyers whose own pages say which companies they own. Levi reads these pages at most once a month and matches them
 # against tracked companies. Add your own in ~/.levi/buyers.toml, in the same format.
 #   brands   pages that list what the buyer owns (being linked there is proof)
-#   press    pages that list its announcements (Levi opens the matching one and checks it)
+#   press    pages that list its announcements (Levi opens those about a deal and checks them)
 #   signs    words or web addresses that only the websites of its companies carry (needs `domain`, the buyer's own website)
 #   ignore   websites linked there that it does not own, such as suppliers
 #   note     what a reader should know about how it owns them

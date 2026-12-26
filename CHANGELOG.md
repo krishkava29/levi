@@ -12,8 +12,9 @@ Made after a real search, "HVAC in Texas, $5M to $20M", whose results were check
   8 companies already sold, where 1.5 found 1.
 - **Newer head counts.** `levi directory --plans` loads the yearly staff plan filings of the Department of Labor, free and without AI. About a third of the
   companies in twelve test searches got a count from 2024 or 2025, and their revenue range takes the change into account.
+- **Buyers' announcements are read in full**, up to 30 per page, so "acquires two machine shops" now yields the two names. The first check takes about a minute longer.
 - **Companies without a website can be called too.** Those filings carry the company's phone number. Across the twelve searches the call lists grew
-  from 643 to 839 companies. They come after those whose website was read, and say where the number is from.
+  from 643 to 838 companies. They come after those whose website was read, and say where the number is from.
 - **"Look first"** marks a company whose staff plan stopped being filed, which often follows a sale. 19 of 23 companies known to be sold show it, against
   100 of 574 others. Of eight newly marked ones looked up by hand, five had been sold. It is a hint, never a verdict.
 - **"Proud to be part of ..."** and "part of the ... network of companies" on a company's own site now flag a possible owner.

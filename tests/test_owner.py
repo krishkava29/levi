@@ -71,6 +71,13 @@ class ListTests(OwnerCase):
         self.assertEqual(self.check(self.co("Vendor Works", website="vendor.com"))["verdict"], "none")
         self.assertEqual(self.check(self.co("Big Trades Group", website="bigtrades.com"))["verdict"], "none")
 
+    def test_the_announcement_names_whom_the_headline_does_not(self):
+        self.pages["https://news.com/big-trades"] = "<a href='/r/2'>Big Trades Group Acquires Two Machine Shops</a><a href='/deals'>Acquisitions, mergers and takeovers</a>"
+        self.pages["https://news.com/r/2"] = ("<p>Big Trades Group has acquired Able Tool of Dayton and Planet Products. It ships with Lunar Freight of Dayton.</p>")
+        self.assertEqual(self.check(self.co("Able Tool", city="Dayton", state="OH"))["verdict"], "sold")
+        self.assertEqual(self.check(self.co("Able Tool Works", city="Tampa", state="FL"))["verdict"], "none")
+        self.assertEqual(self.check(self.co("Lunar Freight", city="Dayton", state="OH"))["verdict"], "none", "named, but not in a sentence about a deal")
+
     def test_none_found_is_never_called_independent(self):
         self.pages["https://indie.com/"] = "<p>We have never been sold to private equity.</p>"
         cid = self.co("Indie Heating", website="indie.com")

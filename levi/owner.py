@@ -113,6 +113,21 @@ def parse(html: str, base: str) -> tuple[dict, list]:
     return links, labels
 
 
+MOST_ARTICLES = 30
+
+
+def told_inside(http, buyer: dict, labels: list, page: str) -> list[tuple]:
+    """'Acquires two machine shops': the headline keeps the names back, so read the announcement. Only its sentences about a deal count."""
+    own, out = set(words(buyer["name"])) - {"group", "services", "service", "home", "partners"}, []
+    urls = [u for t, u in labels if u and domain_of(u) == domain_of(page) and u != page and re.search(SALE + r"|\bacqui|\bwelcomes\b|\bpartners\b", t, re.I) and own & set(words(t))]
+    for url in list(dict.fromkeys(urls))[:MOST_ARTICLES]:
+        status, html = http.get(url, cache_days=LIST_DAYS * 6, timeout=20)
+        for said in re.split(r"(?<=[.!?])\s+(?=[A-Z\"“])|\n+", html_to_text(html, 60_000)) if status == 200 else ():
+            if 20 <= len(said) <= 600 and re.search(SALE, said, re.I):
+                out.append((" ".join(said.split()), url))
+    return out
+
+
 def read_lists(levi) -> list[dict]:
     """Every buyer with what its pages say. 'silent' names the pages that did not answer or listed nothing."""
     out = buyers(levi.s.home, levi.log)
@@ -126,6 +141,8 @@ def read_lists(levi) -> list[dict]:
             links, labels = {d: u for d, u in links.items() if d not in skip}, [(t, u) for t, u in labels if not u or domain_of(u) not in skip]
             if not labels:
                 b["silent"].append(url)
+            if url in (b.get("press") or []):
+                labels += told_inside(levi.http, b, labels, url)
             if url in (b.get("brands") or []):  # press listings link to anyone; only a brand list says "ours"
                 b["links"] |= {d: url for d in links if d not in b["links"]}
             b["labels"] += [(label, link, url) for label, link in labels]
@@ -152,6 +169,10 @@ def match(row, buyer: dict) -> tuple | None:
         site = None if d else spelled(row["name"], ph, buyer["links"])
         return (_evidence("name only", buyer, buyer["links"][site], f"{buyer['name']} lists {site}, which spells this name", False), f"https://{site}/") if site else None
     label, link, page = next((h for h in hits if h[1]), hits[0])
+    first = re.search(rf"\b{re.escape(ph.split()[0])}", label, re.I) if len(label) > 160 else None
+    if first:  # a long sentence from an announcement: the part around the name
+        start = label.rfind(" ", 0, max(0, first.start() - 70)) + 1
+        label = "… " * bool(start) + label[start:first.end() + 90].rsplit(" ", 1)[0] + " …"
     return _evidence("name only", buyer, link or page, f"{buyer['name']} mentions the name: \"{label}\"", False), link
 
 
