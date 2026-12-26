@@ -155,6 +155,24 @@ class PlanTests(DirectoryCase):
         self.assertIn("staff plan filing", reader.calls_csv(calls))
         self.assertIn("No website read: check who owns it", reader.calls_csv(calls))
 
+    def test_a_website_about_something_else_is_marked(self):
+        text = "Plan your trip. Lodging, trails and lakes for the whole family. " * 10
+        ac = "Plumbing, Heating, and Air-Conditioning Contractors"
+        self.assertIs(reader.on_trade(text, ac), False)
+        self.assertIs(reader.on_trade(text + "HVAC", ac), True)
+        self.assertIs(reader.on_trade(text + "We build pools", "Swimming Pool Contractors"), True)
+        self.assertIsNone(reader.on_trade("Welcome", ac), "too little text")
+        self.assertIsNone(reader.on_trade(text, "Other Services"), "an industry without a word of its own")
+        cid = self.levi.db.upsert_company({"name": "Bright Air", "city": "Austin", "state": "TX", "website": "https://bright.test/", "category": ac,
+                                           "profile": {"directory": {"legal": "BRIGHT AIR LLC"}}})
+        self.levi.score_company(cid)
+        with mock.patch.object(self.levi.http, "get", lambda url, **k: (200, "<p>" + text + "</p>") if url == "https://bright.test/" else (404, "")):
+            reader.run(self.levi, [self.levi.db.company(cid)])
+        r = reader.call_list(self.levi)[0]
+        self.assertEqual((r["warning"], r["look_url"]), ("Look first", "https://bright.test/"))
+        self.assertIn("never mentions the trade", r["look"])
+        self.assertIn("never mentions the trade", outreach.hooks(self.levi, cid)["read_first"][0])
+
     def test_the_filed_number_proves_a_website(self):
         page = "Welcome to Bright Air. Call 512.555.0142 today"
         self.assertIsNone(sites.proof(page, "Bright Air", "Austin", "TX", "78701"))

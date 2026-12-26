@@ -17,9 +17,11 @@ Made after a real search, "HVAC in Texas, $5M to $20M", whose results were check
 - **Fixed: the first dozen requests of every run came back empty**, a fault since 1.0. The web client was shared between threads before it was complete, so some
   buyers' lists and company websites were missed. Websites recorded as not found are looked for once more.
 - **Companies without a website can be called too.** Those filings carry the company's phone number. Across the twelve searches the call lists grew
-  from 643 to 838 companies. They come after those whose website was read, and say where the number is from.
+  from 643 to 844 companies. They come after those whose website was read, and say where the number is from.
 - **"Look first"** marks a company whose staff plan stopped being filed, which often follows a sale. 19 of 23 companies known to be sold show it, against
   100 of 574 others. Of eight newly marked ones looked up by hand, five had been sold. It is a hint, never a verdict.
+- **Another trade, or another company's website**: a company whose website never mentions the trade it is registered in is marked "Look first" too. That was 11 of
+  654 in the twelve searches, among them a roofer linked to its county's tourism site. Websites read before this version need reading again (`levi read`).
 - **"Proud to be part of ..."** and "part of the ... network of companies" on a company's own site now flag a possible owner.
 - **Old web addresses are followed.** When a company's address now opens another company's website, Levi flags a possible sale, with the link, or a
   sale when the new owner is a known buyer. A company that only changed its own name keeps its new address. Addresses that are for sale or

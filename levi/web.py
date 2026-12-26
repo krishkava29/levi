@@ -118,7 +118,7 @@ class Api:
                     "sale": sale and {"verdict": sale["verdict"], "label": OW.LABEL[sale["verdict"]], "evidence": sale["evidence"],
                                       "claim": sale.get("claim"), "checked": sale["checked"], "ts": sale["ts"]},
                     "about": {k: prof.get(k) for k in ("pe_angle", "red_flags", "buzz", "growth_evidence")},
-                    "register": prof.get("register"), "directory": prof.get("directory"), "plan": prof.get("plan"), "look": plans.note(prof.get("plan")), "site_proof": prof.get("site_proof"), "sources": enr.get("sources") or prof.get("sources") or prof.get("evidence") or []}
+                    "register": prof.get("register"), "directory": prof.get("directory"), "plan": prof.get("plan"), "look": reader.look(prof, self.db.latest_signals(cid).get("_site")), "site_proof": prof.get("site_proof"), "sources": enr.get("sources") or prof.get("sources") or prof.get("evidence") or []}
 
     def directory(self, q, user):
         """The market you describe, from the directory on this server. {"loaded": null} when there is none yet."""

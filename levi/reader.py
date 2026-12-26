@@ -154,7 +154,33 @@ def phone(html: str) -> str | None:
     return None
 
 
-def read(http, website: str, name: str = "") -> dict:
+# what the websites of a trade say, where that is more than the words of the industry's official name
+ALSO = (("air-conditioning", r"hvac|heating|cooling|refrigerat|air.?condition|ventilat|ductwork|boiler|chiller|plumb|mechanical (?:contract|system|service)|piping|pipe|drain|sewer|sprinkler"),
+        ("machine shop", r"machin|cnc|milling|turning|grinding|tool|fabricat|stamping|weld|mill\b|lathe"), ("veterinar", r"veterinar|\bvets?\b|animal|\bpets?\b"),
+        ("dentist", r"dent(?:al|ist|ure)|teeth|smile|orthodon|oral"), ("roofing", r"roof"), ("automotive", r"\bauto|\bcars?\b|vehicle|collision|\btires?\b|brake"),
+        ("electrical", r"electric|lighting|wiring"), ("landscap", r"landscap|lawn|garden|irrigation|tree"))
+PLAIN = set("contractors services service offices office other general shops stores and except all with including products related repair maintenance manufacturing merchant wholesalers "
+            "establishments activities support facilities specialty trade work building equipment miscellaneous commercial industrial machinery".split())
+
+
+def on_trade(text: str, industry: str | None) -> bool | None:
+    """Does the website ever mention the trade the company is registered in? None when there is too little to tell."""
+    low = (industry or "").lower()
+    like = next((rx for k, rx in ALSO if k in low), None) or "|".join(rf"\b{w[:5]}" for w in re.findall(r"[a-z]{4,}", low) if w not in PLAIN)
+    return bool(re.search(like, text, re.I)) if like and len(text) >= 400 else None
+
+
+def look(profile: dict, site: dict | None) -> tuple[str, str] | None:
+    """What a person should look at before calling, and where: a staff plan that stopped, or a website about something else."""
+    plan = profile.get("plan")
+    if said := plans.note(plan):
+        return said, plan["url"]
+    if site and site.get("off_trade"):
+        return f"Its website never mentions the trade it is registered in ({site['off_trade']}). It may do other work, or this may be another company's website", site["home"]
+    return None
+
+
+def read(http, website: str, name: str = "", industry: str | None = None) -> dict:
     """The front page and up to five pages it links to."""
     d = domain_of(website)
     if not d or d in SHARED_HOSTS:
@@ -174,6 +200,8 @@ def read(http, website: str, name: str = "") -> dict:
                 if status == 200:
                     got.append((url, html))
     out = {"facts": facts(got, name), "pages": [u for u, _ in got], "phone": next((n for _, h in got if (n := phone(h))), None)}
+    if on_trade(" ".join(sites._visible(h) for _, h in got), industry) is False:
+        out["off_trade"], out["home"] = industry, base
     ats = next((a for a in (C.find_ats(h) for _, h in got) if a), None)
     if ats:
         roles = C.jobs(http, ats)[0].get("open_roles")
@@ -194,7 +222,8 @@ def run(levi, rows: list, search: bool = False) -> dict:
     todo, out = [r for r in rows if r["website"]], {"asked": len(rows), "websites": len(found["found"]), "read": [], "quiet": [], "gone": found["gone"]}
 
     def one(r):
-        return r, read(levi.http, r["website"], r["name"])
+        registered = (json.loads(r["profile"] or "{}").get("directory") or {}) and r["category"]  # only the official industry, not a thesis in your words
+        return r, read(levi.http, r["website"], r["name"], registered or None)
     with ThreadPoolExecutor(16) as pool:
         jobs = [pool.submit(one, r) for r in todo]
         try:
@@ -227,7 +256,7 @@ def _filed(r: dict) -> dict:
 
 def call_list(levi, thesis: str | None = None, everything: list[dict] | None = None) -> list[dict]:
     """Who to call first: those whose website was read, then those with only a phone number in a staff plan filing, without those passed on, sold, owned, off limits or already in the CRM.
-    Those whose staff plan stopped, and then those that may have been sold, come last, so that a person looks before calling."""
+    Those to look at first, and then those that may have been sold, come last, so that a person looks before calling."""
     from . import search
     rows = search.rows(levi) if everything is None else everything
     closed = lambda r: r["sold"] or r["owned"] or r["no_contact"] or r["in_crm"] or r["status"] not in ("new", "watching")  # noqa: E731
@@ -269,7 +298,7 @@ def calls_text(rows: list[dict]) -> str:
         if r["maybe_sold"]:
             L.append(f"     POSSIBLY SOLD to {r['sale_buyer']}: look before you call. {r['sale_url'] or ''}")
         if r["look"]:
-            L.append(f"     Look first: {r['look']}. {plans.PAGE}")
+            L.append(f"     Look first: {r['look']}. {r['look_url']}")
         if r["also"]:
             L.append(f"     Same website: {', '.join(r['also'])}")
         if r["site"].get("unread"):
@@ -294,4 +323,4 @@ def calls_csv(rows: list[dict]) -> str:
 
 def load(raw: str | None) -> dict | None:
     s = json.loads(raw) if raw else None
-    return {"facts": s["facts"], "phone": s.get("phone"), "points": points(s), "ts": s.get("ts")} if s and not s.get("problem") else None
+    return {"facts": s["facts"], "phone": s.get("phone"), "points": points(s), "ts": s.get("ts")} | ({"off_trade": s["off_trade"], "home": s["home"]} if s.get("off_trade") else {}) if s and not s.get("problem") else None
