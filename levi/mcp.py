@@ -237,7 +237,7 @@ def _tools(levi, api, user, background: bool):
                        lambda a: O.to_md(O.hooks(levi, cid(a))), "read"),
         "levi_collect": ("Refresh public signals", "Refresh free public signals for one company (no LLM budget).", CO, ["company"], slow("collect", collect), "write"),
         "levi_owner": ("Check for a past sale", "Check known buyers' own pages for signs that a company was already sold (no LLM budget). 'No sale found' is not "
-                       "proof of independence; say so.", CO, ["company"], slow("owner", lambda c: OW.to_md(OW.run(levi, [{"id": c}], ai=False))), "write"),
+                       "proof of independence; say so.", CO, ["company"], slow("owner", lambda c: OW.to_md(OW.run(levi, [{"id": c}], ai=False, quick=True))), "write"),
         "levi_set_status": ("Move in the pipeline", "Move a company through the pipeline.", CO | {"state": {"type": "string", "enum": STATUSES}, "reasons": {"type": "array", "items": {"type": "string", "enum": list(taste.REASONS)},
                                  "description": "Why the user passed. Only what the user said."}, "note": {"type": "string"}},
                             ["company", "state"], status, "write"),

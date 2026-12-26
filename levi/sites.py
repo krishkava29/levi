@@ -292,7 +292,7 @@ def run(levi, rows: list, search: bool = False) -> dict:
         return (json.loads(r["profile"] or "{}").get("plan") or {}).get("phone")
 
     def key(r):  # someone looked for without the map is worth looking for again with it
-        return levi.db.key("no website found", 2, r["name"], r["city"], r["state"], search, *["map"] * ((r["state"] or "").upper() in mapped), *["phone"] * bool(phone(r)))
+        return levi.db.key("no website found", 3, r["name"], r["city"], r["state"], search, *["map"] * ((r["state"] or "").upper() in mapped), *["phone"] * bool(phone(r)))
     rows = [r for r in rows if not levi.db.cache_get(key(r), 30)]
     missed, before = [], levi.http.reached()
     out = {"asked": len(rows), "found": [], "gone": []}

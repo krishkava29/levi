@@ -74,7 +74,11 @@ class ListTests(OwnerCase):
     def test_the_announcement_names_whom_the_headline_does_not(self):
         self.pages["https://news.com/big-trades"] = "<a href='/r/2'>Big Trades Group Acquires Two Machine Shops</a><a href='/deals'>Acquisitions, mergers and takeovers</a>"
         self.pages["https://news.com/r/2"] = ("<p>Big Trades Group has acquired Able Tool of Dayton and Planet Products. It ships with Lunar Freight of Dayton.</p>")
-        self.assertEqual(self.check(self.co("Able Tool", city="Dayton", state="OH"))["verdict"], "sold")
+        cid = self.co("Able Tool", city="Dayton", state="OH")
+        fast = OW.run(self.levi, [{"id": cid}], ai=False, quick=True)  # nobody waits a minute for one company, but the answer says what is missing
+        self.assertEqual((fast["companies"][0]["verdict"], fast["unread"]), ("none", 1))
+        self.assertIn("Announcements by buyers not read yet: 1", OW.to_md(fast))
+        self.assertEqual(self.check(cid)["verdict"], "sold")
         self.assertEqual(self.check(self.co("Able Tool Works", city="Tampa", state="FL"))["verdict"], "none")
         self.assertEqual(self.check(self.co("Lunar Freight", city="Dayton", state="OH"))["verdict"], "none", "named, but not in a sentence about a deal")
 

@@ -36,7 +36,7 @@ class Case(unittest.TestCase):
         self.levi = Levi(s, log=lambda m: None)
         self.addCleanup(self.levi.db.conn.close)
         self.db = self.levi.db
-        p = mock.patch.object(owner, "read_lists", lambda levi: [])  # no test reads the buyers' real pages
+        p = mock.patch.object(owner, "read_lists", lambda levi, quick=False: [])  # no test reads the buyers' real pages
         p.start()
         self.addCleanup(p.stop)
 

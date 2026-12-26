@@ -286,7 +286,7 @@ def calls_csv(rows: list[dict]) -> str:
                 "estimate confidence", "what its website or filing says", "pages", "phone from"])
     for n, r in enumerate(rows, 1):
         facts, s = r["site"]["facts"], r["site"]
-        check = f"Possibly sold to {r['sale_buyer']}: {r['sale_url'] or ''}" if r["maybe_sold"] else r["look"] or r["warning"] or ""
+        check = f"Possibly sold to {r['sale_buyer']}: {r['sale_url'] or ''}" if r["maybe_sold"] else r["look"] or r["warning"] or ("No website read: check who owns it" if s.get("unread") else "")
         w.writerow([_cell(x) for x in (n, r["name"], r["city"], r["state"], s["phone"], r["website"], check, s["points"], r["alpha"], r["status"], r["rev_low"], r["rev_high"],
                     r["rev_confidence"], "; ".join(f["text"] for f in facts), " ".join(dict.fromkeys(f["url"] for f in facts)), "staff plan filing" if s.get("phone_from") else "website" if s["phone"] else "")])
     return buf.getvalue()

@@ -153,6 +153,7 @@ class PlanTests(DirectoryCase):
         self.assertIn("No website read: phone from its staff plan filing", said)
         self.assertIn("57 people in its staff plan in 2025 " + PL.PAGE, said)
         self.assertIn("staff plan filing", reader.calls_csv(calls))
+        self.assertIn("No website read: check who owns it", reader.calls_csv(calls))
 
     def test_the_filed_number_proves_a_website(self):
         page = "Welcome to Bright Air. Call 512.555.0142 today"

@@ -97,10 +97,11 @@ def _open(req, timeout: float):
     if urlparse(req.full_url).scheme not in ("http", "https"):
         raise Inside("only http and https pages can be read")
     if _opener is None:
-        _opener = urllib.request.OpenerDirector()
+        whole = urllib.request.OpenerDirector()
         for h in (urllib.request.ProxyHandler, _Http, _Https, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPRedirectHandler,
                   urllib.request.HTTPErrorProcessor, urllib.request.UnknownHandler):
-            _opener.add_handler(h())
+            whole.add_handler(h())
+        _opener = whole  # shared only when complete: other threads are already asking
     return _opener.open(req, timeout=timeout)
 
 

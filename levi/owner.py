@@ -116,11 +116,15 @@ def parse(html: str, base: str) -> tuple[dict, list]:
 MOST_ARTICLES = 30
 
 
-def told_inside(http, buyer: dict, labels: list, page: str) -> list[tuple]:
-    """'Acquires two machine shops': the headline keeps the names back, so read the announcement. Only its sentences about a deal count."""
+def told_inside(http, buyer: dict, labels: list, page: str, quick: bool = False) -> list[tuple]:
+    """'Acquires two machine shops': the headline keeps the names back, so read the announcement. Only its sentences about a deal count.
+    quick: only those read before, and the others are counted in buyer["unread"]."""
     own, out = set(words(buyer["name"])) - {"group", "services", "service", "home", "partners"}, []
     urls = [u for t, u in labels if u and domain_of(u) == domain_of(page) and u != page and re.search(SALE + r"|\bacqui|\bwelcomes\b|\bpartners\b", t, re.I) and own & set(words(t))]
     for url in list(dict.fromkeys(urls))[:MOST_ARTICLES]:
+        if quick and not http.cached(url, LIST_DAYS * 6):
+            buyer["unread"] = buyer.get("unread", 0) + 1
+            continue
         status, html = http.get(url, cache_days=LIST_DAYS * 6, timeout=20)
         for said in re.split(r"(?<=[.!?])\s+(?=[A-Z\"“])|\n+", html_to_text(html, 60_000)) if status == 200 else ():
             if 20 <= len(said) <= 600 and re.search(SALE, said, re.I):
@@ -128,7 +132,7 @@ def told_inside(http, buyer: dict, labels: list, page: str) -> list[tuple]:
     return out
 
 
-def read_lists(levi) -> list[dict]:
+def read_lists(levi, quick: bool = False) -> list[dict]:
     """Every buyer with what its pages say. 'silent' names the pages that did not answer or listed nothing."""
     out = buyers(levi.s.home, levi.log)
 
@@ -142,7 +146,7 @@ def read_lists(levi) -> list[dict]:
             if not labels:
                 b["silent"].append(url)
             if url in (b.get("press") or []):
-                labels += told_inside(levi.http, b, labels, url)
+                labels += told_inside(levi.http, b, labels, url, quick)
             if url in (b.get("brands") or []):  # press listings link to anyone; only a brand list says "ours"
                 b["links"] |= {d: url for d in links if d not in b["links"]}
             b["labels"] += [(label, link, url) for label, link in labels]
@@ -485,9 +489,10 @@ def dismiss(levi, cid: int, reason: str) -> None:
     levi.score_company(cid)
 
 
-def run(levi, rows: list, ai: bool = True, again: bool = False, deep: bool = True) -> dict:
-    """rows need an id. deep=False only compares with the buyers' lists, which is cheap enough for every company."""
-    lists = read_lists(levi)
+def run(levi, rows: list, ai: bool = True, again: bool = False, deep: bool = True, quick: bool = False) -> dict:
+    """rows need an id. deep=False only compares with the buyers' lists, which is cheap enough for every company.
+    quick: somebody waits for the answer, so announcements not read before are left out, and the result says how many."""
+    lists = read_lists(levi, quick)
     silent = [u for b in lists for u in b["silent"]]
     checked = {"buyers": len([b for b in lists if b.get("signs") or len(b["silent"]) < len(b.get("brands") or []) + len(b.get("press") or [])]),
                "of": len(lists)}
@@ -530,7 +535,7 @@ def run(levi, rows: list, ai: bool = True, again: bool = False, deep: bool = Tru
                     stopped = f"stopped after three failed calls in a row: {e}"
         got = _store(levi, row["id"], found + kept, claim, checked | {k: old["checked"][k] for k in ("searched", "searched_by") if (old.get("checked") or {}).get(k)} | {"asked_ai": asked, "own_site": deep or (old.get("checked") or {}).get("own_site", False)})
         out.append({"id": row["id"], "name": row["name"], "was": old.get("verdict")} | got)
-    return {"companies": out, "silent": silent, "calls": levi.llm.calls - calls, "stopped": stopped, **checked}
+    return {"companies": out, "silent": silent, "unread": sum(b.get("unread", 0) for b in lists), "calls": levi.llm.calls - calls, "stopped": stopped, **checked}
 
 
 # ---------------------------------------------------------------- reading
@@ -565,6 +570,8 @@ def to_md(r: dict) -> str:
               "Add others in buyers.toml in your Levi folder."]
         claims = [c for c in by["none"] if c.get("claim")]
         L += [f"- {c['name']} says on its own site: \"{c['claim']}\"" for c in claims]
+    if r.get("unread"):
+        L += ["", f"Announcements by buyers not read yet: {r['unread']}, so a sale may be missing. `levi owner` reads them once, in about a minute."]
     if r["silent"]:
         L += ["", "Pages that did not answer or listed nothing: " + ", ".join(r["silent"])]
     return "\n".join(L)
