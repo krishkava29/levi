@@ -18,6 +18,7 @@ import shutil
 import sqlite3
 import time
 import zipfile
+from bisect import bisect_left
 from pathlib import Path
 
 from .directory import DBA, _brand
@@ -129,13 +130,18 @@ def build(home: Path, files: list[tuple[Path, str, bool]], log=lambda m: None, s
 
 ENOUGH = 30  # companies, before their middle pay per head stands for an industry
 MORE = 10  # people: smaller plans belong to firms below what this tool looks for
-NOT_FOR_SALE = re.compile(r"\b(church|ministr\w*|diocese|parish|foundation|univers\w+|college|school|academy|hospital|county|city of|town of|village of|authority|district|union|local \d+|"
+NOT_FOR_SALE = re.compile(r"\b(church|volunteers?|fire (department|dept|district)|ministr\w*|diocese|parish|foundation|univers\w+|college|school|academy|hospital|county|city of|town of|village of|authority|district|union|local \d+|"
                           r"association|assn|society|council|charit\w*|trust|museum|ymca|ywca|humane|shelter|club|cooperative|credit union|"
                           r"acquisitions?|buyer|bidco|midco|intermediate|parent)\b", re.I)  # the last ones are shells that investors set up
 
 
+def _whole(name: str) -> str:
+    """Some filers' software cuts a name at 35 letters: drop what is left of an 'Incorporated' or an 'and'."""
+    return re.sub(r"[ ,&]+(I|IN|INCO\w*|L|LL|LLC?|C|CO|COR|CORP\w*|LI|LIM\w*|LT|P|AND?|A|OF?|THE?|D ?B?)$", "", name, flags=re.I) if len(name) == 35 else name
+
+
 def extend(home: Path, log=lambda m: None) -> int:
-    """Add to the directory the companies that file a plan but took no loan. Nothing is known of their payroll, so it is the usual pay
+    """Add to the directory the companies that file a plan but are not among the loans over $150,000 (they took none, a smaller one, or one under another name). Nothing is known of their payroll, so it is the usual pay
     per head in their industry times the people in the plan, and the revenue range is a little wider. For 170,000 companies whose
     loan is known too, the middle of the payroll estimate was inside the plain range nine times in ten."""
     from . import directory as D
@@ -145,19 +151,26 @@ def extend(home: Path, log=lambda m: None) -> int:
     try:
         if not about(home)["industries"]:
             return 0  # loaded by 1.6
-        have, pay = set(), {}
+        have, pay, sorted_keys = set(), {}, {}
         for key, state, code, jobs, payroll, odd in d.execute("SELECT key, state, naics, jobs, payroll, odd FROM firms WHERE id < ?", (D.FILED,)):
             have.add((key, state))
             if jobs and 10 <= jobs < 500 and not odd:
                 for n in (6, 4, 2):
                     pay.setdefault(code[:n], []).append(payroll / jobs)
+        for key, state in sorted(have):
+            sorted_keys.setdefault(state, []).append(key)
+
+        def known(key, state):  # 'First Choice Ambulance Service' and a name cut short are the longer one in the loan file
+            v = sorted_keys.get(state, [])
+            i = bisect_left(v, key)
+            return i < len(v) and (v[i] == key or len(key) >= 20 and v[i].startswith(key))
         pay = {k: sorted(v)[len(v) // 2] for k, v in pay.items() if len(v) >= ENOUGH}
         taken = {r["ein"] for r in p.execute("SELECT ein, key, state FROM names") if (r["key"], r["state"]) in have}
         newest, seen, out = about(home)["newest"], set(), []
         for r in p.execute("SELECT f.ein, f.people, f.year, f.code, n.key, n.name, n.city, n.state, n.zip FROM firms f JOIN names n ON n.ein=f.ein AND NOT n.old "
                            "WHERE NOT f.old AND NOT f.last AND f.year>=? AND f.people BETWEEN ? AND 500 ORDER BY f.people DESC, f.ein, n.name", (newest - 1, MORE)):
-            key = _brand(r["name"])
-            if r["ein"] in taken or (key, r["state"]) in seen or r["state"] not in STATES or not key or not re.fullmatch(r"\d{6}", r["code"] or "") \
+            key = _brand(_whole(r["name"]))
+            if r["ein"] in taken or (key, r["state"]) in seen or known(key, r["state"]) or r["state"] not in STATES or not key or not re.fullmatch(r"\d{6}", r["code"] or "") \
                     or r["code"].startswith(("813", "92", "622", "525", "551", "999")) or NOT_FOR_SALE.search(r["name"]):
                 continue
             taken.add(r["ein"])
@@ -170,7 +183,7 @@ def extend(home: Path, log=lambda m: None) -> int:
             d.execute("DELETE FROM firms WHERE id >= ?", (D.FILED,))
             d.executemany(f"INSERT INTO firms VALUES ({','.join('?' * 17)})", out)
             d.execute("UPDATE about SET firms=(SELECT COUNT(*) FROM firms)")
-        log(f"{len(out):,} companies that took no loan joined the directory")
+        log(f"{len(out):,} companies that are not in the loan file joined the directory")
         return len(out)
     finally:
         p.close()

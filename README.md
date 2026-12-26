@@ -69,8 +69,8 @@ and scores the fact only if the quote is there, contains the number and is recen
 list of pandemic payroll loans over $150,000 (about 450 MB, once) and turns it into about 690,000 searchable companies with
 their industry, place, headcount and payroll. What to know before you rely on it:
 
-- It is from 2020-21. Some companies have since closed or been sold, and firms that took no such loan are missing until you load the staff plan filings below.
-- **231,000 more companies**: the same filings add firms of 10 to 500 people that took no loan, as of 2024 or 2025. They are marked `*`, and their revenue
+- It is from 2020-21. Some companies have since closed or been sold, and firms without a loan over $150,000 are missing until you load the staff plan filings below.
+- **227,000 more companies**: the same filings add firms of 10 to 500 people that are not in the loan file, as of 2024 or 2025. Some may be in it under another name. They are marked `*`, and their revenue
   is a rougher guess from the number of people in the plan.
 - **Newer head counts**: `levi directory --plans`, or "Add newer head counts" on that page, adds the yearly staff plan filings (Form 5500) from the
   [Department of Labor](https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets): about 460 MB to

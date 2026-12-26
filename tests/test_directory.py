@@ -173,19 +173,23 @@ class PlanTests(DirectoryCase):
         self.assertIn("never mentions the trade", r["look"])
         self.assertIn("never mentions the trade", outreach.hooks(self.levi, cid)["read_first"][0])
 
-    def test_companies_that_took_no_loan_join_the_directory(self):
+    def test_companies_outside_the_loan_file_join_the_directory(self):
         f = [str(n) * 9 for n in range(1, 9)]
         now = [{"name": "NEW AIR LLC", "ein": f[0], "people": 40, "code": "238220"}, {"name": "BRIGHT AIR LLC", "ein": f[1], "people": 44, "code": "238220"},
                {"name": "WIDE TOOL INC", "ein": f[2], "people": 30, "code": "332700"}, {"name": "SAINT MARK CHURCH", "ein": f[3], "people": 30, "code": "238220"},
                {"name": "TINY AIR LLC", "ein": f[4], "people": 6, "code": "238220"}, {"name": "HVAC BUYER LLC", "ein": f[5], "people": 60, "code": "238220"},
-               {"name": "GONE AIR LLC", "ein": f[6], "people": 60, "code": "238220", "last": "1"}]
-        before = self.load()["firms"]
+               {"name": "GONE AIR LLC", "ein": f[6], "people": 60, "code": "238220", "last": "1"},
+               {"name": "BIG & TALL MACHINING AND TOOLI", "ein": f[7], "people": 60, "code": "332700", "state": "OH", "city": "AKRON"}]
+        before = D.build(self.tmp, self.sba([*LOANS, loan("BIG & TALL MACHINING AND TOOLING", state="OH")]))["firms"]
         with mock.patch.object(PL, "ENOUGH", 1):
             self.plans([], now)
         self.assertEqual(D.about(self.tmp)["firms"], before + 2)  # Bright Air is there already; the others are too small, gone, or not for sale
         r = next(x for x in D.search(self.tmp, D.clean({"naics": "238220", "state": "TX"}))["rows"] if x["name"] == "New Air")
         self.assertEqual((r["id"], r["jobs"], r["year"], r["payroll"]), (D.FILED + 111111111, 40, 2025, None))
         self.assertGreater(r["high"], r["low"])
+        for cut, whole in (("FACILITY RESPONSE GROUPS INCORPORAT", "FACILITY RESPONSE GROUPS"), ("NATIONWIDE REFRIGERATION WORKS & AND"[:35], "NATIONWIDE REFRIGERATION WORKS"),
+                           ("BIG COMPANY INC", "BIG COMPANY INC")):
+            self.assertEqual(PL._whole(cut), whole)
         tools = D.search(self.tmp, D.clean({"naics": "332710"}))["rows"]
         self.assertEqual([x["name"] for x in tools if x["id"] >= D.FILED], ["Wide Tool"], "the filings know machine shops only by a wider code")
         self.assertNotIn("Wide Tool", [x["name"] for x in D.search(self.tmp, D.clean({"naics": "238220"}))["rows"]])
@@ -197,7 +201,7 @@ class PlanTests(DirectoryCase):
         self.assertIn("people in its 2025 staff plan", how["note"])
         self.assertEqual(how["source"], PL.PAGE)
         with mock.patch.object(PL, "ENOUGH", 1):
-            self.load()  # loading the loans again keeps them
+            D.build(self.tmp, self.sba([*LOANS, loan("BIG & TALL MACHINING AND TOOLING", state="OH")]))  # loading the loans again keeps them
         self.assertEqual(D.about(self.tmp)["firms"], before + 2)
 
     def test_the_filed_number_proves_a_website(self):

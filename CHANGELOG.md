@@ -2,8 +2,8 @@
 
 ## 1.7.0
 
-- **231,000 more companies in the directory.** It held only companies that took a pandemic loan. `levi directory --plans` now also adds those that file a staff
-  plan and took none, with at least 10 people, as they were in 2024 or 2025. They carry their industry and phone number. Searches, hunts and add-on lists find them.
+- **227,000 more companies in the directory.** It held only companies that took a pandemic loan over $150,000. `levi directory --plans` now also adds those that file a staff
+  plan and are not among them, with at least 10 people, as they were in 2024 or 2025. They carry their industry and phone number. Searches, hunts and add-on lists find them.
   If you loaded head counts with 1.6, run it once more.
 - **Their revenue is a rougher guess**: people in the plan, times the usual pay in the industry, times sales per payroll dollar. Tested on 170,000 companies
   whose payroll is known, the plain range held the middle of the payroll-based estimate nine times in ten. The confidence is lower and the method is named.
