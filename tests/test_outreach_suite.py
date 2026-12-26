@@ -54,7 +54,7 @@ class ReaderTests(Case):
     def test_a_silent_site_keeps_what_was_read_before(self):
         a = self.co("Bright Air", website="https://bright.test")
         self.db.snap(a, "_site", None, raw=FACTS, source="website")
-        self.levi.http = mock.Mock(get=lambda u, **k: (0, ""), reached=lambda: 0)
+        self.levi.http = mock.Mock(get=lambda u, **k: (0, ""), reached=lambda: 0, landed=lambda u: None)
         said = reader.to_text(reader.run(self.levi, [self.db.company(a)]))
         self.assertIn("did not answer", said)
         self.assertEqual(reader.load(json.dumps(self.db.latest_signals(a)["_site"]))["points"], 5)

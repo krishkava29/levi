@@ -92,6 +92,8 @@ def to_text(r: dict, show: int = 25) -> str:
     shut = [q for q in r["read"]["quiet"] if "asks programs" in q["why"] and q["id"] not in gone]
     if shut:
         L += ["", f"{len(shut)} more have a website that programs are asked not to read. Open these yourself:"] + [f"- {q['name']}: {q['url']}" for q in shut[:show]]
+    if r["read"].get("gone"):
+        L += ["", f"{len(r['read']['gone'])} had a web address that is now for sale or switched off, so they may have closed:"] + [f"- {q['name']}: {q['url']}" for q in r["read"]["gone"][:show]]
     L += ["", "Headcount and payroll are from 2020-21 and revenue is an estimate. Some have since closed or been sold: 'no sale found' does not mean "
           f"independent. {len(r['ids']) - len(r['read']['read'])} have no website Levi could find or read; they stay among your targets."]
     return "\n".join(L)

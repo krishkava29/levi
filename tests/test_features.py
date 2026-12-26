@@ -165,7 +165,7 @@ class TellTests(Case):
     def test_job_board_found_on_the_careers_page(self):
         pages = {"https://acme.com/": '<a href="/careers">Jobs</a>',
                  "https://acme.com/careers": '<script src="https://boards.greenhouse.io/embed/job_board/js?for=acmeco"></script>'}
-        http = mock.Mock(get=lambda u, **k: (200, pages[u]) if u in pages else (404, ""))
+        http = mock.Mock(get=lambda u, **k: (200, pages[u]) if u in pages else (404, ""), landed=lambda u: None)
         self.assertEqual(C.website(http, "acme.com")[1]["ats"], ("greenhouse", "acmeco"))
 
     def test_absence_from_wikipedia_or_hacker_news_is_not_held_against_anyone(self):
@@ -380,6 +380,7 @@ class RunTests(Case):
         http = Http(self.levi.s, self.db)
         reply = mock.MagicMock(status=200, headers={})
         reply.__enter__.return_value = reply
+        reply.geturl.return_value = "https://api.gdeltproject.org/x"
         reply.read.side_effect = [b"Please limit requests", b'{"articles": []}']
         with mock.patch("levi.http._open", return_value=reply), mock.patch("time.sleep"):
             self.assertIsNone(http.json("https://api.gdeltproject.org/x"))

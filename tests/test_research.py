@@ -92,7 +92,7 @@ class MapTests(Case):
         self.addCleanup(mock.patch.stopall)
 
     def http(self, pages):
-        return mock.Mock(get=lambda url, **kw: (200, pages[url]) if url in pages else (404, ""), reached=lambda: 0, stop=None)
+        return mock.Mock(get=lambda url, **kw: (200, pages[url]) if url in pages else (404, ""), reached=lambda: 0, landed=lambda u: None, stop=None)
 
     def urls(self, *a):
         return [p.url for p in places.lookup(self.tmp, *a)]
@@ -113,9 +113,30 @@ class MapTests(Case):
         self.assertEqual(sites.find(self.http({"https://bright-tx.example/": HOME}), *ask, listed=[at])[0], "https://bright-tx.example/")
         bare = self.http({"http://bright-tx.example/": "<title>Bright Air</title>Welcome"})
         self.assertIn("Overture Maps lists", sites.find(bare, *ask, listed=[at])[1])
-        for wrong in (at._replace(zip="75201"), at._replace(same=False)):
-            self.assertIsNone(sites.find(bare, *ask, listed=[wrong]))
+        self.assertIsNone(sites.find(bare, *ask, listed=[at._replace(zip="75201")]))
+        self.assertTrue(sites.find(bare, *ask, listed=[at._replace(name="Bright Holdings", same=False)]))  # the address carries the name
+        other = self.http({"http://elm.example/": "<title>Bright Air</title>Welcome"})
+        self.assertIsNone(sites.find(other, *ask, listed=[at._replace(url="http://elm.example/", same=False)]))
         self.assertIsNone(sites.find(self.http({"https://bright-tx.example/": "<title>Zenith Spas</title>Austin, TX 78701"}), *ask, listed=[at]))
+
+    def test_terms_and_conditions_are_not_air_conditioning(self):
+        self.assertFalse(sites._same_trade(" dream team media terms conditions ", "Dream Team", "Plumbing, Heating, and Air-Conditioning Contractors"))
+        self.assertTrue(sites._same_trade(" we fix heating ", "Dream Team", "Plumbing, Heating, and Air-Conditioning Contractors"))
+
+    def test_an_old_address_can_show_a_sale_or_a_closure(self):
+        at = places.Place("http://bright-tx.example/", "Bright Air", "78701", True)
+        def after(html, to=None):
+            http = self.http({"https://bright-tx.example/": html})
+            http.landed = lambda u: to
+            return sites.afterlife(http, [at], "Bright Air", "TX", "78701", "Heating and air conditioning")
+        new = "<title>Big Cooling &amp; Heating</title>Air conditioning repair"
+        self.assertEqual(after(new, "https://bigcooling.test/austin"), {"from": "bright-tx.example", "to": "https://bigcooling.test/austin", "title": "Big Cooling & Heating"})
+        for html, to in ((new, None), (new, "https://facebook.com/x"),
+                         ("<title>Casino</title>", "https://spin.test/")):
+            self.assertIsNone(after(html, to), html)
+        self.assertEqual(after("<title>Bright Air</title> new home of our heating team", "https://brightair.test/")["own"], "https://brightair.test/")
+        self.assertEqual(after("<title>Brightworks</title>Heating repair", "https://brightworks.test/x")["own"], "https://brightworks.test/")
+        self.assertEqual(after('<script>window.onload=function(){window.location.href="/lander"}</script>'), {"gone": "https://bright-tx.example/"})
 
     def test_a_practice_under_another_name(self):
         self.assertEqual(sites.people("Joseph J Cusumano D D S & David R Stuver D.D.S. PC"), [("joseph", "cusumano"), ("david", "stuver")])

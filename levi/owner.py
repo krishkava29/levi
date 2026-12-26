@@ -10,6 +10,7 @@ Three answers: sold (with the page that shows it), possible (a person should loo
 """
 from __future__ import annotations
 
+import json
 import re
 import time
 import tomllib
@@ -79,7 +80,7 @@ def buyers(home: Path | None = None, log=lambda m: None) -> list[dict]:
             log(f"  ! {p} was ignored, it is not valid TOML: {e}")
             continue
         for b in entries:
-            if b.get("name") and (b.get("brands") or b.get("press") or b.get("signs")):
+            if b.get("name") and (b.get("brands") or b.get("press") or b.get("signs") or b.get("domain")):
                 out[slugify(b["name"])] = b  # the user's entry replaces ours
     for b in out.values():
         b.setdefault("domain", domain_of((b.get("brands") or [""])[0]))
@@ -164,15 +165,20 @@ def other_name(ph: str, label: str) -> bool:
     if at and len(ws) <= 6 and not re.search(SALE, label, re.I) and not set(ws[:at]) <= LEAD:
         return True
     name = r"[\s'’-]+".join(map(re.escape, own))
+    said = re.search(name, label, re.I)
+    if said and said[0].islower() and not label.islower():
+        return True  # 'A national leader in home services' does not name a company called Leader
     return bool(re.search(rf"(?:,|·|\band)\s+{name}\s*(?:,|\band\b|$)", label, re.I)) and not set(ws) & TRADE and not re.search(SALE, label, re.I)
 
 
 def spelled(name: str, ph: str | None, links) -> str | None:
     """infinitycontractors.com on a brand list, for a company whose own website Levi does not know."""
-    full, least = "".join(w for w in words(name) if w not in LEGAL), (ph or "").split()
+    ws = [w for w in words(name) if w not in LEGAL]
+    full, least = "".join(ws), (ph or "").split()
     for d in links if len(least) > 1 else ():
         label = d.split(".")[0].replace("-", "")
-        if len(label) >= 9 and full.startswith(label) and label.startswith("".join(least[:2])):
+        rest = next((ws[i:] for i in range(len(ws) + 1) if "".join(ws[:i]) == label), [])
+        if len(label) >= 9 and full.startswith(label) and not set(rest) & (TRADE | {"glass", "body"}) and label.startswith("".join(least[:2])):
             return d
     return None
 
@@ -242,7 +248,7 @@ def homepage(http, d: str) -> str:
 
 
 PARENT = re.compile(r"(?:our parent company,?|(?:collectively|is|are) owned (?:and operated )?by) (?:the )?((?:[A-Z][\w&.'’-]*,? ?){1,6})")
-RUNS = re.compile(r"((?:[A-Z][\w&.'’-]*|of|and|&)(?:,? (?:[A-Z][\w&.'’-]*|of|and|&)){0,7}),? \((?:[^()]{0,60}[ ,“\"])?[“\"']?(?:we|us|our)\b[^()]{0,80}\)")
+RUNS = re.compile(r"((?:[A-Z][\w&.'’-]*|of|and|&)(?:,? (?:[A-Z][\w&.'’-]*|of|and|&)){0,7}),? \((?:[^()]{0,60}[ ,“\"])?[“\"']?(?:we|us|our)\b(?= ?(?:[,)“”\"'’]|and\b|or\b))[^()]{0,80}\)")
 HEADING = re.compile(r"^.*\b(?:Policy|Conditions|Terms|Introduction|Notice|Overview|Statement|Use)\b(?: and\b)?|^(?:and|of) ")
 NOT_AN_OWNER = re.compile(r"hubspot|google|facebook|meta|cloudflare|strategic america|website|^(?:(?:our|the|you|and|this|a) )*(?:our|you|company|corporation|corp|states|user|client|customer)$|^\W*$", re.I)
 
@@ -277,6 +283,23 @@ def small_print(http, row, d: str, page: str, lists: list[dict]) -> list[dict]:
                 if ws and not NOT_AN_OWNER.search(name) and not any(w in mine for w in ws) and "".join(words(name)) not in re.sub(r"[^a-z0-9]", "", page[:3000].lower()):
                     unknown.append(_evidence("own words", {"name": name}, url, f"its own website says: \"{text[max(0, m.start() - 60):m.end() + 20].strip()}\"", False))
     return unknown[:1]
+
+
+def moved(http, row, lists: list[dict]) -> list[dict]:
+    """The company's web address now opens another company's website."""
+    d, was = domain_of(row["website"]), json.loads(row["profile"] or "{}").get("old_site") or {}
+    if d and d not in SHARED_HOSTS:
+        page, to = homepage(http, d), http.landed(f"https://{d}/") or http.landed(f"https://www.{d}/")
+        if not to or named_in(phrase(row["name"]), html_to_text(page, 400_000)):
+            return []
+        was = {"from": d, "to": to}
+    if not was.get("to") or domain_of(was["to"]) in SHARED_HOSTS:
+        return []
+    new = domain_of(was["to"])
+    known = next((b for b in lists if new == b["domain"] or new in b["links"]), None)
+    if known and named_in(f" {' '.join(words(known['name']))} ", row["name"]):
+        return []
+    return [_evidence("own website", known or {"name": new}, was["to"], f"its web address {was['from']} now opens {new}" + (f" (\"{was['title']}\")" if was.get("title") else ""), bool(known))]
 
 
 def own_site(http, row, lists: list[dict]) -> tuple[list[dict], str | None]:
@@ -458,7 +481,7 @@ def run(levi, rows: list, ai: bool = True, again: bool = False, deep: bool = Tru
             if hit and hit[0]:
                 found.append(hit[0])
         own, claim = own_site(levi.http, row, lists) if deep else ([], None)
-        return found + own, claim
+        return found + own + moved(levi.http, row, lists), claim
     with ThreadPoolExecutor(max_workers=8) as ex:
         free_results = list(ex.map(free, comps))
     out, stopped, failures, calls = [], None, 0, levi.llm.calls

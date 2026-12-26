@@ -205,7 +205,7 @@ class SiteTests(Case):
     PAGE = "<title>Bright Air | Austin</title><p>Call Bright Air today. 1 Main St, Austin, TX 78701</p>" + "<p>We fix air conditioners.</p>" * 3
 
     def http(self, pages):
-        return mock.Mock(get=lambda url, **kw: (200, pages[url]) if url in pages else (404, ""), reached=lambda: 0)
+        return mock.Mock(get=lambda url, **kw: (200, pages[url]) if url in pages else (404, ""), reached=lambda: 0, landed=lambda u: None)
 
     def test_believes_only_a_page_that_names_company_and_place(self):
         web = self.http({"https://www.brightair.com/": self.PAGE})

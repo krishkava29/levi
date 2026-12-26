@@ -183,6 +183,58 @@ name = "Sun Auto Tire & Service"
 brands = ["https://www.sunautotireandservice.com/"]
 ignore = ["cookiedatabase.org"]
 
+[[buyer]]
+name = "CollisionRight"
+backing = "Summit Partners"
+brands = ["https://www.collisionright.com/"]
+
+[[buyer]]
+name = "Quality Collision Group"
+brands = ["https://www.qualitycollisiongroup.com/locations"]
+ignore = ["shorteststraw.com", "share.google", "g.page"]
+
+[[buyer]]
+name = "VIVE Collision"
+domain = "vivecollision.com"
+
+[[buyer]]
+name = "PRQ Exteriors"
+brands = ["https://www.prqexteriors.com/"]
+
+[[buyer]]
+name = "Valor Exterior Partners"
+brands = ["https://www.valorexteriorpartners.com/"]
+
+[[buyer]]
+name = "Roofed Right America"
+brands = ["https://www.roofedright.com/"]
+
+[[buyer]]
+name = "Skyline Roofing Partners"
+brands = ["https://skylineroofingpartners.com/our-brands/"]
+
+[[buyer]]
+name = "Rampart Exterior Services"
+brands = ["https://www.rampartexteriors.com/"]
+
+[[buyer]]
+name = "The HCR Group"
+brands = ["https://thehcrgroup.com/"]
+
+[[buyer]]
+name = "BlueThread Services"
+domain = "bluethread.com"
+signs = ["part of the BlueThread Services family"]
+
+[[buyer]]
+name = "Threadlock Precision"
+brands = ["https://www.threadlockprecision.com/operations"]
+
+[[buyer]]
+name = "PMGC Holdings"
+brands = ["https://www.pmgcholdings.com/operating-companies"]
+ignore = ["northstrive.com", "northstrivebio.com", "sandmanmedia.com"]
+
 # dental and veterinary groups. They list partner practices, and the former owner often keeps a share
 [[buyer]]
 name = "AmeriVet"

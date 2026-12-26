@@ -190,6 +190,8 @@ def lookup(home: Path, name: str, city: str | None, state: str, zip5: str | None
         exact = db.execute(ask.format("key = ?"), (key,)).fetchall() if len(key) >= 3 else []
         # one ZIP code and the same first words: "Parobek Plumbing" is on the map as "Parobek Plumbing & Air"
         near = db.execute(ask.format("zip = ? AND key LIKE ?"), (zip5, core + "%")).fetchall() if zip5 and len(core) >= 4 else []
+        # "Kelm Acubar" is on the map as "Armor Acubar", but its address is still kelmacubar.com
+        near += db.execute(ask.format("zip = ? AND replace(host, '-', '') LIKE ?"), (zip5, f"%{core}%")).fetchall() if zip5 and len(core) >= 6 else []
         for first, last in people(name) if zip5 else []:  # "Dr. Daniel Etheridge", "Etheridge Family Dentistry"
             near += [p for p in db.execute(ask.format("zip = ? AND name LIKE ?"), (zip5, f"%{last}%"))
                      if re.search(rf"\b{last}\b", p[0], re.I) and re.search(rf"\b(?:{first}|dr|dds|dmd|dvm|d\.d\.s|dent\w*|ortho\w*|smiles?|vet\w*|animal|oral|perio\w*|endo\w*)\b", p[0], re.I)]

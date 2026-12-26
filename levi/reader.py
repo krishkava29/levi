@@ -22,9 +22,9 @@ FREE = {"800", "833", "844", "855", "866", "877", "888"}
 NUMBER = {w: n for n, w in enumerate("two three four five six seven eight nine ten eleven twelve".split(), 2)}
 COUNT = r"(\d{1,3}|" + "|".join(NUMBER) + r")"
 CAPS = r"((?:[A-Z][\w&'’.-]*|of|and|the|&)(?: (?:[A-Z][\w&'’.-]*|of|and|&)){0,5})"
-FAMILY = re.compile(r"\b(?:family and )?(?:family|locally|owner|privately|independently|employee)(?:[- ](?:owned|run|operated)\b)(?:\s*(?:and|&|/|,)\s*(?:locally |family[- ])?(?:owned|operated|run)\b)?(?! (?:businesses|companies|restaurants|stores|farms|shops))", re.I)
+FAMILY = re.compile(r"(?<!from a )(?<!from a small )(?<!from a local )\b(?:family and )?(?:family|locally|owner|privately|independently|employee)(?:[- ](?:owned|run|operated)\b)(?:\s*(?:and|&|/|,)\s*(?:locally |family[- ])?(?:owned|operated|run)\b)?(?! (?:businesses|companies|restaurants|stores|farms|shops))", re.I)
 GENERATION = re.compile(r"(?<!he is a )(?<!she is a )\b(second|third|fourth|fifth|sixth|2nd|3rd|4th|5th|6th)[- ]generation\b", re.I)
-FOUNDED = re.compile(r"\b(?:founded|established|est\.?|incorporated|started(?! (?:roofing|plumbing|working|welding|out|his|her|their|as|with|at|in the)\b)|opened(?: its| our)? doors|in business|began|formed)(?: \w+){0,6}? (?:in |since |back in )?((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
+FOUNDED = re.compile(r"\b(?:founded|established|est\.?|incorporated|(?<!Jr\. )(?<!Sr\. )started(?! (?:roofing|plumbing|working|welding|out|his|her|their|as|with|at|in the)\b)|opened(?: its| our)? doors|in business|began|formed)(?: \w+){0,6}? (?:in |since |back in )?((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
 SINCE = re.compile(r"\bsince ((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
 YEARS = re.compile(r"\b(\d{2,3})\+? years (?:in business|of service|serving|in the (?:business|industry))\b", re.I)
 NOT_AGE = re.compile(r"\b(?:members?|licensed|accredited|certified|dealers?|partners?|customers?|clients?|reviews?|rated|copyright|cdc|act of)\b", re.I)
@@ -91,7 +91,7 @@ def facts(pages: list[tuple[str, str]], company: str = "") -> list[dict]:
             seen[p] += 1
             if seen[p] > 1:
                 continue  # menus and footers repeat
-            if m := FAMILY.search(p):
+            if (m := FAMILY.search(p)) and not (FIRST.search(p) and re.search(r"\b(?:this|they|them)\b", p)):  # a review
                 employee = m[0].lower().startswith("employee")
                 keep("family", "Employee-owned" if employee else "Says it is " + re.sub(r"\s+", " ", m[0].lower()).replace("owned and operated", "owned"), m[0].lower(), p, m, url, "family" in m[0].lower())
             if (m := GENERATION.search(p)) and not FIRST.search(p):
@@ -191,7 +191,7 @@ def run(levi, rows: list, search: bool = False) -> dict:
     """Finds missing websites first, then reads every company that has one."""
     found = sites.run(levi, rows, search)
     rows = [levi.db.company(r["id"]) for r in rows]
-    todo, out = [r for r in rows if r["website"]], {"asked": len(rows), "websites": len(found["found"]), "read": [], "quiet": []}
+    todo, out = [r for r in rows if r["website"]], {"asked": len(rows), "websites": len(found["found"]), "read": [], "quiet": [], "gone": found["gone"]}
 
     def one(r):
         return r, read(levi.http, r["website"], r["name"])
@@ -221,7 +221,7 @@ def call_list(levi, thesis: str | None = None, everything: list[dict] | None = N
     Those that may have been sold come last, so that a person looks before calling."""
     from . import search
     rows = search.rows(levi) if everything is None else everything
-    hit = [r for r in rows if r["site"] and (r["status"] in ("new", "watching")) and not (r["sold"] or r["in_crm"] or r["owned"] or r["no_contact"])
+    hit = [r for r in rows if r["site"] and r["website"] and (r["status"] in ("new", "watching")) and not (r["sold"] or r["in_crm"] or r["owned"] or r["no_contact"])
            and (not thesis or r["thesis"] == thesis)]
     def site(r):
         d = domain_of(r["website"])

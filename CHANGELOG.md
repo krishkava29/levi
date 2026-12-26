@@ -7,9 +7,12 @@ Made after a real search, "HVAC in Texas, $5M to $20M", whose results were check
 - **The whole search in one step**: `levi hunt hvac --state TX --min-revenue 5e6 --max-revenue 20e6`, or **Find who to call** on the Directory
   page. It takes the companies from the directory, finds and reads their websites, looks for past sales and ranks who to call. Free, no AI.
   The middle of the revenue estimate must be in your range, and names that clearly show another trade (plumbers, when you asked for HVAC) are left out.
-- **More past sales found**: 35 more buyers, now also in roofing, paving, car repair, dental, veterinary and manufacturing, among them Service Logic, Modigent, PremiStar, CoolSys and Fidelity Building Services Group.
+- **More past sales found**: 47 more buyers, now also in roofing, paving, car repair, dental, veterinary and manufacturing, among them Service Logic, Modigent, PremiStar, CoolSys and Fidelity Building Services Group.
   Levi now also reads "A ... Group Company" on a company's own homepage and accepts a town that its own homepage names. In that search it found
   8 companies already sold, where 1.5 found 1.
+- **Old web addresses are followed.** When a company's address now opens another company's website, Levi flags a possible sale, with the link, or a
+  sale when the new owner is a known buyer. A company that only changed its own name keeps its new address. Addresses that are for sale or
+  switched off are listed, because those companies may have closed.
 - **The small print is read.** Whoever runs a website has to say so in its privacy policy. Levi reads that page, the terms and the careers page, and
   flags a company whose own site names an owner. Of 54 veterinary clinics in Georgia whose sites it read, this raised those found sold from 2 to 30,
   among them clinics that call themselves family-owned. Known groups count as proof; an unknown name is flagged for you to check.

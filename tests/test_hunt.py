@@ -17,7 +17,7 @@ LONG = "<p>We keep Texas homes comfortable all year round.</p>" * 12
 
 
 def web(pages):
-    return mock.Mock(get=lambda u, **k: (200, pages[u]) if u in pages else (404, ""), reached=lambda: 0, stop=None)
+    return mock.Mock(get=lambda u, **k: (200, pages[u]) if u in pages else (404, ""), reached=lambda: 0, landed=lambda u: None, stop=None)
 
 
 class ReaderFixes(Case):
@@ -46,7 +46,8 @@ class ReaderFixes(Case):
                            ("Mark started plumbing in 1982 with a small company.", "since"), ("He has been a resident here since 1972.", "since"), ("Stevie has been working under the Bright name since 2003.", "since"),
                            ("We have been in business for over 25 years and in 2010 expanded.", "since"), ("I've used them at two different locations.", "locations"),
                            ("YMCA Membership plan", "plans"), ("We are always looking for ways to serve you better.", "hiring"),
-                           ("I’m a fourth generation hereford breeder.", "generation"), ("We have taken our pets there since 1996.", "since"),
+                           ("I’m a fourth generation hereford breeder.", "generation"), ("I’ve had good experiences with this locally owned company.", "family"),
+                           ("Our journey from a local family-owned business to a leading contractor.", "family"), ("David, Jr. started in 1983, followed by Vince.", "since"), ("We have taken our pets there since 1996.", "since"),
                            ("Since 2007, he’s lectured internationally on implants.", "since"), ("Always kind since I started going there in 2015.", "since"),
                            ("With an A+ rating from the Better Business Bureau since 1984, and happy customers.", "since"), ("Voted best of the valley since 2012.", "since"),
                            ("Best Employer (1–100 employees) in the county.", "team"), ("Colorado Division of Insurance", "group"),
@@ -106,6 +107,27 @@ class OwnerFixes(TO.OwnerCase):
         for generic in ("Texas Air", "Animal Clinic", "Veterinary Care & Specialty Group"):
             self.assertIsNone(OW.phrase(generic), generic)
 
+    def test_an_address_that_opens_another_company(self):
+        vive = {"name": "Vive", "domain": "vive.test", "links": {}, "labels": []}
+        old = {"from": "elmauto.test", "to": "https://www.vive.test/shop", "title": "Vive"}
+        row = {"name": "Elm Auto Body", "website": None, "city": None, "state": None, "profile": json.dumps({"old_site": old})}
+        self.assertEqual([(e["buyer"], e["sure"]) for e in OW.moved(web({}), row, [vive])], [("Vive", True)])
+        self.assertEqual([(e["buyer"], e["sure"]) for e in OW.moved(web({}), row, [])], [("vive.test", False)])
+        self.assertEqual(OW.moved(web({}), row | {"name": "Vive Collision"}, [vive]), [])
+        http = web({"https://elmauto.test/": "Vive repairs cars"})
+        http.landed = lambda u: "https://vive.test/"
+        self.assertTrue(OW.moved(http, row | {"website": "https://elmauto.test", "profile": "{}"}, [vive]))
+        self.assertEqual(OW.moved(web({"https://elmauto.test/": "x"}), row | {"website": "https://elmauto.test", "profile": "{}"}, [vive]), [])
+
+    def test_a_phrase_in_a_sentence_is_not_a_company(self):
+        big = {"name": "Big Trades", "domain": "bigtrades.com", "links": {"jeffsauto.com": "https://bigtrades.com/", "infinitycontractors.com": "https://bigtrades.com/"},
+               "labels": [("A national leader in home services", None, "u"), ("Documented roof check with a photo report", None, "u"), ("skywalker roofing", None, "u")]}
+        hit = lambda name: OW.match({"name": name, "website": None, "city": None, "state": None}, big)  # noqa: E731
+        for name in ("Leader", "Roof Check", "Jeffs Auto Glass"):
+            self.assertIsNone(hit(name), name)
+        for name in ("Skywalker Roofing", "Infinity Contractors International"):
+            self.assertTrue(hit(name), name)
+
     def test_the_small_print_names_the_owner(self):
         nva = {"name": "Big Vets", "domain": "bigvets.com", "signs": ["Big Vets (“BV”"], "links": {}, "labels": [], "silent": []}
         def look(home, legal="", name="Elm Animal Hospital"):
@@ -117,7 +139,7 @@ class OwnerFixes(TO.OwnerCase):
         self.assertEqual(look("Family-owned", "Elm Inc. and our parent company Arco Holdco, Inc. (“Arco”, and together, “we”)"), [("Arco Holdco, Inc", False)])
         self.assertEqual(look("Family-owned", 'This policy says how Oak Veterinary Partners, LLC ("OVP," "we," or "us") uses data'), [("Oak Veterinary Partners, LLC", False)])
         self.assertEqual(look("Family-owned", "Elm Hospital, a PRQ Pets Company, (“we,” “us,” or “our”) respects you"), [("PRQ Pets Company", False)])
-        for own in ("Plumbing Corp (“we,” “us”)", "a Delaware Corporation (“we”, “us”)", 'Elm Animal Hospital, Inc. ("we," "us")', 'Privacy Policy Elm Vets ("we," "us")', 'the Company ("we", "us")', "HubSpot (when you submit a form, so we can reply)"):
+        for own in ("Plumbing Corp (“we,” “us”)", "a Delaware Corporation (“we”, “us”)", 'Elm Animal Hospital, Inc. ("we," "us")', 'Privacy Policy Elm Vets ("we," "us")', 'the Company ("we", "us")', "HubSpot (when you submit a form, so we can reply)", "Health Insurance (we pay 80%)"):
             self.assertEqual(look("Family-owned", own), [], own)
         self.assertEqual(look("For emergencies go to Big Vets"), [], "a referral is not ownership")
 

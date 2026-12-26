@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .config import Settings
-from .db import DB
+from .db import DB, domain_of
 
 
 # Documented public APIs built for programs to call. Their terms, not robots.txt, govern use;
@@ -122,6 +122,7 @@ class Http:
         self._last: dict[str, float] = {}
         self._gone: dict[str, float] = {}
         self._lock = threading.Lock()
+        self._landed: dict[str, str] = {}
         self.refused: Counter = Counter()  # (host, why) -> times, so a run can say which sources went quiet
 
     def allowed(self, url: str) -> bool:
@@ -196,6 +197,8 @@ class Http:
         if ttl > 0:
             hit = self.db.cache_get(key, ttl)
             if hit is not None:
+                if len(hit) > 2:
+                    self._landed[url] = hit[2]
                 return hit[0], hit[1]
         if not self.allowed(url):
             self.refused[(urlparse(url).netloc.lower(), "robots.txt says no")] += 1
@@ -212,20 +215,26 @@ class Http:
                 body = r.read(MAX_PAGE)
                 if r.headers.get("Content-Encoding") == "gzip":  # a small file can unpack to gigabytes: stop at the limit
                     body = zlib.decompressobj(31).decompress(body, MAX_PAGE)
-                status, text = r.status, body.decode("utf-8", "replace")
+                status, text, end = r.status, body.decode("utf-8", "replace"), r.geturl()
         except urllib.error.HTTPError as e:
-            status, text = e.code, ""
+            status, text, end = e.code, "", url
             if e.code != 404:
                 self.refused[(urlparse(url).netloc.lower(), "rate limited" if e.code == 429 else f"HTTP {e.code}")] += 1
         except Exception:  # network errors are data, not crashes
             self.refused[(urlparse(url).netloc.lower(), "no connection")] += 1
             return 0, ""
         for secret in self.secrets:  # never cache or hand back an API key a response echoed
-            text = text.replace(secret, "[redacted]")
+            text, end = text.replace(secret, "[redacted]"), end.replace(secret, "[redacted]")
         if ttl > 0 and status == 200 and not (only_json and _parse(text) is None):
             # a "slow down" page served with status 200 must not be remembered as the answer
-            self.db.cache_put(key, [status, text])
+            self.db.cache_put(key, [status, text, *([end] if domain_of(end) != domain_of(url) else [])])
+        if status == 200 and domain_of(end) != domain_of(url):
+            self._landed[url] = end
         return status, text
+
+    def landed(self, url: str) -> str | None:
+        """Where get(url) ended up, when that was another website."""
+        return self._landed.get(url)
 
     def cached(self, url: str, cache_days: float) -> bool:
         """True when get(url) would answer from the cache, so it costs nothing."""

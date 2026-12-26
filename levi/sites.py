@@ -20,7 +20,7 @@ STATE = dict(p.split(":") for p in (
     "VT:Vermont VA:Virginia WA:Washington WI:Wisconsin WY:Wyoming").split()) | {
     "NC": "North Carolina", "SC": "South Carolina", "ND": "North Dakota", "SD": "South Dakota", "NH": "New Hampshire", "NJ": "New Jersey",
     "NM": "New Mexico", "NY": "New York", "WV": "West Virginia", "RI": "Rhode Island", "DC": "Washington"}
-PARKED = re.compile(r"domain (is |may be )?for sale|buy this domain|parked (free|domain)|this domain|slot gacor|situs (?:slot|judi)|togel", re.I)
+PARKED = re.compile(r"domain (is |may be )?for sale|buy this domain|parked (free|domain)|this domain|location\.href=.{1,2}/lander|account (?:has been )?suspended|slot gacor|situs (?:slot|judi)|togel", re.I)
 
 
 FILLER = {"service", "services", "company", "group", "enterprises", "solutions", "systems", "contractors", "contracting", "associates"}
@@ -63,7 +63,7 @@ def _practice(low: str, name: str) -> bool:
 
 
 def _words(name: str) -> list[str]:
-    ws = [w for w in _key(tidy(name.split("(")[0])).lower().split() if w not in ("&", "and", "of", "the")]
+    ws = [w for w in _key(tidy(name.split("(")[0])).lower().split() if w not in ("&", "and", "of", "the", "lc")]
     while len(ws) > 2 and ws[-1] in FILLER:
         ws.pop()
     return ws
@@ -164,7 +164,7 @@ def check(http, url: str, name: str, city: str | None, state: str | None, zip5: 
 
 def _same_trade(low: str, name: str, category: str | None) -> bool:
     """The page is about the company's kind of business. A site can pass to someone else in the same building."""
-    said = {w[:4] for w in re.findall(r"[a-z]{4,}", (category or "").lower())} - {w[:4] for w in "offices other general service services contractors shops stores and except all with including products related".split()}
+    said = {w[:4] for w in re.findall(r"[a-z]{4,}", (category or "").lower())} - {w[:4] for w in "offices other general service services contractors shops stores and except all with including products related conditioning".split()}  # "conditioning" would match "terms and conditions"
     return any(f" {w} " in low for w in set(_flat(name).split()) & TRADE) or any(f" {w}" in low for w in said)
 
 
@@ -200,19 +200,46 @@ def from_map(http, listed: list, name: str, city: str | None, state: str | None,
         home, status = _home(http, p.url)
         if status != 200:
             continue
+        html, core = http.get(home, timeout=10)[1], "".join(_core(_words(name)))
+        # "Digitrace Machine Works" is on the map as "Digitrace Limited": the address carries the name, and the page is about the same trade
+        near = p.zip == zip5 and len(core) >= 6 and core in at.netloc.replace("-", "") and _same_trade(_flat(_visible(html)), name, category)
+        if (to := http.landed(home)) and (domain_of(to) in SHARED_HOSTS or DIRECTORIES.search(domain_of(to))):
+            continue
         for url in dict.fromkeys((home, home + p.url.split(at.netloc, 1)[1].lstrip("/"))):
-            why = check(http, url, name, city, state, zip5, strict=not p.same)
+            why = check(http, url, name, city, state, zip5, strict=not (p.same or near))
             if why:
                 return home, why
-        if p.same and zip5:
-            html = http.get(home, timeout=10)[1]
+        if (p.same or near) and zip5:
             if PARKED.search(html[:5000]):
                 continue
             contact = pages(html, home, r"\b(contact|location|find us|office)", 2)
-            if _same_trade(_flat(_visible(html)), name, category) and any(f" {zip5} " in _flat(_visible(h)) for h in (html, *(http.get(u, timeout=10)[1] for u in contact))):
+            if p.same and _same_trade(_flat(_visible(html)), name, category) and any(f" {zip5} " in _flat(_visible(h)) for h in (html, *(http.get(u, timeout=10)[1] for u in contact))):
                 return home, f"shows the ZIP code {zip5}, and Overture Maps lists it under this name"
             if p.zip == zip5 and (_named(low := _flat(_visible(html)), name) or any(f" {b} " in low for _, b in people(name))):
                 return home, f"names the company, and Overture Maps lists this site at its ZIP code {zip5}"
+    return None
+
+
+def afterlife(http, listed: list, name: str, state: str | None, zip5: str | None, category: str | None) -> dict | None:
+    """What became of the address the map gives for this company: it opens another company's website, which is how many sales show, or it is
+    up for sale or switched off, and the company may have closed."""
+    for p in listed:
+        if not zip5 or p.zip != zip5:
+            continue
+        home, status = _home(http, p.url)
+        if status != 200:
+            continue
+        html, to = http.get(home, timeout=10)[1], http.landed(home)
+        if PARKED.search(html[:5000]):
+            if p.same:
+                return {"gone": home}
+        elif to and domain_of(to) not in SHARED_HOSTS and not DIRECTORIES.search(domain_of(to)):
+            low, title = _flat(_visible(html)), re.search(r"(?is)<title[^>]*>(.*?)</title>", html)
+            own = [w.rstrip("s") for w in _words(name) if len(w) >= 5 and w not in TRADE | COMMON | FILLER]
+            if any(w in (domain_of(to) + _flat(title[1] if title else "")).lower() for w in own) and _same_trade(low, name, category):  # it changed its own name a little: Millers Plumbing, MillerWorks
+                return {"own": f"https://{urlparse(to).netloc}/", "why": f"is where {domain_of(home)} leads, which Overture Maps lists for this company at its ZIP code {zip5}"}
+            if not _named(low, name) and (_same_trade(low, name, category) or p.same and state and re.search(rf" (?:{state.lower()}|{STATE.get(state, '-').lower()}) ", low)):
+                return {"from": domain_of(home), "to": to, "title": " ".join(unescape(title[1]).split())[:120] if title else ""}
     return None
 
 
@@ -260,26 +287,31 @@ def run(levi, rows: list, search: bool = False) -> dict:
     mapped = places.prepare(levi, rows)
 
     def key(r):  # someone looked for without the map is worth looking for again with it
-        return levi.db.key("no website found", r["name"], r["city"], r["state"], search, *["map"] * ((r["state"] or "").upper() in mapped))
+        return levi.db.key("no website found", 2, r["name"], r["city"], r["state"], search, *["map"] * ((r["state"] or "").upper() in mapped))
     rows = [r for r in rows if not levi.db.cache_get(key(r), 30)]
     missed, before = [], levi.http.reached()
-    out = {"asked": len(rows), "found": []}
+    out = {"asked": len(rows), "found": [], "gone": []}
 
     def one(r):
         zip5 = (json.loads(r["profile"] or "{}").get("directory") or {}).get("zip")
         st = (r["state"] or "").upper()
         listed = places.lookup(levi.s.home, r["name"], r["city"], st, zip5) if st in mapped else ()
-        return r, find(levi.http, r["name"], r["city"], r["state"], zip5, levi.s.serpapi_key if search else None, listed, r["category"])
+        hit = find(levi.http, r["name"], r["city"], r["state"], zip5, levi.s.serpapi_key if search else None, listed, r["category"])
+        after = None if hit else afterlife(levi.http, listed, r["name"], st, zip5, r["category"])
+        return (r, (after["own"], after["why"]), None) if after and "own" in after else (r, hit, after)
     with ThreadPoolExecutor(16) as pool:  # different sites, so nobody is asked faster than once a second
         jobs = [pool.submit(one, r) for r in rows]
         try:
             for n, j in enumerate(jobs, 1):
-                r, hit = j.result()
+                r, hit, after = j.result()
                 if hit:
                     levi.db.upsert_company({"name": r["name"], "website": hit[0], "profile": {"site_proof": hit[1]}})
                     out["found"].append({"id": r["id"], "name": r["name"], "url": hit[0], "why": hit[1]})
                 else:
                     missed.append(r)
+                    if after:
+                        levi.db.upsert_company({"name": r["name"], "profile": {"old_site": after}})
+                        out["gone"] += [{"id": r["id"], "name": r["name"], "url": after["gone"]}] if "gone" in after else []
                 if n % 25 == 0:
                     levi.log(f"{n} of {len(rows)} looked up, {len(out['found'])} websites found")
         except Cancelled:
