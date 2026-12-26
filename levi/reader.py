@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import unescape
 
 from . import collectors as C
-from . import sites
+from . import plans, sites
 from .db import SHARED_HOSTS, core_name, domain_of
 from .http import Cancelled
 
@@ -105,7 +105,7 @@ def facts(pages: list[tuple[str, str]], company: str = "") -> list[dict]:
             if m := GROUP.search(p):
                 name = next(g for g in m.groups() if g).strip(" .,")
                 own = re.sub(r"[^a-z0-9]", "", name.lower()) in re.sub(r"[^a-z0-9]", "", domain_of(url) or "")  # its trading name
-                if not own and (m[1] or m[2] or MONEY.search(name) or "acquired by" in m[0].lower()) and len(name) > 3 and not FIRST.search(p) and not GOVERNMENT.search(p) and not re.search(r"\b(?:List|Network|Association|Alliance|Program|Chamber|Dealers?)\b", name) and not (company and _own(company) & _own(name)) and not re.search(r"\b(?:not|never|isn.t)\b", p[:m.start()][-30:], re.I):
+                if not own and (m[1] or m[2] or MONEY.search(name) or "acquired by" in m[0].lower()) and len(name) > 3 and not FIRST.search(p) and not GOVERNMENT.search(p) and not re.search(r"\b(?:List|Network|Association|Alliance|Program|Chamber|Dealers?)\b", name) and not (company and _own(company) & _own(name)) and not re.search(r"\b(?:not|never|isn.t)\b", p[:m.start()][-30:], re.I) and "dealers" not in p[m.end():m.end() + 15]:
                     keep("group", "May belong to " + name, name, p, m, url)
             if m := OWNER_LINE.search(p):
                 if not (company and _own(company) & _own(m[1])) and re.sub(r"[^a-z0-9]", "", m[1].lower()) not in re.sub(r"[^a-z0-9]", "", domain_of(url) or ""):
@@ -218,7 +218,7 @@ def run(levi, rows: list, search: bool = False) -> dict:
 
 def call_list(levi, thesis: str | None = None, everything: list[dict] | None = None) -> list[dict]:
     """Who to call first: read websites only, without those passed on, sold, owned, off limits or already in the CRM.
-    Those that may have been sold come last, so that a person looks before calling."""
+    Those whose staff plan stopped, and then those that may have been sold, come last, so that a person looks before calling."""
     from . import search
     rows = search.rows(levi) if everything is None else everything
     hit = [r for r in rows if r["site"] and r["website"] and (r["status"] in ("new", "watching")) and not (r["sold"] or r["in_crm"] or r["owned"] or r["no_contact"])
@@ -228,7 +228,7 @@ def call_list(levi, thesis: str | None = None, everything: list[dict] | None = N
         return d if d not in SHARED_HOSTS else None
     shut = {site(r) for r in rows if r["sold"] or r["owned"] or r["no_contact"] or r["in_crm"] or r["status"] not in ("new", "watching")} - {None}
     hit = [r for r in hit if site(r) not in shut]  # the same company under a second name
-    hit = sorted(hit, key=lambda r: (r["maybe_sold"], -r["site"]["points"], -(r["fit"] if r["fit"] is not None else r["alpha"]), r["name"]))
+    hit = sorted(hit, key=lambda r: (r["maybe_sold"], bool(r["look"]), -r["site"]["points"], -(r["fit"] if r["fit"] is not None else r["alpha"]), r["name"]))
     one: dict = {}
     for r in hit:
         one.setdefault(site(r) or r["id"], []).append(r)
@@ -250,6 +250,8 @@ def calls_text(rows: list[dict]) -> str:
         L.append(f"{n}. {r['name']} ({', '.join(x for x in (r['city'], r['state']) if x) or 'place unknown'}) {r['site']['phone'] or ''}  {r['site']['points']} points, alpha {r['alpha']}")
         if r["maybe_sold"]:
             L.append(f"     POSSIBLY SOLD to {r['sale_buyer']}: look before you call. {r['sale_url'] or ''}")
+        if r["look"]:
+            L.append(f"     Look first: {r['look']}. {plans.PAGE}")
         if r["also"]:
             L.append(f"     Same website: {', '.join(r['also'])}")
         L += [f"     {f['text']}: \"{f['quote']}\" {f['url']}" for f in r["site"]["facts"]]
@@ -264,7 +266,7 @@ def calls_csv(rows: list[dict]) -> str:
                 "estimate confidence", "what its website says", "pages"])
     for n, r in enumerate(rows, 1):
         facts, s = r["site"]["facts"], r["site"]
-        check = f"Possibly sold to {r['sale_buyer']}: {r['sale_url'] or ''}" if r["maybe_sold"] else r["warning"] or ""
+        check = f"Possibly sold to {r['sale_buyer']}: {r['sale_url'] or ''}" if r["maybe_sold"] else r["look"] or r["warning"] or ""
         w.writerow([_cell(x) for x in (n, r["name"], r["city"], r["state"], s["phone"], r["website"], check, s["points"], r["alpha"], r["status"], r["rev_low"], r["rev_high"],
                     r["rev_confidence"], "; ".join(f["text"] for f in facts), " ".join(dict.fromkeys(f["url"] for f in facts)))])
     return buf.getvalue()

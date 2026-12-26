@@ -33,6 +33,7 @@
   levi user add <email> --role admin  accounts for the web app (also: list, reset, off, on)
   levi register dental TX             multi-location groups from the US health-provider register (free, no AI)
   levi directory --load               download the US company directory, about 700,000 firms (free, once)
+  levi directory --plans              add newer head counts from staff plan filings (free, about 460 MB, once a year)
   levi directory hvac --state TX --min-people 30 --max-people 150 [--add "hvac texas"]
   levi sites --thesis "hvac texas"    find the missing websites (free, no AI)
   levi hubspot                        read HubSpot's companies, add the ones in your pipeline (HUBSPOT_TOKEN)
@@ -512,12 +513,17 @@ def cmd_register(a):
 
 def cmd_directory(a):
     from . import directory as DR
+    from . import plans
     levi = _levi(a)
     try:
         if a.load is not None:
             print(f"{DR.load(levi, a.load or None)['firms']:,} companies are ready to search.")
             known = DR.match(levi)
+            plans.attach(levi)
             print(f"{len(known)} you already track got their payroll record." if known else "None of the companies you track is in it under the same name and state.")
+            return
+        if a.plans:
+            print(plans.to_text(plans.load(levi), plans.attach(levi)))
             return
         codes = []
         if a.industry:
@@ -529,6 +535,7 @@ def cmd_directory(a):
         f = DR.clean({"naics": "|".join(codes), "state": a.state, "name": a.name, "city": a.city, "min_jobs": a.min_people, "max_jobs": a.max_people,
                       "min_revenue": a.min_revenue, "max_revenue": a.max_revenue, "franchise": "none" if a.no_franchise else None})
         r = DR.search(levi.s.home, f, a.sort, 1, a.top)
+        plans.add_to(levi.s.home, r["rows"])
         print(DR.to_text(r, DR.sizes(levi.s.home, f)))
         if a.add:
             got = DR.add(levi, [x["id"] for x in r["rows"]], a.add)
@@ -758,7 +765,7 @@ def main(argv=None):
     add("backup", cmd_backup, (["file"], {}))
     add("register", cmd_register, (["sector"], {}), (["state"], {}), (["--least"], {"type": int, "default": 2}),
         (["--top"], {"type": int, "default": 200}), (["--thesis"], {}))
-    add("directory", cmd_directory, (["industry"], {"nargs": "?"}), (["--load"], {"nargs": "?", "const": "", "metavar": "FILE"}), (["--state"], {}),
+    add("directory", cmd_directory, (["industry"], {"nargs": "?"}), (["--load"], {"nargs": "?", "const": "", "metavar": "FILE"}), (["--plans"], {"action": "store_true"}), (["--state"], {}),
         (["--city"], {}), (["--name"], {}), (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--min-revenue"], {"type": float}),
         (["--max-revenue"], {"type": float}), (["--no-franchise"], {"action": "store_true"}), (["--sort"], {"choices": ["revenue", "jobs", "payroll", "name"], "default": "revenue"}),
         (["--top"], {"type": int, "default": 25}), (["--add"], {"metavar": "THESIS"}))

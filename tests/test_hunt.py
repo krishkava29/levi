@@ -138,6 +138,11 @@ class OwnerFixes(TO.OwnerCase):
         self.assertEqual(look("Family-owned", '<a href="https://careers.bigvets.com/jobs">Jobs</a>'), [("Big Vets", True)])
         self.assertEqual(look("Family-owned", "Elm Inc. and our parent company Arco Holdco, Inc. (“Arco”, and together, “we”)"), [("Arco Holdco, Inc", False)])
         self.assertEqual(look("Family-owned", 'This policy says how Oak Veterinary Partners, LLC ("OVP," "we," or "us") uses data'), [("Oak Veterinary Partners, LLC", False)])
+        self.assertEqual(look("Elm is proud to be part of AIR Control Concepts, a leading network"), [("AIR Control Concepts", False)])
+        self.assertEqual(look("Part of the Exigent Works network of companies."), [("Exigent Works", False)])
+        for harmless in ("We're proud to be part of The Good Contractors List (TGCL)", "We're proud to be part of the WaterCare family of dealers", "proud to be part of the Olathe community",
+                         "proud to be a part of the Austin Chamber of Commerce", "proud to be part of the Elm Animal family"):
+            self.assertEqual(look(harmless), [], harmless)
         self.assertEqual(look("Family-owned", "Elm Hospital, a PRQ Pets Company, (“we,” “us,” or “our”) respects you"), [("PRQ Pets Company", False)])
         for own in ("Plumbing Corp (“we,” “us”)", "a Delaware Corporation (“we”, “us”)", 'Elm Animal Hospital, Inc. ("we," "us")', 'Privacy Policy Elm Vets ("we," "us")', 'the Company ("we", "us")', "HubSpot (when you submit a form, so we can reply)", "Health Insurance (we pay 80%)"):
             self.assertEqual(look("Family-owned", own), [], own)

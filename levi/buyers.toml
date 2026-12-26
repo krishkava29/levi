@@ -323,3 +323,17 @@ note = "it supports practices, so a dentist may still own this one"
 name = "Dental Associates Group"
 domain = "dag.dental"
 signs = ["dag.dental"]
+
+[[buyer]]
+name = "Strikepoint Group Holdings"
+brands = ["https://strikepointgroupholdings.com/brands/"]
+
+[[buyer]]
+name = "Atlantic Squared"
+brands = ["https://www.atlanticsquared.com/our-brands/"]
+
+[[buyer]]
+name = "AIR Control Concepts"
+backing = "Blackstone"
+domain = "aircontrolconcepts.com"
+press = ["https://www.aircontrolconcepts.com/news"]

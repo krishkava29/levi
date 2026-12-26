@@ -3,12 +3,14 @@ import csv
 import io
 import threading
 import unittest
+import zipfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
 from levi import directory as D
 from levi import http as H
-from levi import jobs, sites
+from levi import jobs, outreach, reader, sites
+from levi import plans as PL
 from levi.http import Cancelled
 from tests.test_app import ServerCase
 from tests.test_features import Case
@@ -47,6 +49,114 @@ class DirectoryCase(Case):
 
     def find(self, **q):
         return {r["name"] + "/" + r["state"]: r for r in D.search(self.tmp, D.clean(q))["rows"]}
+
+
+class PlanTests(DirectoryCase):
+    """Newer head counts from staff plan filings: small made-up files in the Department of Labor's format."""
+
+    def file(self, form, year, plans):
+        name, dba, city, state, zip5, ein, kind, one, end, start, last, period = PL.FORMS[form]
+        p = self.tmp / f"{form}_{year}.zip"
+        cols = [name, dba, city, state, zip5, ein, kind, end, start, last, period, "SF_ADMIN_SIGNED_NAME"]
+        f = io.StringIO()
+        w = csv.writer(f)
+        w.writerow(cols)
+        for x in plans:
+            x = {"dba": "", "city": "AUSTIN", "state": "TX", "zip": "787021234", "kind": one, "people": 40, "start": 0, "last": "0", "year": year} | x
+            w.writerow([x["name"], x["dba"], x["city"], x["state"], x["zip"], x["ein"], x["kind"], x["people"], x["start"], x["last"], f"{x['year']}-12-31", "PAT SIGNER"])
+        with zipfile.ZipFile(p, "w") as z:
+            z.writestr(f"{form.lower()}.csv", f.getvalue())
+            z.writestr("layout.txt", "x")
+        return p, form, year == PL.THEN
+
+    def plans(self, then, now, large=()):
+        return PL.build(self.tmp, [self.file("F_5500_SF", 2020, then), self.file("F_5500_SF", 2025, now), self.file("F_5500", 2025, large)])
+
+    def look(self, name, state="TX", zip5="78701", city="Austin"):
+        c = PL._open(self.tmp)
+        try:
+            return PL.look(c, name, state, zip5, city)
+        finally:
+            c.close()
+
+    def test_then_and_now(self):
+        a = self.plans([{"name": "BRIGHT AIR, L.L.C.", "ein": "111111111"}],
+                       [{"name": "BRIGHT AIR LLC", "ein": "111111111", "people": 70}, {"name": "BRIGHT AIR LLC", "ein": "111111111", "people": 90, "year": 2023}],
+                       [{"name": "BRIGHT AIR LLC", "ein": "111111111", "people": 105}, {"name": "UNION FUND", "ein": "999999999", "kind": "1"}])
+        self.assertEqual((a["firms"], a["newest"]), (1, 2025))
+        p = self.look("Bright Air LLC")
+        self.assertEqual((p["then"], p["now"], p["now_year"], p["status"], p["as"]), (40, 105, 2025, "filed", None))  # its largest plan of the newest year
+        self.assertIsNone(PL.note(p))
+        self.assertIn("105 people in its staff plan in 2025, 40 in 2020", PL.words(p))
+        self.assertIsNone(self.look("Bright Air LLC", "OK"))
+        self.assertIsNone(self.look("Bright Air LLC", zip5="75201", city="Dallas"))
+        self.assertIsNone(self.look("Bright Air LLC", zip5=None, city=None))
+        self.assertNotIn(b"PAT SIGNER", PL.path(self.tmp).read_bytes())
+
+    def test_a_plan_that_stopped_is_a_reason_to_look_and_nothing_more(self):
+        f = "111111111 222222222 333333333 444444444 555555555".split()
+        self.plans([{"name": "GONE AIR INC", "ein": f[0]}, {"name": "TINY AIR INC", "ein": f[1], "people": 3}, {"name": "NEW HANDS LLC", "ein": f[2]},
+                    {"name": "RENAMED INC", "ein": f[3]}, {"name": "MOVED CO", "ein": f[4]}],
+                   [{"name": "NEW HANDS HOLDCO INC", "dba": "NEW HANDS", "ein": "666666666"}, {"name": "OTHER BRAND INC", "ein": f[3]},
+                    {"name": "MOVED CO", "ein": "777777777", "city": "EL PASO", "zip": "79901"}])
+        gone = self.look("Gone Air Inc")
+        self.assertEqual((gone["status"], gone["then"], gone["then_year"], gone["now"]), ("ended", 40, 2020, None))
+        self.assertIn("often follows a sale, and also a closure", PL.note(gone))
+        self.assertIsNone(self.look("Tiny Air Inc"))
+        self.assertEqual(self.look("New Hands LLC")["status"], "new")
+        self.assertEqual((self.look("Renamed Inc")["status"], self.look("Renamed Inc")["as"]), ("filed", "OTHER BRAND INC"))
+        self.assertIsNone(self.look("Moved Co"))
+
+    def test_a_last_filing_ends_the_plan(self):
+        self.plans([{"name": "GONE AIR INC", "ein": "111111111"}], [{"name": "GONE AIR INC", "ein": "111111111", "people": 0, "start": 38, "last": "1"}])
+        p = self.look("Gone Air Inc")
+        self.assertEqual((p["status"], p["then"], p["then_year"]), ("ended", 38, 2025))
+        self.assertIn("for the last time for 2025", PL.note(p))
+
+    def test_it_widens_the_estimate_and_moves_the_call(self):
+        self.load()
+        self.plans([{"name": "BRIGHT AIR LLC", "ein": "111111111"}, {"name": "OLD NAME LLC DBA CLEAR PIPES", "ein": "222222222", "city": "DALLAS", "zip": "75201"}],
+                   [{"name": "BRIGHT AIR LLC", "ein": "111111111", "people": 60}])
+        rows = [r for r in D.search(self.tmp, D.clean({"state": "TX"}))["rows"] if r["name"] in ("Bright Air", "Clear Pipes")]
+        D.add(self.levi, [r["id"] for r in rows], "hvac")
+        fin = lambda n: self.levi.db.latest_signals(self.levi.db.company(n)["id"])["_financials"]["methods"][0]  # noqa: E731
+        one = next(r for r in rows if r["name"] == "Bright Air")
+        self.assertEqual((fin("Bright Air")["low"], fin("Bright Air")["high"]), (one["low"], one["high"] * 1.5))
+        self.assertIn("40 people in 2020 and 60 in 2025", fin("Bright Air")["note"])
+        for n in ("Bright Air", "Clear Pipes"):
+            cid = self.levi.db.upsert_company({"name": n, "website": f"https://{n.lower().replace(' ', '')}.test/"})
+            self.levi.db.snap(cid, "_site", None, raw={"facts": [], "phone": None})
+        calls = reader.call_list(self.levi)
+        self.assertEqual([r["name"] for r in calls], ["Bright Air", "Clear Pipes"])
+        self.assertEqual((calls[1]["warning"], calls[1]["sold"], calls[1]["maybe_sold"]), ("Look first", False, False))
+        self.assertIn("Look first: Its staff plan (40 people) was filed for 2020 and no longer by 2024", reader.calls_text(calls))
+        self.assertIn("filed for 2020 and no longer by 2024", reader.calls_csv(calls))
+        self.assertIn("filed for 2020 and no longer by 2024", " ".join(outreach.hooks(self.levi, calls[1]["id"])["read_first"]))
+
+    def test_download_picks_the_two_newest_years(self):
+        got = []
+        self.levi.http.get = lambda *a, **k: (200, " ".join(f'href="x/F_5500_SF_{y}_Latest.zip"' for y in (2022, 2024, 2025, 2025)))
+
+        def save(url, dest, log=None):
+            got.append(url)
+            form, year = dest.stem.rsplit("_", 1)
+            self.file(form, int(year), [{"name": "BRIGHT AIR LLC", "ein": "111111111"}])
+        self.levi.http.save = save
+        self.assertEqual(PL.load(self.levi)["firms"], 1)
+        self.assertEqual([u.split("Files/")[1][:4] for u in got], ["2020", "2020", "2024", "2024", "2025", "2025"])
+        self.assertEqual(list(self.tmp.glob("*.zip")), [])
+        self.levi.http.get = lambda *a, **k: (503, "")
+        with self.assertRaises(RuntimeError):
+            PL.load(self.levi)
+
+    def test_a_file_that_is_something_else(self):
+        p = self.tmp / "x.zip"
+        with zipfile.ZipFile(p, "w") as z:
+            z.writestr("a.csv", "a,b\n1,2\n")
+        with self.assertRaises(ValueError):
+            PL.build(self.tmp, [(p, "F_5500_SF", False)])
+        self.assertIsNone(PL.about(self.tmp))
+        self.assertEqual(PL.attach(self.levi), {"matched": [], "ended": []})
 
 
 class LoadTests(DirectoryCase):

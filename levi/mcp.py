@@ -18,7 +18,7 @@ from . import digest as D
 from . import directory as DR
 from . import fill as F
 from . import outreach as O
-from . import geo, reader, search, taste
+from . import geo, plans, reader, search, taste
 from . import hunt as HU
 from . import owner as OW
 from .auth import may
@@ -52,7 +52,7 @@ PROMPTS = {
                      "Give me a short list with people, estimated revenue ranges and what is not known. Say that directory numbers are from 2020-21. "
                      "Ask before you add any company. If I agree to a whole search, use levi_find_targets."),
     "check_sales": ("Check who was already sold", "Search the web for past sales of the companies at the top of the call list", [("thesis", "The search to check")],
-                    "Take the first ten companies of levi_call_list for the thesis {thesis}. For each, search the web for whether it was acquired or belongs to a larger group, "
+                    "Take the first ten companies of levi_call_list for the thesis {thesis}, and every one marked 'Look first': their staff plan stopped, which often follows a sale. For each, search the web for whether it was acquired or belongs to a larger group, "
                     "taking care not to mix it up with a company of the same name elsewhere. Report each result with levi_report_sale, with the exact quote and page, or an empty "
                     "list when you found nothing. Then tell me who is still worth calling and which ones to look at myself. Finding nothing does not mean independent."),
     "research": ("Research a company", "Look up what Levi is missing, with a source for every fact", [("company", "Name of a tracked company")],
@@ -192,7 +192,9 @@ def _tools(levi, api, user, background: bool):
         f = DR.clean({"naics": codes[0]["code"] if codes else "", "state": a.get("state"), "name": a.get("name"),
                       "min_jobs": a.get("min_people"), "max_jobs": a.get("max_people")})
         said = f"Industry: {codes[0]['title']} ({codes[0]['code']})\n" if codes else ""
-        return said + DR.to_text(DR.search(levi.s.home, f, per_page=a.get("limit", 10)), DR.sizes(levi.s.home, f))
+        r = DR.search(levi.s.home, f, per_page=a.get("limit", 10))
+        plans.add_to(levi.s.home, r["rows"])
+        return said + DR.to_text(r, DR.sizes(levi.s.home, f))
 
     lines = {"type": "array", "items": {"type": "string"}, "maxItems": 12}
     fact = {"type": "object", "required": ["field", "value", "url", "quote"], "additionalProperties": False, "properties": {
@@ -228,7 +230,7 @@ def _tools(levi, api, user, background: bool):
                         TH | {"days": {"type": "integer", "minimum": 1, "maximum": 365}}, [],
                         lambda a: D.to_md(D.build(levi, thesis(a), a.get("days", 7))), "read"),
         "levi_directory": ("Search the US company directory", "Search about 700,000 US companies by industry, state, people and name (not only tracked ones). Headcount and payroll are "
-                           "from 2020-21 loan records and revenue is an estimate: always say so. Some have since closed or been sold.",
+                           "from 2020-21 loan records and revenue is an estimate: always say so. Some lines add a newer count of people in the staff plan. Some have since closed or been sold.",
                            {"industry": {"type": "string"}, "state": {"type": "string"}, "name": {"type": "string"}, "min_people": {"type": "integer"},
                             "max_people": {"type": "integer"}} | LIM, [], market, "read"),
         "levi_hooks": ("Reasons to get in touch", "Sourced reasons to contact a founder now, and anything to read first.", CO, ["company"],

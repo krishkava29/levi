@@ -14,7 +14,7 @@ import traceback
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import crm, directory, mail, reader
+from . import crm, directory, mail, plans, reader
 from . import fill as F
 from . import hubspot, hunt
 from . import owner as OW
@@ -87,7 +87,13 @@ def _register(levi, p):
 def _directory(levi, p):
     r = directory.load(levi)
     known = directory.match(levi)
+    plans.attach(levi)
     return f"{r['firms']:,} companies are ready to search." + (f" {len(known)} you already track got their payroll record: {', '.join(known[:10])}." if known else "")
+
+
+def _plans(levi, p):
+    a = plans.load(levi)
+    return plans.to_text(a, plans.attach(levi))
 
 
 def _hunt(levi, p):
@@ -152,6 +158,7 @@ KINDS = {
     "memo": ("Write a screening memo", True, "analyst", _memo, {"company": "id!"}),
     "register": ("Search the health-care register", False, "analyst", _register, {"sector": "text!", "state": "text!", "least": 1000, "top": 1000, "thesis": "text"}),
     "directory": ("Load the US company directory", False, "analyst", _directory, {}),
+    "plans": ("Load newer head counts", False, "analyst", _plans, {}),
     "hunt": ("Find who to call", False, "analyst", _hunt, {"industry": "text!", "state": "text!", "city": "text", "only": "text", "min_revenue": 10**10, "max_revenue": 10**10,
              "min_people": 10**6, "max_people": 10**6, "top": hunt.MOST, "thesis": "text", "franchisees": "flag"}),
     "sites": ("Find missing websites", False, "analyst", _sites, {"company": "id", "thesis": "text", "top": 2000, "search": "flag"}),

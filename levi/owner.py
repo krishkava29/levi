@@ -247,10 +247,11 @@ def homepage(http, d: str) -> str:
     return ""
 
 
-PARENT = re.compile(r"(?:our parent company,?|(?:collectively|is|are) owned (?:and operated )?by) (?:the )?((?:[A-Z][\w&.'’-]*,? ?){1,6})")
+PARENT = re.compile(r"(?:our parent company,?|(?:collectively|is|are) owned (?:and operated )?by|proud to be (?:a )?part of|"
+                    r"\b[Pp]art of (?=(?:the )?(?:[A-Z][\w&.'’-]* ){1,6}(?:family|network|group|portfolio) of (?:companies|brands|businesses)))(?: )?(?:the )?((?:[A-Z][\w&.'’-]*,? ?){1,6})")
 RUNS = re.compile(r"((?:[A-Z][\w&.'’-]*|of|and|&)(?:,? (?:[A-Z][\w&.'’-]*|of|and|&)){0,7}),? \((?:[^()]{0,60}[ ,“\"])?[“\"']?(?:we|us|our)\b(?= ?(?:[,)“”\"'’]|and\b|or\b))[^()]{0,80}\)")
 HEADING = re.compile(r"^.*\b(?:Policy|Conditions|Terms|Introduction|Notice|Overview|Statement|Use)\b(?: and\b)?|^(?:and|of) ")
-NOT_AN_OWNER = re.compile(r"hubspot|google|facebook|meta|cloudflare|strategic america|website|^(?:(?:our|the|you|and|this|a) )*(?:our|you|company|corporation|corp|states|user|client|customer)$|^\W*$", re.I)
+NOT_AN_OWNER = re.compile(r"hubspot|google|facebook|meta|cloudflare|strategic america|website|chamber|association|communit|dealer|league|\blist\b|^(?:(?:our|the|you|and|this|a) )*(?:our|you|company|corporation|corp|states|user|client|customer)$|^\W*$", re.I)
 
 
 def small_print(http, row, d: str, page: str, lists: list[dict]) -> list[dict]:
@@ -259,6 +260,7 @@ def small_print(http, row, d: str, page: str, lists: list[dict]) -> list[dict]:
     home = f"https://{d}/"
     more = sites.pages(page, home, r"\b(privacy|terms|legal)\b", 2) + sites.pages(page, home, r"\b(careers?|jobs|employment)\b", 1)
     unknown = []
+    head = re.sub(r"[^a-z0-9]", "", page[:re.search(r"<body\b|$", page[:200_000], re.I).start()][:3000].lower()) if "<body" in page.lower() else ""  # its title: the name it trades under
     for url in dict.fromkeys([home, *more]):
         html = page if url == home else http.get(url)[1]
         if not html:
@@ -280,7 +282,7 @@ def small_print(http, row, d: str, page: str, lists: list[dict]) -> list[dict]:
                 name = HEADING.sub("", m[1]).strip(" ,.")
                 mine = re.sub(r"[^a-z0-9]", "", (row["name"] + d).lower())
                 ws = [w for w in words(name) if w not in LEGAL and w not in TRADE | COMMON and len(w) > 2 and w not in ("and", "of", "corp", "company", "corporation", "united", "states")]
-                if ws and not NOT_AN_OWNER.search(name) and not any(w in mine for w in ws) and "".join(words(name)) not in re.sub(r"[^a-z0-9]", "", page[:3000].lower()):
+                if ws and not NOT_AN_OWNER.search(name) and not re.search(r"dealers|communit|\barea\b|\bteam\b", text[m.end():m.end() + 20]) and not any(w in mine for w in ws) and "".join(words(name)) not in head:
                     unknown.append(_evidence("own words", {"name": name}, url, f"its own website says: \"{text[max(0, m.start() - 60):m.end() + 20].strip()}\"", False))
     return unknown[:1]
 

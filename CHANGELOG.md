@@ -7,9 +7,14 @@ Made after a real search, "HVAC in Texas, $5M to $20M", whose results were check
 - **The whole search in one step**: `levi hunt hvac --state TX --min-revenue 5e6 --max-revenue 20e6`, or **Find who to call** on the Directory
   page. It takes the companies from the directory, finds and reads their websites, looks for past sales and ranks who to call. Free, no AI.
   The middle of the revenue estimate must be in your range, and names that clearly show another trade (plumbers, when you asked for HVAC) are left out.
-- **More past sales found**: 47 more buyers, now also in roofing, paving, car repair, dental, veterinary and manufacturing, among them Service Logic, Modigent, PremiStar, CoolSys and Fidelity Building Services Group.
+- **More past sales found**: 50 more buyers, now also in roofing, paving, car repair, dental, veterinary and manufacturing, among them Service Logic, Modigent, PremiStar, CoolSys and Fidelity Building Services Group.
   Levi now also reads "A ... Group Company" on a company's own homepage and accepts a town that its own homepage names. In that search it found
   8 companies already sold, where 1.5 found 1.
+- **Newer head counts.** `levi directory --plans` loads the yearly staff plan filings of the Department of Labor, free and without AI. About a third of the
+  companies in twelve test searches got a count from 2024 or 2025, and their revenue range takes the change into account.
+- **"Look first"** marks a company whose staff plan stopped being filed, which often follows a sale. 19 of 23 companies known to be sold show it, against
+  100 of 574 others. Of eight newly marked ones looked up by hand, five had been sold. It is a hint, never a verdict.
+- **"Proud to be part of ..."** and "part of the ... network of companies" on a company's own site now flag a possible owner.
 - **Old web addresses are followed.** When a company's address now opens another company's website, Levi flags a possible sale, with the link, or a
   sale when the new owner is a known buyer. A company that only changed its own name keeps its new address. Addresses that are for sale or
   switched off are listed, because those companies may have closed.

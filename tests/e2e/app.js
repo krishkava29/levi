@@ -76,6 +76,21 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
       await p.keyboard.press("Control+k"); await p.keyboard.type("dark"); await p.waitForSelector("#found [aria-selected=true]:has-text('dark')"); await p.keyboard.press("Enter"); assert.equal(await p.evaluate(() => document.documentElement.style.colorScheme), "dark"); await p.reload(); await p.waitForSelector("#detail h2");
       assert.equal(await p.evaluate(() => document.documentElement.style.colorScheme), "dark"); await p.click("button.who"); await p.click(".seg >> text=System"); await p.keyboard.press("Escape"); await p.click("#detail [aria-label=Close]");
     });
+    await step("newer head counts from staff plans", async () => {
+      execFileSync("python3", ["-c", `import csv,io,sys,zipfile
+sys.path.insert(0,${JSON.stringify(root)})
+from pathlib import Path
+from levi import plans as P
+home=Path(${JSON.stringify(home)}); files=[]
+for year,rows in ((2020,[("ZZ HEATING A LLC","111111111",30),("ZZ HEATING L LLC","222222222",41)]),(2025,[("ZZ HEATING A LLC","111111111",55)])):
+    c=P.FORMS["F_5500_SF"]; f=io.StringIO(); w=csv.writer(f); w.writerow([x for i,x in enumerate(c) if i!=7])
+    for n,e,k in rows: w.writerow([n,"","WACO","TX","76701",e,"1",k,k,"0",f"{year}-12-31"])
+    p=home/f"p{year}.zip"
+    with zipfile.ZipFile(p,"w") as z: z.writestr("a.csv",f.getvalue())
+    files.append((p,"F_5500_SF",year==2020))
+P.build(home,files)`]);
+      await p.click("nav >> text=Directory"); await p.waitForSelector("tr:has-text('ZZ Heating a') :text('55 in 2025')"); await p.waitForSelector("tr:has-text('ZZ Heating L') :text('plan ended by 2024')"); await p.waitForSelector("text=people in its staff plan"); await shot(p, "plans"); await p.click("nav >> text=Targets");
+    });
     await step("start the whole search from the directory", async () => {
       await p.click("nav >> text=Directory"); await p.waitForSelector("button:has-text('Find who to call')"); assert.ok(await p.isDisabled("button:has-text('Find who to call')"));
       await p.fill("#trade", "hvac"); await p.waitForSelector(".suggest button"); await p.keyboard.press("Enter"); await rows(p, 12, 12); await p.fill(".filters label:has-text('State') input", "TX"); await p.keyboard.press("Tab");

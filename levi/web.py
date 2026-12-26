@@ -26,7 +26,7 @@ from . import analysis as A
 from . import digest as D
 from . import outreach as O
 from . import owner as OW
-from . import crm, directory, geo, hubspot, mail, mcp, reader, register, sites, taste
+from . import crm, directory, geo, hubspot, mail, mcp, plans, reader, register, sites, taste
 from .auth import ROLES, Auth, AuthError, may
 from .db import STATUSES, slugify
 from .intel import KINDS
@@ -117,7 +117,7 @@ class Api:
                     "sale": sale and {"verdict": sale["verdict"], "label": OW.LABEL[sale["verdict"]], "evidence": sale["evidence"],
                                       "claim": sale.get("claim"), "checked": sale["checked"], "ts": sale["ts"]},
                     "about": {k: prof.get(k) for k in ("pe_angle", "red_flags", "buzz", "growth_evidence")},
-                    "register": prof.get("register"), "directory": prof.get("directory"), "site_proof": prof.get("site_proof"), "sources": enr.get("sources") or prof.get("sources") or prof.get("evidence") or []}
+                    "register": prof.get("register"), "directory": prof.get("directory"), "plan": prof.get("plan"), "look": plans.note(prof.get("plan")), "site_proof": prof.get("site_proof"), "sources": enr.get("sources") or prof.get("sources") or prof.get("evidence") or []}
 
     def directory(self, q, user):
         """The market you describe, from the directory on this server. {"loaded": null} when there is none yet."""
@@ -130,8 +130,9 @@ class Api:
         for x in r["rows"]:
             c = ours.get(slugify(f"{x['name']} ({x['city']}, {x['state']})")) or ours.get(slugify(x["name"]))
             x["tracked"] = c["id"] if c and c["state"] in (None, x["state"]) else None
+        plans.add_to(home, r["rows"])
         names = [directory.industry(c) for c in f.get("naics", [])]
-        return r | directory.sizes(home, f) | {"loaded": about, "industries": [{"code": c, "title": n["title"]} for c, n in zip(f.get("naics", []), names) if n]}
+        return r | {"plans": plans.about(home)} | directory.sizes(home, f) | {"loaded": about, "industries": [{"code": c, "title": n["title"]} for c, n in zip(f.get("naics", []), names) if n]}
 
     def industries(self, q, user):
         return {"industries": directory.industries(q.get("q") or ""), "meant": directory.understand(q.get("q") or "")}

@@ -96,8 +96,8 @@ docker compose start levi
 
 Try a restore once before you need one.
 
-The company directory (`directory.db`, about 130 MB) is not in the backups, because Levi can download it again. Loading it needs
-about 1 GB of free disk for a while.
+The company directory (`directory.db`, about 130 MB) and the staff plan filings (`plans.db`, about 260 MB) are not in the
+backups, because Levi can download them again. Loading them needs about 1 GB and 1.5 GB of free disk for a while.
 
 ## Upgrades
 

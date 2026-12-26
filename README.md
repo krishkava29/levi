@@ -70,6 +70,12 @@ list of pandemic payroll loans over $150,000 (about 450 MB, once) and turns it i
 their industry, place, headcount and payroll. What to know before you rely on it:
 
 - It is from 2020-21. Some companies have since closed or been sold, and firms that took no such loan are missing.
+- **Newer head counts**: `levi directory --plans`, or "Add newer head counts" on that page, adds the yearly staff plan filings (Form 5500) from the
+  [Department of Labor](https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets): about 460 MB to
+  download, 260 MB on disk, no AI. In twelve test searches it gave about a third of the companies a count from 2024 or 2025. It counts plan members,
+  not always everybody, so the revenue range gets wider towards the new size instead of jumping to it.
+- **A plan that stopped** marks a company "Look first" and moves it down the call list. In those searches this was so for 19 of 23 companies known
+  to be sold, and for 100 of 574 others. Of eight newly marked ones looked up by hand, five had been sold. It is a hint, never proof: plans also end when a company closes or changes its plan.
 - Revenue is estimated from payroll and what Census says that industry takes in per payroll dollar. Against 197 listed
   companies with $5M to $100M in revenue, the true figure was inside Levi's range for 70%. The width of the range was set on
   these same companies, so expect somewhat worse on private firms (`tools/check_revenue.py` repeats the check).
@@ -84,7 +90,7 @@ Places data: [Overture Maps Foundation](https://docs.overturemaps.org/attributio
 transformed to the Overture schema) and others.
 
 **Already sold?** Many companies still call themselves family-owned after a sale. `levi owner` checks the brand lists and
-press releases of 64 buyers (`levi/buyers.toml`: home services, vets, dentists, roofing, body shops, some paving, car repair and manufacturing), then the company's homepage, then does one AI search
+press releases of 67 buyers (`levi/buyers.toml`: home services, vets, dentists, roofing, body shops, some paving, car repair and manufacturing), then the company's homepage, then does one AI search
 whose quote it verifies on the page. Every flag comes with its link, and a shown sale overrides a "family-owned" claim.
 A name match alone is marked "possible" and changes no score. "No sale found" never means independent. Add buyers in
 `~/.levi/buyers.toml`; undo a wrong flag with `levi owner "<Company>" --not-sold "<reason>"`. `levi run` and `levi watch`
