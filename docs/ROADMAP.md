@@ -54,6 +54,10 @@ partner in front of a great founder-owned business earlier, with better informat
 - **Levi inside Claude, ChatGPT and Codex** ([MCP.md](MCP.md)), and research by the assistant itself, checked word for word by Levi.
 - **Websites from open map data** (Overture Maps).
 
+## Shipped in v1.6
+
+- **The whole search in one step** (`levi hunt`), more buyers and fewer false alarms in the past-sale check, and past sales reported by an assistant and proven by Levi.
+
 **Where the paid products are ahead** (Grata, Sourcescrub, Inven), and code alone will not close it: a licensed, current database of
 millions of companies with contacts (Levi's directory is from 2020-21 and has none), contact people, and security audits. Levi finds companies per thesis
 instead, and shows the evidence behind every number.

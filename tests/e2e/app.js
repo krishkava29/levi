@@ -76,6 +76,29 @@ const SHOTS = process.env.SHOTS, PW = "correct horse 42 staple";
       await p.keyboard.press("Control+k"); await p.keyboard.type("dark"); await p.waitForSelector("#found [aria-selected=true]:has-text('dark')"); await p.keyboard.press("Enter"); assert.equal(await p.evaluate(() => document.documentElement.style.colorScheme), "dark"); await p.reload(); await p.waitForSelector("#detail h2");
       assert.equal(await p.evaluate(() => document.documentElement.style.colorScheme), "dark"); await p.click("button.who"); await p.click(".seg >> text=System"); await p.keyboard.press("Escape"); await p.click("#detail [aria-label=Close]");
     });
+    await step("newer head counts from staff plans", async () => {
+      execFileSync("python3", ["-c", `import csv,io,sys,zipfile
+sys.path.insert(0,${JSON.stringify(root)})
+from pathlib import Path
+from levi import plans as P
+home=Path(${JSON.stringify(home)}); files=[]
+for year,rows in ((2020,[("ZZ HEATING A LLC","111111111",30),("ZZ HEATING L LLC","222222222",41)]),(2025,[("ZZ HEATING A LLC","111111111",55)])):
+    c=P.FORMS["F_5500_SF"]; f=io.StringIO(); w=csv.writer(f); w.writerow([x for i,x in enumerate(c) if i!=7])
+    for n,e,k in rows: w.writerow([n,"","WACO","TX","76701",e,"1",k,k,"0",f"{year}-12-31","2545550142"])
+    p=home/f"p{year}.zip"
+    with zipfile.ZipFile(p,"w") as z: z.writestr("a.csv",f.getvalue())
+    files.append((p,"F_5500_SF",year==2020))
+P.build(home,files)`]);
+      await p.click("nav >> text=Directory"); await p.waitForSelector("tr:has-text('ZZ Heating a') :text('55 in 2025')"); await p.waitForSelector("tr:has-text('ZZ Heating L') :text('plan ended by 2024')"); await p.waitForSelector("text=people in its staff plan"); await shot(p, "plans"); await p.click("nav >> text=Targets");
+    });
+    await step("start the whole search from the directory", async () => {
+      await p.click("nav >> text=Directory"); await p.waitForSelector("button:has-text('Find who to call')"); assert.ok(await p.isDisabled("button:has-text('Find who to call')"));
+      await p.fill("#trade", "hvac"); await p.waitForSelector(".suggest button"); await p.keyboard.press("Enter"); await rows(p, 12, 12); await p.fill(".filters label:has-text('State') input", "TX"); await p.keyboard.press("Tab");
+      await p.waitForSelector("button:has-text('Find who to call'):not([disabled])"); await p.fill("[aria-label='Revenue from, $M']", "1"); await p.keyboard.press("Tab"); await p.waitForFunction(() => location.href.includes("min_revenue=1000000")); await shot(p, "hunt-start");
+      let sent; await p.route("**/api/jobs/add", r => { sent = r.request().postDataJSON(); return r.fulfill({json: {id: 1}}); });  // the job itself would visit real websites
+      await p.click("button:has-text('Find who to call')"); await p.selectOption("dialog [name=only]", "hvac"); await p.fill("dialog [name=top]", "50"); await shot(p, "hunt"); await p.click("dialog button:has-text('Start')"); await p.waitForSelector("h2:has-text('Schedules')");
+      await p.unroute("**/api/jobs/add"); assert.equal(sent.kind, "hunt"); assert.deepEqual([sent.params.industry, sent.params.state, sent.params.top, sent.params.only, sent.params.min_revenue], ["238220", "TX", 50, "hvac", 1e6]); await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
+    });
     await step("tag several at once", async () => {
       await rows(p, 30, 100);
       for (const i of [1, 2, 3]) await p.check(`.board tbody tr:nth-child(${i}) input[type=checkbox]`);
@@ -103,9 +126,15 @@ l=Levi(Settings(), log=print)
 c=l.db.upsert_company({"name":"Waco Comfort","city":"Waco","state":"TX","category":"plumbing","website":"https://waco-comfort.example"})
 l.score_company(c)
 u="https://waco-comfort.example/about"
-l.db.snap(c,"_site",None,raw={"facts":[{"kind":"family","text":"Says it is family owned","value":"family owned","quote":"Family owned since 1978","url":u},{"kind":"since","text":"In business since 1978","value":1978,"quote":"Family owned since 1978","url":u}],"pages":[u],"phone":"(254) 555-0100","ts":time.time()},source="website")`;
+l.db.snap(c,"_site",None,raw={"facts":[{"kind":"family","text":"Says it is family owned","value":"family owned","quote":"Family owned since 1978","url":u},{"kind":"since","text":"In business since 1978","value":1978,"quote":"Family owned since 1978","url":u}],"pages":[u],"phone":"(254) 555-0100","ts":time.time()},source="website")
+m=l.db.upsert_company({"name":"Waco Maybe","city":"Waco","state":"TX","website":"https://waco-maybe.example"})
+l.db.snap(m,"_site",None,raw={"facts":[],"pages":[],"phone":"(254) 555-0101","ts":time.time()},source="website")
+l.db.snap(m,"_owner",None,raw={"verdict":"possible","evidence":[{"kind":"name only","buyer":"Big Buyer","backing":"","url":"https://buyer.example/deal","says":"x","sure":False}],"claim":None,"checked":{"buyers":1,"of":1},"ts":time.time()},source="owner")
+l.score_company(m)`;
       execFileSync("python", ["-c", add], {env, cwd: root});
       await p.click("nav >> text=Call list"); await p.waitForSelector("tr:has-text('Waco Comfort') >> text=(254) 555-0100"); await shot(p, "calls");
+      assert.equal(await p.getAttribute("tr:has-text('Waco Maybe') a.flag", "href"), "https://buyer.example/deal"); assert.match(await p.innerText(".board tbody tr:last-child"), /Waco Maybe/);
+      const [sheet] = await Promise.all([p.waitForEvent("download"), p.click("a:has-text('Download')")]); assert.match(fs.readFileSync(await sheet.path(), "utf8"), /Possibly sold to Big Buyer: https:\/\/buyer.example\/deal/);
       await p.click("tr:has-text('Waco Comfort') button:has-text('Write')"); assert.match(await p.inputValue("dialog [name=body]"), /in business since 1978/); await shot(p, "compose");
       await p.click("dialog button:has-text('I sent it')"); await said(p, "Waco Comfort is contacted"); await p.waitForSelector(".board tr:has-text('Waco Comfort')", {state: "detached"});
       await p.click("nav >> text=Outreach"); await p.waitForSelector("text=Waiting for an answer (1)"); await shot(p, "outreach");

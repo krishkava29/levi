@@ -28,6 +28,7 @@ KEEP_DAYS = 90
 WORTH = 5             # missing websites in a state before it is worth a few hundred MB
 NEEDS = 1_500_000_000
 CROWD = 5             # a site this many differently named places share belongs to a franchisor or a portal
+KEYS = 2              # raise when name_key changes, so that files on disk are brought up to date
 Place = namedtuple("Place", "url name zip same")  # same: listed under exactly this name
 
 
@@ -45,8 +46,8 @@ def fresh(home: Path, state: str) -> bool:
 
 
 def name_key(name: str) -> str:
-    from .sites import _flat
-    return _flat(_key(name)).replace(" ", "")
+    from .sites import _flat, tidy
+    return _flat(_key(tidy(name))).replace(" ", "")
 
 
 def _area(state: str) -> tuple[float, float, float, float]:
@@ -139,7 +140,7 @@ def load(levi, state: str) -> int:
             time.sleep(0.002)  # let the web app answer in between
         if not n:
             raise RuntimeError("the map data came back empty")
-        db.executescript(f"""CREATE INDEX by_key ON places (key); CREATE INDEX by_zip ON places (zip);
+        db.executescript(f"""PRAGMA user_version={KEYS}; CREATE INDEX by_key ON places (key); CREATE INDEX by_zip ON places (zip);
             CREATE TABLE crowded AS SELECT host FROM places GROUP BY host HAVING COUNT(DISTINCT key) >= {CROWD}; CREATE UNIQUE INDEX by_host ON crowded (host);""")
         db.commit()
         db.close()
@@ -149,6 +150,18 @@ def load(levi, state: str) -> int:
         new.unlink(missing_ok=True)
     levi.log(f"{n:,} places with a website in {state}. Data: Overture Maps Foundation")
     return n
+
+
+def _rekey(home: Path, state: str) -> None:
+    db = sqlite3.connect(path(home, state), timeout=60)
+    try:
+        if db.execute("PRAGMA user_version").fetchone()[0] < KEYS:
+            db.create_function("name_key", 1, name_key, deterministic=True)
+            db.execute("UPDATE places SET key = name_key(name) WHERE key <> name_key(name)")
+            db.execute(f"PRAGMA user_version={KEYS}")
+            db.commit()
+    finally:
+        db.close()
 
 
 def prepare(levi, rows: list) -> set:
@@ -162,13 +175,14 @@ def prepare(levi, rows: list) -> set:
             except (RuntimeError, OSError, LookupError, TypeError, sqlite3.Error) as e:  # websites can still be found the other ways
                 levi.log(f"No map data for {st}: {e}")
         if path(levi.s.home, st).exists() and os.environ.get("LEVI_MAPS", "").lower() != "off":
+            _rekey(levi.s.home, st)
             out.add(st)
     return out
 
 
 def lookup(home: Path, name: str, city: str | None, state: str, zip5: str | None, most: int = 4) -> list[Place]:
     """Places that may be this company, likeliest first."""
-    from .sites import _core, _words
+    from .sites import _core, _words, people
     key, core = name_key(name), "".join(_core(_words(name)))
     db = sqlite3.connect(f"{path(home, state).absolute().as_uri()}?mode=ro", uri=True, timeout=10)
     try:
@@ -176,6 +190,11 @@ def lookup(home: Path, name: str, city: str | None, state: str, zip5: str | None
         exact = db.execute(ask.format("key = ?"), (key,)).fetchall() if len(key) >= 3 else []
         # one ZIP code and the same first words: "Parobek Plumbing" is on the map as "Parobek Plumbing & Air"
         near = db.execute(ask.format("zip = ? AND key LIKE ?"), (zip5, core + "%")).fetchall() if zip5 and len(core) >= 4 else []
+        # "Kelm Acubar" is on the map as "Armor Acubar", but its address is still kelmacubar.com
+        near += db.execute(ask.format("zip = ? AND replace(host, '-', '') LIKE ?"), (zip5, f"%{core}%")).fetchall() if zip5 and len(core) >= 6 else []
+        for first, last in people(name) if zip5 else []:  # "Dr. Daniel Etheridge", "Etheridge Family Dentistry"
+            near += [p for p in db.execute(ask.format("zip = ? AND name LIKE ?"), (zip5, f"%{last}%"))
+                     if re.search(rf"\b{last}\b", p[0], re.I) and re.search(rf"\b(?:{first}|dr|dds|dmd|dvm|d\.d\.s|dent\w*|ortho\w*|smiles?|vet\w*|animal|oral|perio\w*|endo\w*)\b", p[0], re.I)]
     finally:
         db.close()
     exact.sort(key=lambda p: (p[2] != zip5, p[1] != (city or "").lower(), (p[2] or "")[:3] != (zip5 or "-")[:3]))

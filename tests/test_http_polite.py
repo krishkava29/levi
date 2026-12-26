@@ -54,6 +54,30 @@ class Robots(unittest.TestCase):
             self.assertTrue(h.allowed("https://web.archive.org/cdx/search/cdx?url=acme.com"))
 
 
+class StartTests(unittest.TestCase):
+    def test_the_first_requests_of_many_threads_all_go_out(self):
+        """The shared opener was visible before it was complete, so a run's first requests came back empty."""
+        import threading
+        import time
+        import urllib.request
+        from concurrent.futures import ThreadPoolExecutor
+        from levi import http as H
+        real, gate = urllib.request.OpenerDirector.add_handler, threading.Barrier(8)
+
+        def slow(self, h):
+            time.sleep(0.01)
+            real(self, h)
+
+        def ask(_):
+            gate.wait()
+            try:
+                return H._open(urllib.request.Request("http://127.0.0.1:9/"), timeout=1)
+            except H.Inside:
+                return "refused by the guard"
+        with mock.patch.object(H, "_opener", None), mock.patch.object(urllib.request.OpenerDirector, "add_handler", slow), ThreadPoolExecutor(8) as pool:
+            self.assertEqual(set(pool.map(ask, range(8))), {"refused by the guard"})
+
+
 class InsideTests(unittest.TestCase):
     """A colleague, or a page Levi reads, must not be able to point the server at the firm's own network."""
 

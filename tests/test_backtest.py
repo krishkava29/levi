@@ -223,6 +223,7 @@ class Collectors(unittest.TestCase):
             status = 200
             headers = {}
             def read(self, n=-1): return b'{"next": "https://serpapi.com/x?api_key=SECRET123"}'
+            def geturl(self): return "https://elsewhere.test/?api_key=SECRET123"
             def __enter__(self): return self
             def __exit__(self, *a): pass
         with mock.patch("levi.http._open", return_value=R()):
