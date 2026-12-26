@@ -554,7 +554,30 @@ def cmd_read(a):
 def cmd_calls(a):
     from . import reader
     levi = _levi(a)
-    print(reader.calls_text(reader.call_list(levi, _thesis(levi, a))[:a.limit]))
+    hits = reader.call_list(levi, _thesis(levi, a))
+    if a.csv:
+        Path(a.csv).write_text(reader.calls_csv(hits), newline="")
+        print(f"wrote {len(hits)} companies -> {a.csv}")
+        return
+    print(reader.calls_text(hits[:a.limit]))
+
+
+def cmd_hunt(a):
+    from . import hunt, reader
+    levi = _levi(a)
+    p = {k: getattr(a, k) for k in ("industry", "state", "city", "only", "min_revenue", "max_revenue", "min_people", "max_people", "top", "thesis", "franchisees")}
+    try:
+        if a.plan:
+            r = hunt.choose(levi, p)
+            print(f"{r['industry']}: {r['match']:,} companies match, {r['other_trade']} left out by name, {len(r['rows'])} would be added as '{r['thesis']}'. Nothing was saved.")
+            return
+        r = hunt.run(levi, p)
+    except (ValueError, RuntimeError, OSError) as e:
+        sys.exit(str(e))
+    print(hunt.to_text(r, a.limit))
+    if a.csv:
+        Path(a.csv).write_text(reader.calls_csv(r["calls"]), newline="")
+        print(f"wrote {len(r['calls'])} companies -> {a.csv}")
 
 
 def cmd_near(a):
@@ -742,7 +765,12 @@ def main(argv=None):
     SEARCH = (["--search"], {"action": "store_true", "help": "also spend one SerpAPI search on each company no guess found"})
     add("sites", cmd_sites, (["--thesis"], {}), (["--top"], {"type": int, "default": 200}), SEARCH)
     add("read", cmd_read, (["company"], {"nargs": "?"}), T, (["--top"], {"type": int, "default": 200}), SEARCH)
-    add("calls", cmd_calls, T, LIM)
+    add("calls", cmd_calls, T, LIM, (["--csv"], {"metavar": "FILE", "help": "write the whole list to a spreadsheet file"}))
+    add("hunt", cmd_hunt, (["industry"], {}), (["--state"], {"required": True}), (["--city"], {}), (["--min-revenue"], {"type": float}), (["--max-revenue"], {"type": float}),
+        (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--top"], {"type": int, "default": 200, "help": "at most 500"}), (["--thesis"], {}),
+        (["--only"], {"choices": ["hvac", "plumbing"], "help": "these share one industry code; leave out names that show the other"}),
+        (["--franchisees"], {"action": "store_true", "help": "keep franchisees"}), (["--plan"], {"action": "store_true", "help": "only count, save nothing"}),
+        (["--csv"], {"metavar": "FILE"}), LIM)
     add("near", cmd_near, CO, (["--miles"], {"type": float, "default": 50}), (["--industry"], {}), (["--bigger"], {"action": "store_true", "help": "larger ones too"}), LIM)
     add("own", cmd_own, CO, (["--off"], {"action": "store_true"}))
     add("taste", cmd_taste, (["turn"], {"nargs": "?", "choices": ["on", "off"]}))

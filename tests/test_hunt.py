@@ -1,0 +1,186 @@
+"""The whole search in one step, what a real search in Texas once got wrong, and sales an assistant reports. No network."""
+import csv
+import io
+import json
+from unittest import mock
+
+from levi import cli, hunt, mcp, reader
+from levi import directory as D
+from levi import owner as OW
+from tests import test_directory as TD
+from tests.test_directory import loan
+from tests.test_features import Case
+from tests.test_app import ServerCase
+from tests import test_owner as TO  # as a module, so its tests do not run twice
+
+LONG = "<p>We keep Texas homes comfortable all year round.</p>" * 12
+
+
+def web(pages):
+    return mock.Mock(get=lambda u, **k: (200, pages[u]) if u in pages else (404, ""), reached=lambda: 0, stop=None)
+
+
+class ReaderFixes(Case):
+    def facts(self, html, name="Bright Air"):
+        return {f["kind"]: f for f in reader.facts([("https://x.test/", f"<body>{html}</body>")], name)}
+
+    def test_the_regulators_phone_is_not_the_companys(self):
+        office = "<p>Regulated by the Texas Department of Licensing and Regulation</p><p>PO Box 12157, Austin, TX 78711</p><a href='tel:18008039202'>1-800-803-9202</a>"
+        self.assertEqual(reader.phone(f"<p>Call (903) 555-6531</p>{office}"), "(903) 555-6531")
+        self.assertIsNone(reader.phone(office))
+        own = "<a href='tel:5125556001'>512-555-6001</a><p>x</p><p>y</p><p>z</p><p>w</p><p>v</p>"
+        self.assertEqual(reader.phone(own + "<p>512-555-6001</p><p>Regulated by the Texas Department of Licensing</p>"), "(512) 555-6001", "its own number may stand beside the notice")
+        self.assertEqual(reader.phone("<a href='tel:8885550100'>a</a><a href='tel:2145550100'>b</a>"), "(214) 555-0100", "a local number before a free one")
+
+    def test_the_regulators_address_is_not_a_location(self):
+        f = self.facts("<p>1 Main St, Tyler, TX 75701</p><p>Texas Department of Licensing and Regulation</p><p>PO Box 12157, Austin, TX 78711</p>")
+        self.assertNotIn("locations", f)
+
+    def test_old_and_borrowed_numbers_are_not_facts(self):
+        for text, kind in (("By 1988 we had grown to 25 employees.", "team"), ("We are NATE certified; NATE has been in business since 1997.", "since")):
+            self.assertNotIn(kind, self.facts(f"<p>{text}</p>"), text)
+        self.assertEqual(self.facts("<p>Bright Air has been in business since 1984.</p>")["since"]["value"], 1984)
+
+    def test_a_group_named_in_the_footer(self):
+        f = self.facts("<p>© 2025 Bright Air | A Fidelity Building Services Group Company | Website</p>")
+        self.assertEqual(f["group"]["value"], "Fidelity Building Services Group")
+        self.assertNotIn("group", self.facts("<p>Bright Air | A Bright Air Group Company</p>"))
+
+
+class OwnerFixes(TO.OwnerCase):
+    def test_a_namesake_in_another_state_is_not_flagged(self):
+        self.pages["https://bigtrades.com/brand/dunns"] = "Dunn’s HVAC joined Big Trades Group in 2024. It serves Anniston, Alabama."
+        self.assertEqual(self.check(self.co("Dunns HVAC", city="Austin", state="TX"))["verdict"], "none")
+        self.assertEqual(self.check(self.co("Dunn's HVAC", city="Anniston", state="AL"))["verdict"], "sold")
+
+    def test_a_town_its_own_site_names_is_enough(self):
+        self.pages["https://news.com/r/1"] = "Big Trades Group has acquired Nick's Plumbing of League City, Texas."
+        self.pages["https://nicks.test/"] = "<p>Nick's Plumbing, Dickinson TX. Serving League City and Friendswood.</p>" + LONG
+        self.assertEqual(self.check(self.co("Nick's Plumbing", website="nicks.test", city="Dickinson", state="TX"))["verdict"], "sold")
+
+    def test_a_link_that_spells_the_name(self):
+        self.pages["https://bigtrades.com/brands"] += '<a href="https://infinitycontractors.com">x</a>'
+        got = self.check(self.co("Infinity Contractors International", city="Fort Worth", state="TX"))
+        self.assertEqual((got["verdict"], "spells this name" in got["evidence"][0]["says"]), ("possible", True))
+        self.assertEqual(self.check(self.co("Infinity Roofing", city="Waco", state="TX"))["verdict"], "none")
+
+    def test_its_own_footer_is_a_claim(self):
+        self.pages["https://lane.test/"] = "<p>James Lane | A Northwind Services Group Company | 2025</p>" + LONG
+        got = self.check(self.co("James Lane", website="lane.test"))
+        self.assertEqual((got["verdict"], got["evidence"][0]["buyer"]), ("possible", "Northwind Services Group"))
+        self.assertNotIn("Same name only", OW.lines(got)[0])
+
+    def test_possibly_sold_comes_last_with_its_link(self):
+        a, b = self.co("Dunns HVAC", website="dunns-tx.com"), self.co("Quiet Air", website="quiet.test")
+        for i, points in ((a, 3), (b, 0)):
+            self.db.snap(i, "_site", None, raw={"facts": [{"kind": "family", "text": "Says it is family owned", "value": "f", "quote": "=1+1", "url": "https://q.test"}][:points],
+                                                "pages": [], "phone": None}, source="website")
+        self.assertEqual(self.check(a)["verdict"], "possible")
+        got = reader.call_list(self.levi)
+        self.assertEqual([r["name"] for r in got], ["Quiet Air", "Dunns HVAC"])
+        self.assertEqual(got[1]["warning"], "Possibly sold")
+        self.assertIn("POSSIBLY SOLD to Big Trades Group", reader.calls_text(got))
+        rows = list(csv.DictReader(io.StringIO(reader.calls_csv(got))))
+        self.assertIn("https://bigtrades.com/brand/dunns", rows[1]["check first"])
+
+
+class ReportedSales(TO.OwnerCase):
+    def tool(self, name, **a):
+        r = mcp.Server(self.levi).handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": a}})["result"]
+        return r["content"][0]["text"], bool(r.get("isError"))
+
+    def test_only_a_proven_quote_marks_it_sold(self):
+        cid = self.co("Acme Cooling", website="acmecooling.test", city="Waco", state="TX")
+        self.pages["https://paper.com/a"] = "Royal House Partners has acquired Acme Cooling of Waco, Texas."
+        said, _ = self.tool("levi_report_sale", company="Acme Cooling", sales=[{"buyer": "Royal House Partners", "url": "https://paper.com/a", "quote": "Royal House Partners acquired Acme Cooling only last year"}])
+        self.assertIn("the quote is not on the page", said)
+        self.assertEqual(self.db.latest_signals(cid)["_owner"]["verdict"], "possible")
+        said, _ = self.tool("levi_report_sale", company="Acme Cooling", sales=[{"buyer": "Royal House Partners", "url": "https://paper.com/a", "quote": "Royal House Partners has acquired Acme Cooling of Waco, Texas."}])
+        self.assertIn("already sold", said)
+        self.assertEqual(self.check(cid)["verdict"], "sold", "a later free check keeps it")
+        self.assertIn("looked for a past sale", json.dumps(self.db.all("SELECT * FROM audit")))
+
+    def test_a_namesake_elsewhere_is_not_proof(self):
+        self.co("Mission Plumbing", city="San Antonio", state="TX")
+        self.pages["https://paper.com/m"] = "Big Trades Group has acquired Mission Plumbing of Kansas City, Missouri. " + "x " * 400 + " Offices in San Antonio."
+        said, _ = self.tool("levi_report_sale", company="Mission Plumbing", sales=[{"buyer": "Big Trades Group", "url": "https://paper.com/m", "quote": "Big Trades Group has acquired Mission Plumbing of Kansas City, Missouri."}])
+        self.assertIn("in another state", said)
+
+    def test_finding_nothing_is_recorded_but_never_called_independent(self):
+        cid = self.co("Acme Cooling")
+        said, _ = self.tool("levi_report_sale", company="Acme Cooling", sales=[])
+        self.assertIn("searched the web on", said)
+        self.assertIn("does not prove it is independent", said)
+        self.assertIn("searched the web on", OW.lines(self.check(cid))[-1])
+
+
+class HuntCase(TD.DirectoryCase):
+    LOANS = [loan("BRIGHT AIR LLC"), loan("CLEAR PIPES INC", 45, 520_000), loan("LONE STAR FIRE SPRINKLER", 45, 520_000), loan("SMITH AND SONS", 40, 510_000),
+             loan("TINY AIR", 9, 151_000), loan("HUGE AIR", 480, 9_000_000), loan("CHAIN AIR", 40, 500_000, FranchiseName="ONE HOUR"), loan("BRIGHT AIR LLC", 40, 500_000, state="OK", city="TULSA", zip5="74103")]
+
+    def setUp(self):
+        super().setUp()
+        D.build(self.tmp, self.sba(self.LOANS))
+        self.home = "<title>Bright Air</title><p>Bright Air, 1 Main St, Austin, TX 78701. Family owned and operated since 1978. (512) 555-0100</p>" + LONG
+
+    def params(self, **k):
+        return {"industry": "hvac", "state": "TX", "min_revenue": 5_000_000, "max_revenue": 20_000_000} | k
+
+
+class HuntTests(HuntCase):
+    def test_choose_uses_the_middle_the_trade_and_the_state(self):
+        r = hunt.choose(self.levi, self.params())
+        self.assertEqual({x["name"] for x in r["rows"]}, {"Bright Air", "Smith and Sons"})
+        self.assertEqual((r["other_trade"], r["thesis"]), (2, "hvac tx"))
+        for x in r["rows"]:
+            self.assertTrue(5e6 <= (x["low"] + x["high"]) / 2 <= 20e6)
+        self.assertEqual(len(hunt.choose(self.levi, self.params(industry="238220"))["rows"]), 4)
+        self.assertIn("Clear Pipes", {x["name"] for x in hunt.choose(self.levi, self.params(industry="plumbing"))["rows"]})
+        self.assertEqual(hunt.choose(self.levi, self.params(top=1))["more"], 1)
+        self.assertIn("Chain Air", {x["name"] for x in hunt.choose(self.levi, self.params(franchisees=True))["rows"]})
+        self.assertEqual(self.db.companies(), [])
+        for bad in ({"state": ""}, {"state": "XX"}, {"industry": "zzzz"}, {"only": "roofs"}):
+            with self.assertRaises(ValueError):
+                hunt.choose(self.levi, self.params(**bad))
+
+    def test_the_whole_search(self):
+        self.levi.http = web({"https://www.brightair.com/": self.home})
+        r = hunt.run(self.levi, self.params())
+        self.assertEqual((r["added"], [c["name"] for c in r["calls"]]), (2, ["Bright Air"]))
+        said = hunt.to_text(r)
+        for part in ("(512) 555-0100", "2020-21", "does not mean independent", "2 left out because their name shows another trade"):
+            self.assertIn(part, said)
+        again = hunt.run(self.levi, self.params())
+        self.assertEqual((again["added"], len(again["ids"])), (0, 2), "a second run adds nobody twice")
+        self.assertIn("No company matches", hunt.to_text(hunt.run(self.levi, self.params(min_revenue=9e8, max_revenue=9.1e8))))
+
+    def test_command_line_plan_and_spreadsheet(self):
+        out, levi = io.StringIO(), self.levi
+        levi.http = web({"https://www.brightair.com/": self.home})
+        with mock.patch.object(cli, "_levi", lambda a: levi), mock.patch("sys.stdout", out):
+            cli.main(["hunt", "hvac", "--state", "TX", "--min-revenue", "5e6", "--max-revenue", "2e7", "--plan"])
+            self.assertEqual(self.db.companies(), [])
+            cli.main(["hunt", "hvac", "--state", "TX", "--min-revenue", "5e6", "--max-revenue", "2e7", "--csv", str(self.tmp / "a.csv")])
+            cli.main(["calls", "--csv", str(self.tmp / "b.csv")])
+        self.assertIn("Nothing was saved", out.getvalue())
+        self.assertEqual((self.tmp / "a.csv").read_text(), (self.tmp / "b.csv").read_text())
+        self.assertIn("Bright Air", (self.tmp / "a.csv").read_text())
+
+
+class HuntWeb(ServerCase, HuntCase):
+    public = "https://levi.fund.test"
+
+    def test_as_a_job_and_as_a_download(self):
+        self.person("admin")
+        viewer, analyst = self.person("viewer"), self.person("analyst")
+        ask = {"kind": "hunt", "params": self.params()}
+        self.assertEqual(self.req("POST", "/api/jobs/add", ask, viewer)[0], 403)
+        self.assertEqual(self.req("POST", "/api/jobs/add", {"kind": "hunt", "params": {"industry": "hvac"}}, analyst)[0], 400)
+        self.assertEqual(self.req("POST", "/api/jobs/add", ask, analyst)[0], 200)
+        c = self.co("=Evil Air", website="https://evil.test")
+        self.db.snap(c, "_site", None, raw={"facts": [], "pages": [], "phone": None}, source="website")
+        code, body = self.req("GET", "/api/calls/export", cookie=viewer)[:2]
+        self.assertEqual(code, 200)
+        self.assertNotIn(",=Evil", body if isinstance(body, str) else str(body))
+
+

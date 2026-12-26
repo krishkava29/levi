@@ -39,6 +39,7 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 | Look up the missing facts that matter most | `levi fill --plan` to see the questions, then `levi fill --top 20` (about one LLM call per company) |
 | Search about 700,000 US companies by industry, state and size, free and without AI | `levi directory --load` once, then `levi directory hvac --state TX --min-people 30`, add `--add "hvac texas"` to track them |
 | Find missing websites, free | `levi sites --thesis "hvac texas"` |
+| Do the whole search in one step: right-sized companies, their websites, past sales, who to call. Free, without AI | `levi hunt hvac --state TX --min-revenue 5e6 --max-revenue 20e6` (add `--plan` to only count, `--csv calls.csv` for a spreadsheet) |
 | Read companies' own websites and get a ranked call list, free and without AI | `levi read --thesis "hvac texas"`, then `levi calls` |
 | Find smaller companies near one you own | `levi own "Anchor Heating & Air"`, then `levi near "Anchor Heating & Air" --miles 100` |
 | Tell Levi why you passed, and see what it learned | `levi status "Ziggi's Coffee" passed --why too_big`, then `levi taste` |

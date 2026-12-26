@@ -37,9 +37,11 @@ It has your role but never the AI tools.
 - "Prepare me for a call with Acme Heating."
 - "Research the five companies in Levi where it would help most."
 - "Find the missing websites for my Texas HVAC companies."
+- "Find who to call among Texas HVAC companies with $5M to $20M revenue." (`levi_find_targets`; agree on the size first, it adds them)
+- "Check whether the first ten on my call list were already sold."
 - "Read the hooks for Acme and save a draft email. I will send it."
 
-Assistants that show prompts also offer *The week in Levi*, *Find targets*, *Research a company* and *Prepare a call*.
+Assistants that show prompts also offer *The week in Levi*, *Find targets*, *Research a company*, *Check who was already sold* and *Prepare a call*.
 
 ## Research with your own assistant
 
@@ -53,6 +55,10 @@ Levi needs no AI key for this: your assistant searches the web and Levi checks i
 It never replaces a fact Levi has from another source, such as a filing. `levi_suggest_website` keeps an address only if the site names the
 company and its place, and `levi_save_memo` stores a memo the assistant wrote, signed with its name. A quote proves that a page says
 something, not that it is true: open the link before you rely on it.
+
+Past sales work the same way. The assistant searches the web and sends the buyer, the page and the exact words (`levi_report_sale`). Levi marks the
+company sold only when the page proves it: same website, or its town, and not a namesake in another state. Anything less is shown as possibly
+sold, for you to look at. An empty report is kept as "searched on this day, found nothing", which does not mean independent.
 
 ## What it cannot do
 

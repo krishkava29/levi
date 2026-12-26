@@ -20,10 +20,12 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 from . import prompts as P
+from . import reader
 from .db import LEGAL, SHARED_HOSTS, domain_of, slugify
 from .fill import NEGATED, _plain, _public
 from .http import html_to_text
 from .llm import BudgetExceeded, LLMError
+from .sites import COMMON, STATE
 
 LIST_DAYS = 30
 RETRY_DAYS = 60   # an AI search that found nothing is not paid for again before this
@@ -49,6 +51,8 @@ def phrase(name: str) -> str | None:
     ws = [w for w in words(name) if w not in LEGAL]
     first = next((i for i, w in enumerate(ws) if w in TRADE), len(ws))
     keep = ws[:first] if first >= 2 else ws[:2]
+    if set(keep) <= TRADE | COMMON | {"network", "group", "systems", "solutions"}:  # 'National Heating' is many companies: only the whole name will do
+        keep = ws if len(ws) > 2 else []
     if not keep or all(w in TRADE for w in keep) or sum(map(len, keep)) < 5:
         return None
     return f" {' '.join(keep)} "
@@ -137,13 +141,57 @@ def match(row, buyer: dict) -> tuple | None:
         return _evidence("brand list", buyer, buyer["links"][d], f"{buyer['name']} links to {d} on its own list of brands", True), None
     hits = [(label, link, page) for label, link, page in buyer["labels"] if named_in(ph, label)]
     if not hits:
-        return None
+        site = None if d else spelled(row["name"], ph, buyer["links"])
+        return (_evidence("name only", buyer, buyer["links"][site], f"{buyer['name']} lists {site}, which spells this name", False), f"https://{site}/") if site else None
     label, link, page = next((h for h in hits if h[1]), hits[0])
     return _evidence("name only", buyer, link or page, f"{buyer['name']} mentions the name: \"{label}\"", False), link
 
 
-def confirm(http, row, buyer: dict, ev: dict, link: str | None) -> dict:
-    """A shared name is not proof. The linked page must also carry the company's website, or its town and a deal."""
+def spelled(name: str, ph: str | None, links) -> str | None:
+    """infinitycontractors.com on a brand list, for a company whose own website Levi does not know."""
+    full, least = "".join(w for w in words(name) if w not in LEGAL), (ph or "").split()
+    for d in links if len(least) > 1 else ():
+        label = d.split(".")[0].replace("-", "")
+        if len(label) >= 9 and full.startswith(label) and label.startswith("".join(least[:2])):
+            return d
+    return None
+
+
+def around(name: str, text: str, span: int = 400) -> str:
+    """The text close to where the company is named. The rest of a press page is often about other deals."""
+    ws = (phrase(name) or "").split()
+    if not ws:
+        return ""
+    like = r"(?:\W+|\W+and\W+)".join("['’‘`]?".join(map(re.escape, w)) for w in ws)
+    return " … ".join(text[max(0, m.start() - span // 2):m.end() + span] for m in list(re.finditer(rf"\b{like}\b", text, re.I))[:20])
+
+
+def same_town(row, near: str, home: str = "") -> str | None:
+    """Its town is named next to it, or the town given there ('of League City, Texas') is one its own homepage names."""
+    if row["city"] and re.search(rf"\b{re.escape(row['city'])}\b", near, re.I):
+        return row["city"]
+    st = row["state"] or ""
+    if st in STATE and home:
+        text = html_to_text(home, 400_000)
+        for m in re.finditer(rf"\b(?:of|in|serving|from) ((?:[A-Z][a-z]+ ){{0,2}}[A-Z][a-z]+),? (?:{st}|{STATE[st]})\b", near):
+            if re.search(rf"\b{re.escape(m[1])}\b", text):
+                return m[1]
+    return None
+
+
+def elsewhere(row, text: str) -> bool:
+    """The page names other states and never this company's own: it is about a namesake."""
+    st = row["state"] or ""
+    if st not in STATE:
+        return False
+    def says(code):
+        return re.search(rf"\b{STATE[code]}\b", text, re.I) or re.search(rf", {code}\b", text)
+    return not says(st) and any(says(c) for c in STATE if c != st)
+
+
+def confirm(http, row, buyer: dict, ev: dict, link: str | None, home: str = "") -> dict | None:
+    """A shared name is not proof. The linked page must also carry the company's website, or its town and a deal.
+    None when the page is about a company of that name in another state."""
     if not link:
         return ev
     status, page = http.get(link, cache_days=LIST_DAYS * 6)
@@ -151,27 +199,41 @@ def confirm(http, row, buyer: dict, ev: dict, link: str | None) -> dict:
         return ev
     d, text = domain_of(row["website"]), html_to_text(page, 400_000)
     by_site = bool(d) and d not in SHARED_HOSTS and re.search(rf"(?<![\w.-])(?:www\.)?{re.escape(d)}(?![\w-])", page, re.I)
-    by_town = bool(row["city"]) and re.search(rf"\b{re.escape(row['city'])}\b", text, re.I)
+    near = around(row["name"], text)
+    by_town = same_town(row, near, home)
     if named_in(phrase(row["name"]), text) and named_in(f" {' '.join(words(buyer['name']))} ", text) and re.search(DEAL, text, re.I) and (by_site or by_town):
         return ev | {"kind": "announcement", "sure": True, "says": ev["says"].replace("mentions the name", "announced or lists it")
-                     + (f"; the page gives its website {d}" if by_site else f"; the page places it in {row['city']}")}
-    return ev
+                     + (f"; the page gives its website {d}" if by_site else f"; the page places it in {by_town}")}
+    return None if elsewhere(row, near) else ev
 
 
 # ---------------------------------------------------------------- 2. the company's own homepage
+def homepage(http, d: str) -> str:
+    for base in (f"https://{d}/", f"https://www.{d}/"):  # some answer under one of the two only
+        status, page = http.get(base)
+        if status == 200 and page:
+            return page
+        if status in (401, 403, 429, 999):
+            break
+    return ""
+
+
 def own_site(http, row, lists: list[dict]) -> tuple[list[dict], str | None]:
     """(evidence, its own claim to be independent). The claim is shown, never believed."""
     d = domain_of(row["website"])
     if not d or d in SHARED_HOSTS:
         return [], None
-    status, page = http.get(f"https://{d}/")
-    if status != 200:
+    page = homepage(http, d)
+    if not page:
         return [], None
     links, _ = parse(page, f"https://{d}/")
     found = [_evidence("own website", b, f"https://{d}/", f"its own homepage links to {b['name']} ({b['domain']})", True)
              for b in lists if b["domain"] and b["domain"] != d and any(x == b["domain"] or x.endswith("." + b["domain"]) for x in links)]
     text = html_to_text(page, 400_000)
     claim = SAYS_NO.search(text)
+    if not found and (f := next((f for f in reader.facts([(f"https://{d}/", page)], row["name"]) if f["kind"] == "group"), None)):
+        known = next((b for b in lists if named_in(f" {' '.join(words(b['name']))} ", f["value"])), {"name": f["value"]})
+        found = [_evidence("own words", known, f["url"], f"its own homepage says: \"{f['quote']}\"", "backing" in known or "domain" in known)]
     return found, " ".join(text[max(0, claim.start() - 60):claim.end() + 60].split()) if claim else None
 
 
@@ -196,12 +258,14 @@ def ai_search(levi, row) -> list[dict]:
     for s in sales if isinstance(sales, list) else []:
         if not isinstance(s, dict) or not str(s.get("buyer") or "").strip():
             continue
-        why = check_quote(levi.http, row, s)
-        url = str(s.get("url") or "")
-        ev = _evidence("page found by search", {"name": str(s["buyer"])[:120]}, url if _public(url) else "",
-                       f"\"{' '.join(str(s.get('quote') or '').split())}\"", not why)
-        found.append(ev | {"date": s.get("date"), "why": why})
+        found.append(_found(levi.http, row, s))
     return found
+
+
+def _found(http, row, s: dict) -> dict:
+    why, url = check_quote(http, row, s), str(s.get("url") or "")
+    return _evidence("page found by search", {"name": str(s["buyer"])[:120]}, url if _public(url) else "",
+                     f"\"{' '.join(str(s.get('quote') or '').split())}\"", not why) | {"date": s.get("date"), "why": why}
 
 
 def check_quote(http, row, s: dict) -> str:
@@ -230,9 +294,26 @@ def check_quote(http, row, s: dict) -> str:
     d = domain_of(row["website"])
     if d and (d in page.lower() or domain_of(url) == d):
         return ""
+    near = around(row["name"], text)
+    if elsewhere(row, near):
+        return "the page is about a company of that name in another state"
     if row["city"] and re.search(rf"\b{re.escape(row['city'])}\b", text, re.I):
         return ""
+    if d and d not in SHARED_HOSTS and same_town(row, near, homepage(http, d)):
+        return ""
     return "the page does not show it is this company rather than one with the same name"
+
+
+def submit(levi, cid: int, sales: list[dict], by: str) -> dict:
+    """What an assistant or a person found on the web. Each page must show the sale word for word, as for Levi's own search;
+    otherwise it is only something to look at. An empty list records that someone looked."""
+    row, old = levi.db.company(cid), levi.db.latest_signals(cid).get("_owner") or {}
+    kept = [e for e in old.get("evidence") or []]
+    for s in sales:
+        ev = _found(levi.http, row, s) | {"by": by}
+        kept = [e for e in kept if _key(e) != _key(ev)] + [ev]
+    checked = {"buyers": 0, "of": 0} | (old.get("checked") or {}) | {"searched": time.time(), "searched_by": by}
+    return {"name": row["name"]} | _store(levi, cid, kept, old.get("claim"), checked)
 
 
 # ---------------------------------------------------------------- verdicts
@@ -300,11 +381,15 @@ def run(levi, rows: list, ai: bool = True, again: bool = False, deep: bool = Tru
     comps = [levi.db.company(r["id"]) for r in rows]
 
     def free(row):
-        found = []
+        found, home = [], None
         for b in lists:
             hit = match(row, b)
-            if hit:
-                found.append(hit[0] if hit[0]["sure"] else confirm(levi.http, row, b, *hit))
+            if hit and not hit[0]["sure"]:
+                d = domain_of(row["website"])
+                home = home if home is not None else homepage(levi.http, d) if d and d not in SHARED_HOSTS else ""
+                hit = (confirm(levi.http, row, b, *hit, home),)
+            if hit and hit[0]:
+                found.append(hit[0])
         own, claim = own_site(levi.http, row, lists) if deep else ([], None)
         return found + own, claim
     with ThreadPoolExecutor(max_workers=8) as ex:
@@ -318,11 +403,11 @@ def run(levi, rows: list, ai: bool = True, again: bool = False, deep: bool = Tru
         kept = [e for e in old.get("evidence") or [] if e["kind"] == "page found by search"]
         if not deep:
             claim = old.get("claim")
-            kept += [e for e in old.get("evidence") or [] if e["kind"] == "own website"]
+            kept += [e for e in old.get("evidence") or [] if e["kind"] in ("own website", "own words")]
         if ai and not stopped and not any(e["sure"] for e in found) and (again or not asked or time.time() - asked > RETRY_DAYS * 86400):
             levi.log(f"  searching for a sale: {row['name']}")
             try:
-                kept, asked, failures = ai_search(levi, row), time.time(), 0
+                kept, asked, failures = [e for e in kept if e.get("by")] + ai_search(levi, row), time.time(), 0
             except BudgetExceeded as e:
                 stopped = str(e)
             except LLMError as e:
@@ -330,7 +415,7 @@ def run(levi, rows: list, ai: bool = True, again: bool = False, deep: bool = Tru
                 failures += 1
                 if failures == 3:
                     stopped = f"stopped after three failed calls in a row: {e}"
-        got = _store(levi, row["id"], found + kept, claim, checked | {"asked_ai": asked, "own_site": deep or (old.get("checked") or {}).get("own_site", False)})
+        got = _store(levi, row["id"], found + kept, claim, checked | {k: old["checked"][k] for k in ("searched", "searched_by") if (old.get("checked") or {}).get(k)} | {"asked_ai": asked, "own_site": deep or (old.get("checked") or {}).get("own_site", False)})
         out.append({"id": row["id"], "name": row["name"], "was": old.get("verdict")} | got)
     return {"companies": out, "silent": silent, "calls": levi.llm.calls - calls, "stopped": stopped, **checked}
 
@@ -340,14 +425,15 @@ def lines(o: dict) -> list[str]:
     L = []
     for e in o["evidence"]:
         L.append(f"- {e['buyer']}" + (f" (owned by {e['backing']})" if e.get("backing") else "") + (f", {e['date']}" if e.get("date") else "") +
-                 f": {e['says']}" + (f". Not proven: {e['why']}" if e.get("why") else "" if e["sure"] else ". Same name only: check it is this company")
+                 f": {e['says']}" + (f". Not proven: {e['why']}" if e.get("why") else "" if e["sure"] or e["kind"] == "own words" else ". Same name only: check it is this company")
                  + (f" {e['url']}" if e["url"] else ""))
     if o.get("claim"):
         L.append(f"- Its own website says: \"{o['claim']}\". That is a claim, not proof.")
     if o["verdict"] == "none":
         c = o["checked"]
-        L.append(f"- Looked at {c['buyers']} buyers' own pages" + (", its homepage" if c.get("own_site") else "")
-                 + (" and one AI web search" if c.get("asked_ai") else "") + ". This does not prove it is independent: ask the owner.")
+        L.append((f"- Looked at {c['buyers']} buyers' own pages" if c["buyers"] else "- Levi has not checked the buyers' pages yet") + (", its homepage" if c.get("own_site") else "")
+                 + (" and one AI web search" if c.get("asked_ai") else "")
+                 + (f", and {c['searched_by']} searched the web on {time.strftime('%Y-%m-%d', time.localtime(c['searched']))}" if c.get("searched") else "") + ". This does not prove it is independent: ask the owner.")
     return L
 
 

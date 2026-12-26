@@ -19,6 +19,7 @@ from . import directory as DR
 from . import fill as F
 from . import outreach as O
 from . import geo, reader, search, taste
+from . import hunt as HU
 from . import owner as OW
 from .auth import may
 from .db import STATUSES
@@ -49,7 +50,11 @@ PROMPTS = {
     "find_targets": ("Find targets", "Look for companies in a trade and a state", [("trade", "For example HVAC"), ("state", "For example TX")],
                      "Find acquisition targets in {trade} in {state}. Look at what is tracked already with levi_search, then at the market with levi_directory. "
                      "Give me a short list with people, estimated revenue ranges and what is not known. Say that directory numbers are from 2020-21. "
-                     "Ask before you add any company."),
+                     "Ask before you add any company. If I agree to a whole search, use levi_find_targets."),
+    "check_sales": ("Check who was already sold", "Search the web for past sales of the companies at the top of the call list", [("thesis", "The search to check")],
+                    "Take the first ten companies of levi_call_list for the thesis {thesis}. For each, search the web for whether it was acquired or belongs to a larger group, "
+                    "taking care not to mix it up with a company of the same name elsewhere. Report each result with levi_report_sale, with the exact quote and page, or an empty "
+                    "list when you found nothing. Then tell me who is still worth calling and which ones to look at myself. Finding nothing does not mean independent."),
     "research": ("Research a company", "Look up what Levi is missing, with a source for every fact", [("company", "Name of a tracked company")],
                  "Research {company} for Levi. Read levi_show and levi_research, search the web for what is missing, and send it with levi_submit_facts, each fact with "
                  "its page and an exact quote. Then tell me what was confirmed, what was not and why, and what it changes. Do not guess."),
@@ -125,6 +130,14 @@ def _tools(levi, api, user, background: bool):
     def submit(a):
         return F.submitted_md(api.submit_facts({"id": cid(a), "facts": a["facts"]}, user))
 
+    def sale(a):
+        r = api.report_sale({"id": cid(a), "sales": a["sales"]}, user)
+        return "\n".join([f"{r['name']}: {OW.LABEL[r['verdict']].lower()}", *OW.lines(r)])
+
+    def find(a):
+        p = {k: v for k, v in a.items() if v not in (None, "")}
+        return job("hunt", p) if background else HU.to_text(HU.run(levi, p), 15)
+
     def suggest(a):
         return api.suggest_website({"id": cid(a), "url": a["url"]}, user)
 
@@ -186,6 +199,10 @@ def _tools(levi, api, user, background: bool):
         "field": {"type": "string", "enum": [x.field for x in F.ASKS]}, "value": {"type": "string", "description": "A plain number, yes, or one of: " + ", ".join(F.OWNER)},
         "url": {"type": "string", "description": "The page that says it"}, "quote": {"type": "string", "description": "Copied word for word from the page, 5 to 40 words"},
         "as_of": {"type": "string", "description": "YYYY or YYYY-MM the fact is true for"}}}
+    deal = {"type": "object", "required": ["buyer", "url", "quote"], "additionalProperties": False, "properties": {
+        "buyer": {"type": "string"}, "url": {"type": "string", "description": "A page that says it, such as the press release"},
+        "quote": {"type": "string", "description": "Copied word for word; it must name the company and the buyer and say it was bought"},
+        "date": {"type": "string", "description": "YYYY or YYYY-MM"}}}
     started = {"type": "string", "enum": ["watch", "sites", "read", "owner"]}
     # name -> (title, description, input properties, required, function, kind: read | write | llm)
     tools = {
@@ -246,6 +263,16 @@ def _tools(levi, api, user, background: bool):
         "levi_submit_facts": ("Send facts you found", "Send researched facts about one company. Levi opens each page, looks for your exact quote, and scores only what it "
                               "confirms; the rest is kept apart with the reason. Ask levi_research for the questions first.",
                               CO | {"facts": {"type": "array", "items": fact, "minItems": 1, "maxItems": 10}}, ["company", "facts"], submit, "write"),
+        "levi_report_sale": ("Report a past sale", "After you searched the web for whether a company was already bought: send each sale with its page and exact quote. Levi opens "
+                             "the page and marks it sold only if it proves this company; otherwise it is flagged for a person. Send an empty list when you found nothing, so "
+                             "the user sees that someone looked.", CO | {"sales": {"type": "array", "items": deal, "maxItems": 5}}, ["company", "sales"], sale, "write"),
+        "levi_find_targets": ("Find who to call in a market", "In one step, for one US trade and state: take companies of the right size from the directory, track them, find and read their "
+                              "websites, look for past sales, and rank who to call. Free, no AI, takes minutes. It adds up to 'top' companies to the user's list, so agree on the size first. "
+                              "Headcounts are from 2020-21 and revenue is an estimate.",
+                              {"industry": {"type": "string", "description": "Such as hvac, plumbing, machine shops, or a NAICS code"}, "state": {"type": "string", "description": "Two letters"},
+                               "city": {"type": "string"}, "min_revenue": {"type": "integer", "description": "US dollars"}, "max_revenue": {"type": "integer", "description": "US dollars"},
+                               "min_people": {"type": "integer"}, "max_people": {"type": "integer"}, "top": {"type": "integer", "minimum": 1, "maximum": HU.MOST},
+                               "thesis": {"type": "string", "description": "A name for this search"}}, ["industry", "state"], find, "write"),
         "levi_suggest_website": ("Suggest a website", "Give the website of a company that has none. Levi keeps it only if the site names the company and its place.",
                                  CO | {"url": {"type": "string"}}, ["company", "url"], suggest, "write"),
         "levi_save_memo": ("Save a screening memo", "Save a one-page screening memo you wrote from levi_show. Be specific and sceptical, tie each claim to the evidence, and "
@@ -370,7 +397,7 @@ class Server:
             return _said(i, f"Something broke on the server. Give this code to whoever runs it: {ref}", True)
 
 
-OPEN = {"levi_submit_facts", "levi_suggest_website", "levi_collect", "levi_owner", "levi_read_site", "levi_fill",
+OPEN = {"levi_submit_facts", "levi_report_sale", "levi_find_targets", "levi_suggest_website", "levi_collect", "levi_owner", "levi_read_site", "levi_fill",
         "levi_enrich", "levi_start_job", "levi_start_ai_job"}  # these look at the web
 
 

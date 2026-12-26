@@ -2,7 +2,7 @@
 import unittest
 from unittest import mock
 
-from test_features import Case, REAL_READ_LISTS
+from tests.test_features import Case, REAL_READ_LISTS
 
 from levi import digest as D, mcp, outreach as O, owner as OW
 from levi.llm import LLMError

@@ -77,7 +77,7 @@ class Api:
             (g, "/api/tokens"): (self.tokens, "viewer"), (p, "/api/tokens/add"): (self.add_token, "viewer"),
             (p, "/api/tokens/delete"): (self.delete_token, "viewer"), (g, "/api/directory"): (self.directory, "viewer"),
             (g, "/api/directory/industries"): (self.industries, "viewer"), (p, "/api/directory/add"): (self.directory_add, "analyst"),
-            (g, "/api/calls"): (self.calls, "viewer"), (g, "/api/taste"): (self.taste, "viewer"), (p, "/api/taste"): (self.set_taste, "analyst"),
+            (g, "/api/calls"): (self.calls, "viewer"), (g, "/api/calls/export"): (self.calls_export, "viewer"), (g, "/api/taste"): (self.taste, "viewer"), (p, "/api/taste"): (self.set_taste, "analyst"),
             (g, "/api/near"): (self.near, "viewer"), (p, "/api/company/mark"): (self.mark, "analyst"),
             (g, "/api/outreach"): (self.outreach, "viewer"), (g, "/api/outreach/fill"): (self.fill_draft, "viewer"),
             (p, "/api/outreach/save"): (self.save_draft, "analyst"), (p, "/api/outreach/sent"): (self.mark_sent, "analyst"),
@@ -209,6 +209,17 @@ class Api:
         everything = search.rows(self.levi)
         hits = reader.call_list(self.levi, q.get("thesis") or None, everything)
         return {"rows": hits[:PAGE_SIZE], "total": len(hits), "read": sum(r["site"] is not None for r in everything), "tracked": len(everything)}
+
+    def calls_export(self, q, user):
+        hits = reader.call_list(self.levi, q.get("thesis") or None)
+        self.db.log_action(user, "exported the call list", q.get("thesis") or "", f"{len(hits)} companies")
+        return File(f"levi-calls-{time.strftime('%Y-%m-%d')}.csv", "text/csv", reader.calls_csv(hits))
+
+    def report_sale(self, b, user):
+        cid = self._cid(b)
+        r = OW.submit(self.levi, cid, b.get("sales") or [], user["name"])
+        self.db.log_action(user, "looked for a past sale of", r["name"], OW.LABEL[r["verdict"]])
+        return r
 
     def taste(self, q, user):
         return taste.summary(self.levi)

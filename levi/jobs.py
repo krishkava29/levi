@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import crm, directory, mail, reader
 from . import fill as F
-from . import hubspot
+from . import hubspot, hunt
 from . import owner as OW
 from . import register
 from . import sites
@@ -90,6 +90,10 @@ def _directory(levi, p):
     return f"{r['firms']:,} companies are ready to search." + (f" {len(known)} you already track got their payroll record: {', '.join(known[:10])}." if known else "")
 
 
+def _hunt(levi, p):
+    return hunt.to_text(hunt.run(levi, p))
+
+
 def _sites(levi, p):
     rows = [levi.db.company(r["id"]) for r in _target(levi, p | {"top": p.get("top", 200)})]
     return sites.to_text(sites.run(levi, rows, bool(p.get("search"))))
@@ -148,6 +152,8 @@ KINDS = {
     "memo": ("Write a screening memo", True, "analyst", _memo, {"company": "id!"}),
     "register": ("Search the health-care register", False, "analyst", _register, {"sector": "text!", "state": "text!", "least": 1000, "top": 1000, "thesis": "text"}),
     "directory": ("Load the US company directory", False, "analyst", _directory, {}),
+    "hunt": ("Find who to call", False, "analyst", _hunt, {"industry": "text!", "state": "text!", "city": "text", "only": "text", "min_revenue": 10**10, "max_revenue": 10**10,
+             "min_people": 10**6, "max_people": 10**6, "top": hunt.MOST, "thesis": "text", "franchisees": "flag"}),
     "sites": ("Find missing websites", False, "analyst", _sites, {"company": "id", "thesis": "text", "top": 2000, "search": "flag"}),
     "read": ("Read company websites", False, "analyst", _read, {"company": "id", "thesis": "text", "top": 2000, "search": "flag"}),
     "draft": ("Draft an email with AI", True, "analyst", _draft, {"company": "id!", "sender": "text"}),
@@ -248,7 +254,7 @@ class Jobs:
     def _show(self, r: dict) -> dict:
         p = json.loads(r["params"] or "{}")
         co = self.db.company(p["company"]) if p.get("company") else None
-        about = co["name"] if co else crm.NAMES.get(p.get("system")) or p.get("thesis") or (f"{p['sector']}, {p['state']}" if p.get("sector") else "") or (f"top {p['top']}" if p.get("top") else "")
+        about = co["name"] if co else crm.NAMES.get(p.get("system")) or p.get("thesis") or (f"{p['industry']}, {p['state']}" if p.get("industry") else "") or (f"{p['sector']}, {p['state']}" if p.get("sector") else "") or (f"top {p['top']}" if p.get("top") else "")
         if r["status"] == "running" and self._stop.is_set() and r["id"] == self._current:
             r["status"] = "stopping"
         return r | {"params": p, "label": KINDS[r["kind"]][0] if r["kind"] in KINDS else r["kind"], "about": about}

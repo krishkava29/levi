@@ -88,3 +88,60 @@ press = ["https://www.prnewswire.com/news/southern-home-services/"]
 name = "The Master Trades Group"
 domain = "mastertradesgroup.com"
 press = ["https://www.prnewswire.com/news/the-master-trades-group/"]
+
+# mostly commercial heating, cooling and refrigeration
+[[buyer]]
+name = "Fidelity Building Services Group"
+brands = ["https://fidelitybsg.com/locations/"]
+press = ["https://www.prnewswire.com/news/fidelity-building-services-group/"]
+
+[[buyer]]
+name = "Service Logic"
+brands = ["https://servicelogic.com/locations"]
+press = ["https://www.prnewswire.com/news/service-logic/"]
+
+[[buyer]]
+name = "Modigent"
+brands = ["https://modigent.com/companies"]
+
+[[buyer]]
+name = "PremiStar"
+brands = ["https://premistar.com/our-companies/"]
+
+[[buyer]]
+name = "CoolSys"
+brands = ["https://coolsys.com/our-companies"]
+
+[[buyer]]
+name = "Crete United"
+brands = ["https://creteunited.com/"]
+press = ["https://www.prnewswire.com/news/crete-united/"]
+
+[[buyer]]
+name = "Granite Comfort"
+brands = ["https://www.granitecomfort.com/current-partners/"]
+
+[[buyer]]
+name = "Royal House Partners"
+brands = ["https://royalhousepartners.com/"]
+
+# these publish no list that programs may read, so Levi reads only their press releases
+[[buyer]]
+name = "Apex Service Partners"
+domain = "apexservicepartners.com"
+press = ["https://www.prnewswire.com/news/apex-service-partners/"]
+
+[[buyer]]
+name = "Champions Group"
+domain = "championsgroupholdings.com"
+press = ["https://www.prnewswire.com/news/champions-group/"]
+
+[[buyer]]
+name = "Authority Brands"
+domain = "authoritybrands.com"
+press = ["https://www.prnewswire.com/news/authority-brands/"]
+
+[[buyer]]
+name = "Service Experts"
+domain = "serviceexperts.com"
+press = ["https://www.prnewswire.com/news/service-experts/"]

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.6.0
+
+Made after a real search, "HVAC in Texas, $5M to $20M", whose results were checked by hand.
+
+- **The whole search in one step**: `levi hunt hvac --state TX --min-revenue 5e6 --max-revenue 20e6`, or **Find who to call** on the Directory
+  page. It takes the companies from the directory, finds and reads their websites, looks for past sales and ranks who to call. Free, no AI.
+  The middle of the revenue estimate must be in your range, and names that clearly show another trade (plumbers, when you asked for HVAC) are left out.
+- **More past sales found**: twelve more buyers, among them Service Logic, Modigent, PremiStar, CoolSys and Fidelity Building Services Group.
+  Levi now also reads "A ... Group Company" on a company's own homepage and accepts a town that its own homepage names. In that search it found
+  8 companies already sold, where 1.5 found 1.
+- **Fewer false alarms**: a company of the same name in another state is no longer flagged.
+- **Possibly sold is shown** on the board and the call list, with its link, and those companies come last.
+- **Your assistant can look for past sales** (`levi_report_sale`, and the prompt "Check who was already sold"). A sale counts only when the
+  page proves it word for word; otherwise it is flagged for a person. "Looked and found nothing" is kept too, with who and when.
+- **Right phone numbers**: the number may stand in plain text, and the state regulator's phone and address are no longer taken for the company's.
+- **Fewer wrong facts**: headcounts from decades ago, founding years of other organisations and mailing addresses no longer count.
+- **Call list as a spreadsheet**: `levi calls --csv calls.csv`, or Download on the page.
+
 ## 1.5.0
 
 - **Your own assistant does the research.** Connected over MCP, Claude or ChatGPT asks Levi what is missing about a company, searches the web

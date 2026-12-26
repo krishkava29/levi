@@ -304,9 +304,9 @@ def _where(f: dict) -> tuple[str, list]:
         a.append(f["city"].replace("%", "").replace("_", "") + "%")
     for k, test in (("min_jobs", "jobs >= ?"), ("max_jobs", "jobs <= ?"), ("min_revenue", "high >= ?"), ("max_revenue", "low <= ?")):
         if k in f:
-            w.append(test)
+            w.append({"min_revenue": "(low + high) / 2.0 >= ?", "max_revenue": "(low + high) / 2.0 <= ?"}.get(k, test) if f.get("middle") else test)
             a.append(f[k])
-    if f.get("franchise"):
+    if f.get("franchise"):  # f["middle"]: the middle of the estimate must be inside, not just its edge
         w.append("franchise IS NOT NULL" if f["franchise"] == "only" else "franchise IS NULL")
     return " AND ".join(w), a
 
