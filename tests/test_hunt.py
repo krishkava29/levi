@@ -45,8 +45,15 @@ class ReaderFixes(Case):
         for text, kind in (("Mike has been married to the same wonderful lady since 1982.", "since"), ("Since 1985, Lennox has been at the forefront of heating.", "since"),
                            ("Mark started plumbing in 1982 with a small company.", "since"), ("He has been a resident here since 1972.", "since"), ("Stevie has been working under the Bright name since 2003.", "since"),
                            ("We have been in business for over 25 years and in 2010 expanded.", "since"), ("I've used them at two different locations.", "locations"),
-                           ("YMCA Membership plan", "plans"), ("By decade’s end: about 20 employees and a branded fleet.", "team")):
+                           ("YMCA Membership plan", "plans"), ("We are always looking for ways to serve you better.", "hiring"),
+                           ("I’m a fourth generation hereford breeder.", "generation"), ("We have taken our pets there since 1996.", "since"),
+                           ("Since 2007, he’s lectured internationally on implants.", "since"), ("Always kind since I started going there in 2015.", "since"),
+                           ("With an A+ rating from the Better Business Bureau since 1984, and happy customers.", "since"), ("Voted best of the valley since 2012.", "since"),
+                           ("Best Employer (1–100 employees) in the county.", "team"), ("Colorado Division of Insurance", "group"),
+                           ("I have been a part of the Packard family since grade school.", "group"), ("By decade’s end: about 20 employees and a branded fleet.", "team")):
             self.assertNotIn(kind, self.facts(f"<p>{text}</p>"), text)
+        self.assertEqual(self.facts("<p>I started this company in 1987.</p>")["since"]["value"], 1987)
+        self.assertEqual(self.facts("<p>H&I Automotive has 45 employees.</p>")["team"]["value"], 45)
         self.assertEqual(self.facts("<p>Joe started his own plumbing company in 1987.</p><p>Bright Air started in 1987.</p>")["since"]["value"], 1987)
 
     def test_the_phone_may_be_on_the_contact_page(self):
@@ -93,6 +100,32 @@ class OwnerFixes(TO.OwnerCase):
         for name, city in (("Cape Coral Plumbing", "Fort Myers"), ("Quiet Harbor Services", "Miami"), ("Calm Bay Services", "Miami")):
             self.assertEqual(self.check(self.co(name, city=city, state="FL", website=name.split()[0].lower() + "-fl.test"))["verdict"], "none", name)
         self.assertEqual(self.check(self.co("Calm Bay Air", city="Tampa", state="FL", website="calm-fl.test"))["verdict"], "possible", "same town: a person should look")
+
+    def test_a_region_alone_is_not_a_name(self):
+        self.assertEqual(OW.phrase("New England Veterinary Specialists"), " new england veterinary specialists ")
+        for generic in ("Texas Air", "Animal Clinic", "Veterinary Care & Specialty Group"):
+            self.assertIsNone(OW.phrase(generic), generic)
+
+    def test_the_small_print_names_the_owner(self):
+        nva = {"name": "Big Vets", "domain": "bigvets.com", "signs": ["Big Vets (“BV”"], "links": {}, "labels": [], "silent": []}
+        def look(home, legal="", name="Elm Animal Hospital"):
+            pages = {"https://elm.test/": f'<p>{home}</p><a href="/privacy">Privacy</a>' + LONG, "https://elm.test/privacy": f"<p>{legal}</p>"}
+            found, _ = OW.own_site(web(pages), {"name": name, "website": "https://elm.test", "city": None, "state": None}, [nva])
+            return [(e["buyer"], e["sure"]) for e in found]
+        self.assertEqual(look("Family-owned", 'Big Vets ("BV", "we", "our") respects your privacy'), [("Big Vets", True)])
+        self.assertEqual(look("Family-owned", '<a href="https://careers.bigvets.com/jobs">Jobs</a>'), [("Big Vets", True)])
+        self.assertEqual(look("Family-owned", "Elm Inc. and our parent company Arco Holdco, Inc. (“Arco”, and together, “we”)"), [("Arco Holdco, Inc", False)])
+        self.assertEqual(look("Family-owned", 'This policy says how Oak Veterinary Partners, LLC ("OVP," "we," or "us") uses data'), [("Oak Veterinary Partners, LLC", False)])
+        self.assertEqual(look("Family-owned", "Elm Hospital, a PRQ Pets Company, (“we,” “us,” or “our”) respects you"), [("PRQ Pets Company", False)])
+        for own in ("Plumbing Corp (“we,” “us”)", "a Delaware Corporation (“we”, “us”)", 'Elm Animal Hospital, Inc. ("we," "us")', 'Privacy Policy Elm Vets ("we," "us")', 'the Company ("we", "us")', "HubSpot (when you submit a form, so we can reply)"):
+            self.assertEqual(look("Family-owned", own), [], own)
+        self.assertEqual(look("For emergencies go to Big Vets"), [], "a referral is not ownership")
+
+    def test_suppliers_on_the_list_are_not_owned_and_a_note_is_shown(self):
+        self.pages["https://bigtrades.com/brands"] += '<a href="https://supplier.test">Supplier Works</a>'
+        with TO.mock.patch.object(OW, "buyers", lambda *a: [dict(TO.BUYER, domain="bigtrades.com", ignore=["supplier.test"], note="the owner may keep a share")]):
+            self.assertEqual(self.check(self.co("Supplier Works", website="supplier.test"))["verdict"], "none")
+            self.assertIn("the owner may keep a share", OW.lines(self.check(self.co("Acme Heating", website="acmeheating.com")))[0])
 
     def test_its_own_footer_is_a_claim(self):
         self.pages["https://lane.test/"] = "<p>James Lane | A Northwind Services Group Company | 2025</p>" + LONG

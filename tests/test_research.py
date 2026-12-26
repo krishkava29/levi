@@ -117,6 +117,25 @@ class MapTests(Case):
             self.assertIsNone(sites.find(bare, *ask, listed=[wrong]))
         self.assertIsNone(sites.find(self.http({"https://bright-tx.example/": "<title>Zenith Spas</title>Austin, TX 78701"}), *ask, listed=[at]))
 
+    def test_a_practice_under_another_name(self):
+        self.assertEqual(sites.people("Joseph J Cusumano D D S & David R Stuver D.D.S. PC"), [("joseph", "cusumano"), ("david", "stuver")])
+        self.assertEqual(sites.people("Aspen Dental of Eastern Virginia"), [])
+        self.assertEqual(places.name_key("Daniel M. Etheridge D.d.s., P.c"), places.name_key("DANIEL M ETHERIDGE DDS PC"))
+        ask, at = ("Ann B Lee D D S", "Austin", "TX", "78701"), places.Place("https://smile.example/", "Ann B. Lee, Dds", "78701", True)
+        page = lambda t: self.http({"https://www.smile.example/": t})  # noqa: E731
+        self.assertIn("ZIP code 78701", sites.find(page("Dentist. Dr. Ann Lee, Austin, TX 78701"), *ask, listed=[at])[1])
+        self.assertIn("under this name", sites.find(page("Your family dentist, Austin, TX 78701"), *ask, listed=[at], category="Offices of Dentists")[1])
+        self.assertIsNone(sites.find(page("Zenith Spas, Austin, TX 78701"), *ask, listed=[at], category="Offices of Dentists"))
+        self.assertIsNone(sites.proof("Ann Lee, hairdresser, Austin, TX 78701", *ask), "a namesake without the title")
+        self.assertIsNone(sites.find(page("Situs slot dentist, Austin, TX 78701"), *ask, listed=[at], category="Offices of Dentists"), "taken over by spam")
+
+    def test_a_site_that_turns_programs_away_is_passed_on_unread(self):
+        at = places.Place("https://bright-tx.example/", "Bright Air", "78701", True)
+        class No:
+            def get(self, *a, **k): return 403, ""
+        self.assertIn("has not read it", sites.find(No(), "Bright Air", "Austin", "TX", "78701", listed=[at])[1])
+        self.assertIsNone(sites.find(No(), "Bright Air", "Austin", "TX", "78701", listed=[at._replace(zip="75201")]))
+
     def test_a_state_name_identifies_nobody(self):
         page = "Texas Auto Credit, 1 Main St, El Paso, TX 79915"
         self.assertIsNone(sites.proof(page, "Texas Mechanical Contractors", "El Paso", "TX", "79915"))

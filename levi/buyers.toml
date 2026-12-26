@@ -2,6 +2,9 @@
 # against tracked companies. Add your own in ~/.levi/buyers.toml, in the same format.
 #   brands   pages that list what the buyer owns (being linked there is proof)
 #   press    pages that list its announcements (Levi opens the matching one and checks it)
+#   signs    words or web addresses that only the websites of its companies carry (needs `domain`, the buyer's own website)
+#   ignore   websites linked there that it does not own, such as suppliers
+#   note     what a reader should know about how it owns them
 #   backing  who owns the buyer, only where a public source says so
 # Last reviewed December 2026. A buyer that is missing here is a buyer Levi does not know about.
 
@@ -145,3 +148,126 @@ press = ["https://www.prnewswire.com/news/authority-brands/"]
 name = "Service Experts"
 domain = "serviceexperts.com"
 press = ["https://www.prnewswire.com/news/service-experts/"]
+
+# manufacturing and industrial. `ignore` names links on the page that are suppliers or tools, not companies it owns
+[[buyer]]
+name = "Crawford United"
+brands = ["https://crawfordunited.com/"]
+
+[[buyer]]
+name = "Precinmac"
+brands = ["https://www.precinmac.com/portfolio"]
+
+[[buyer]]
+name = "Vector Companies"
+brands = ["https://www.vectorcompanies.com/"]
+
+[[buyer]]
+name = "OTC Industrial Technologies"
+brands = ["https://www.otcindustrial.com/our-companies"]
+ignore = ["elasticsuite.io"]
+
+# roofing, paving and car repair
+[[buyer]]
+name = "Roofing Corp of America"
+brands = ["https://roofingcorp.com/locations-and-contact/"]
+ignore = ["browsehappy.com", "roofingcontractor.com"]
+
+[[buyer]]
+name = "Heartland Paving Partners"
+brands = ["https://www.heartlandpavingpartners.com/"]
+ignore = ["gsheetconnector.com", "soundcorecap.com"]
+
+[[buyer]]
+name = "Sun Auto Tire & Service"
+brands = ["https://www.sunautotireandservice.com/"]
+ignore = ["cookiedatabase.org"]
+
+# dental and veterinary groups. They list partner practices, and the former owner often keeps a share
+[[buyer]]
+name = "AmeriVet"
+brands = ["https://amerivet.com/partnership-locations"]
+note = "it calls them partner practices, so the former owner may keep a share"
+
+[[buyer]]
+name = "Encore Vet Group"
+brands = ["https://encorevet.com/locations/"]
+ignore = ["thenestlearning.com", "evgmarketing.my.canva.site", "petdesk.com"]
+note = "it calls them partner hospitals, so the former owner may keep a share"
+
+[[buyer]]
+name = "Smile Brands"
+brands = ["https://smilebrands.com/smile-brands-locations/"]
+note = "it calls them affiliated practices, so a dentist may still own the practice"
+
+[[buyer]]
+name = "Guardian Dentistry Partners"
+brands = ["https://www.guardiandentistry.com/our-network"]
+ignore = ["yourdigitalresource.com"]
+note = "it calls them its network, so a dentist may still own a share"
+
+# groups known by their mark: `signs` are words or web addresses found on the websites of the companies they own
+[[buyer]]
+name = "Mission Pet Health"
+domain = "missionpethealth.com"
+signs = ["affiliated with SVP", "missionpethealth.avature.net"]
+note = "formerly Southern Veterinary Partners"
+
+[[buyer]]
+name = "PetVet Care Centers"
+domain = "petvetcarecenters.com"
+signs = ["PetVet Care Centers Network", "PetVet Care Centers (“PetVet”"]
+
+[[buyer]]
+name = "American Veterinary Group"
+domain = "americanveterinarygroup.com"
+signs = ["American Veterinary Group (“AVG”"]
+
+[[buyer]]
+name = "Innovetive Petcare"
+domain = "innovetivepetcare.com"
+signs = ["Innovetive Petcare (IPC)"]
+
+[[buyer]]
+name = "VetCor"
+domain = "vetcor.com"
+signs = ["Contact VetCor"]
+
+[[buyer]]
+name = "National Veterinary Associates"
+domain = "nva.com"
+signs = ["National Veterinary Associates (“NVA”)", "nva.avature.net"]
+
+[[buyer]]
+name = "VCA Animal Hospitals"
+domain = "vcahospitals.com"
+signs = ["vcacareers.com"]
+
+[[buyer]]
+name = "Suveto"
+domain = "suveto.com"
+signs = ["Suveto Veterinary Health Hospital", "services operated by Suveto"]
+note = "its vets can hold shares in it"
+
+[[buyer]]
+name = "Veterinary Practice Partners"
+domain = "vetpracticepartners.com"
+signs = ["Veterinary Practice Partners, LLC (“VPP"]
+note = "local vets often keep a share"
+
+[[buyer]]
+name = "Heartland Dental"
+domain = "heartland.com"
+signs = ["owned by Heartland Dental"]
+note = "it supports practices, so a dentist may still own this one"
+
+[[buyer]]
+name = "Dental Care Alliance"
+domain = "dentalcarealliance.net"
+signs = ["cdn.dentalcarealliance.net"]
+note = "it supports practices, so a dentist may still own this one"
+
+[[buyer]]
+name = "Dental Associates Group"
+domain = "dag.dental"
+signs = ["dag.dental"]

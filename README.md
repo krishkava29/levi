@@ -84,7 +84,7 @@ Places data: [Overture Maps Foundation](https://docs.overturemaps.org/attributio
 transformed to the Overture schema) and others.
 
 **Already sold?** Many companies still call themselves family-owned after a sale. `levi owner` checks the brand lists and
-press releases of 17 buyers (`levi/buyers.toml`, mostly home services), then the company's homepage, then does one AI search
+press releases of 52 buyers (`levi/buyers.toml`: home services, vets, dentists, some roofing, paving, car repair and manufacturing), then the company's homepage, then does one AI search
 whose quote it verifies on the page. Every flag comes with its link, and a shown sale overrides a "family-owned" claim.
 A name match alone is marked "possible" and changes no score. "No sale found" never means independent. Add buyers in
 `~/.levi/buyers.toml`; undo a wrong flag with `levi owner "<Company>" --not-sold "<reason>"`. `levi run` and `levi watch`

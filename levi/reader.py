@@ -24,17 +24,18 @@ COUNT = r"(\d{1,3}|" + "|".join(NUMBER) + r")"
 CAPS = r"((?:[A-Z][\w&'’.-]*|of|and|the|&)(?: (?:[A-Z][\w&'’.-]*|of|and|&)){0,5})"
 FAMILY = re.compile(r"\b(?:family and )?(?:family|locally|owner|privately|independently|employee)(?:[- ](?:owned|run|operated)\b)(?:\s*(?:and|&|/|,)\s*(?:locally |family[- ])?(?:owned|operated|run)\b)?(?! (?:businesses|companies|restaurants|stores|farms|shops))", re.I)
 GENERATION = re.compile(r"(?<!he is a )(?<!she is a )\b(second|third|fourth|fifth|sixth|2nd|3rd|4th|5th|6th)[- ]generation\b", re.I)
-FOUNDED = re.compile(r"\b(?:founded|established|est\.?|incorporated|started(?! (?:plumbing|working|welding|out|his|her|their|as|with|in the)\b)|opened(?: its| our)? doors|in business|began|formed)(?: \w+){0,6}? (?:in |since |back in )?((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
+FOUNDED = re.compile(r"\b(?:founded|established|est\.?|incorporated|started(?! (?:roofing|plumbing|working|welding|out|his|her|their|as|with|at|in the)\b)|opened(?: its| our)? doors|in business|began|formed)(?: \w+){0,6}? (?:in |since |back in )?((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
 SINCE = re.compile(r"\bsince ((?:18|19|20)\d\d)\b(?!['’]?s\b)", re.I)
 YEARS = re.compile(r"\b(\d{2,3})\+? years (?:in business|of service|serving|in the (?:business|industry))\b", re.I)
 NOT_AGE = re.compile(r"\b(?:members?|licensed|accredited|certified|dealers?|partners?|customers?|clients?|reviews?|rated|copyright|cdc|act of)\b", re.I)
 GROUP = re.compile(r"\b(?:is |are |now |a |the |proud(?:ly)? )*(?:(?i:division|subsidiary) of (?:the )?" + CAPS + r"|(?i:part|member) of (?:the )?" + CAPS + r" (?i:family of (?:companies|brands)|family|portfolio|group of companies)\b"
                    r"|(?i:acquired by|backed by|portfolio company of|joined forces with|partnered with|in partnership with) " + CAPS + r")")
 OWNER_LINE = re.compile(r"(?:^|[|•·–—-]\s*)[Aa]n? ((?:[A-Z][\w&'’.-]* ){1,5}(?:Group|Partners|Holdings|Brands|Capital|Industries)) [Cc]ompany\b")
+GOVERNMENT = re.compile(r"\bDivision of (?:Insurance|Labor|Water|Consumer|Professional|Corporations|Occupational|Real Estate|Securities|Workers)\b", re.I)
 MONEY = re.compile(r"\b(?:Capital|Partners|Equity|Holdings|Investments?|Growth)\b")
 PLACES = re.compile(rf"\b{COUNT} (?:convenient |full[- ]service |area |retail |branch |office |service |local |different )*(?:locations|offices|branches|clinics|stores|showrooms|facilities)\b(?! (?:served|serviced|nationwide|worldwide|we serve))", re.I)
-TEAM = re.compile(r"\b(?:team|staff|crew|workforce) of (?:over |more than |nearly |about |approximately )?(\d{2,4})\b|\b(?:over |more than )?(\d{2,4})\+? (?:full[- ]time )?(?:employees|team members|technicians|staff members)\b", re.I)
-HIRING = re.compile(r"\b(?:now hiring|we(?:'|’)?re hiring|we are hiring|currently hiring|open positions|current openings|job openings|always looking for|join our (?:growing )?team|apply (?:now|today|online))\b", re.I)
+TEAM = re.compile(r"\b(?:team|staff|crew|workforce) of (?:over |more than |nearly |about |approximately )?(\d{2,4})\b|(?<![\d–-])(?:over |more than )?(\d{2,4})\+? (?:full[- ]time )?(?:employees|team members|technicians|staff members)\b", re.I)
+HIRING = re.compile(r"\b(?:now hiring|we(?:'|’)?re hiring|we are hiring|currently hiring|open positions|current openings|job openings|always looking for (?!(?:new |more |better )?(?:ways|opportunities|deals)\b)|join our (?:growing )?team|apply (?:now|today|online))\b", re.I)
 PLANS = re.compile(r"\b(?:(?:preventive |preventative |planned )?maintenance (?:plan|agreement|contract|program|membership)s?|service (?:agreement|contract|plan)s?|membership (?:plan|program)s?)\b", re.I)
 PERKS = re.compile(r"\b(?:YMCA|gym|dental|health|medical|401|insurance)\b", re.I)  # what staff get, not what customers buy
 AWARD = re.compile(r"\b(?:Inc\.? ?5000|Fast 500|Best Places to Work)\b")
@@ -43,7 +44,8 @@ OFFICE = re.compile(r"regulated by|department of licens|licens\w* (?:and|&) regu
 BOX = re.compile(r"\bp\.? ?o\.? box", re.I)
 AREAS = re.compile(r"service areas?|areas we serve|we (?:also )?serve|surrounding (?:areas|communities)", re.I)
 THEN = re.compile(r"\b(?:(?:by|in|since) (?:19|20)\d\d|decade['’]?s? end)\b(?!.*\b(?:has grown|have grown|now|today|currently)\b)", re.I)  # a headcount from long ago
-OTHERS = re.compile(r"\b(?:NATE|Lennox|Trane|Carrier|Goodman|Rheem|Daikin|YMCA)\b|\b(?:married|resident|graduated|lived)\b|been working|\b(?:institute|association|technician excellence|award)\b|began working|started working|\b(?:his|her|their) (?:\w+ )?career\b", re.I)
+OTHERS = re.compile(r"\b(?:we|i) have (?:taken|used|been (?:going|taking|using|a (?:client|customer)|clients|customers))\b|\b(?:lectured|taught|practiced with|himself|herself|testimonials?|rating|voted|given back|donated)\b|\b(?:NATE|Lennox|Trane|Carrier|Goodman|Rheem|Daikin|YMCA)\b|\b(?:married|resident|graduated|lived)\b|been working|\b(?:institute|association|technician excellence|award)\b|began working|started working|\b(?:his|her|their) (?:\w+ )?career\b", re.I)
+FIRST = re.compile(r"(?<![&.])(?<!& )\bI(?:['’](?:ve|m))?\b(?! ?[&.])")  # a review or a personal story
 ADDRESS = re.compile(r"\b([A-Z]{2})[ ,]+(\d{5})(?:-\d{4})?\b")
 PAGES = ((r"\b(about|our story|history|who we are|company)\b", 2), (r"\b(locations?|contact|offices)\b", 2), (r"\b(careers?|jobs|employment|join (?:our|the) team|hiring)\b", 1))
 
@@ -92,22 +94,23 @@ def facts(pages: list[tuple[str, str]], company: str = "") -> list[dict]:
             if m := FAMILY.search(p):
                 employee = m[0].lower().startswith("employee")
                 keep("family", "Employee-owned" if employee else "Says it is " + re.sub(r"\s+", " ", m[0].lower()).replace("owned and operated", "owned"), m[0].lower(), p, m, url, "family" in m[0].lower())
-            if m := GENERATION.search(p):
+            if (m := GENERATION.search(p)) and not FIRST.search(p):
                 keep("generation", m[1].capitalize() + " generation", m[1].lower(), p, m, url)
             for pat, rank in ((FOUNDED, 2), (SINCE, 1)):
                 for m in pat.finditer(p):
-                    if 1850 <= int(m[1]) < year and not NOT_AGE.search(p[max(0, m.start() - 30):m.end()]) and " years" not in m[0] and not OTHERS.search(p[max(0, m.start() - 60):m.end() + 90]):
+                    if 1850 <= int(m[1]) < year and not (FIRST.search(p) and not re.search(r"\b(?:company|business)\b", p, re.I)) and not NOT_AGE.search(p[max(0, m.start() - 30):m.end()]) and " years" not in m[0] and not OTHERS.search(p[max(0, m.start() - 110):m.end() + 90]):
                         years.append((rank, int(m[1]), p, m, url))
             if (m := YEARS.search(p)) and 10 <= int(m[1]) <= 170:
                 years.append((0, year - int(m[1]), p, m, url))
             if m := GROUP.search(p):
                 name = next(g for g in m.groups() if g).strip(" .,")
-                if (m[1] or m[2] or MONEY.search(name) or "acquired by" in m[0].lower()) and len(name) > 3 and not re.search(r"\b(?:List|Network|Association|Alliance|Program|Chamber|Dealers?)\b", name) and not (company and _own(company) & _own(name)) and not re.search(r"\b(?:not|never|isn.t)\b", p[:m.start()][-30:], re.I):
+                own = re.sub(r"[^a-z0-9]", "", name.lower()) in re.sub(r"[^a-z0-9]", "", domain_of(url) or "")  # its trading name
+                if not own and (m[1] or m[2] or MONEY.search(name) or "acquired by" in m[0].lower()) and len(name) > 3 and not FIRST.search(p) and not GOVERNMENT.search(p) and not re.search(r"\b(?:List|Network|Association|Alliance|Program|Chamber|Dealers?)\b", name) and not (company and _own(company) & _own(name)) and not re.search(r"\b(?:not|never|isn.t)\b", p[:m.start()][-30:], re.I):
                     keep("group", "May belong to " + name, name, p, m, url)
             if m := OWNER_LINE.search(p):
-                if not (company and _own(company) & _own(m[1])):
+                if not (company and _own(company) & _own(m[1])) and re.sub(r"[^a-z0-9]", "", m[1].lower()) not in re.sub(r"[^a-z0-9]", "", domain_of(url) or ""):
                     keep("group", "May belong to " + m[1], m[1], p, m, url, 1)
-            if (m := PLACES.search(p)) and not re.search(r"\bI(?:['’]ve)?\b", p) and not AREAS.search(" ".join(parts[max(0, i - 2):i + 1])):
+            if (m := PLACES.search(p)) and not FIRST.search(p) and not AREAS.search(" ".join(parts[max(0, i - 2):i + 1])):
                 n = NUMBER.get(m[1].lower()) or int(m[1]) if not m[1].isdigit() else int(m[1])
                 if 2 <= n <= 300:
                     keep("locations", f"{n} locations", n, p, m, url, 1)
@@ -198,7 +201,7 @@ def run(levi, rows: list, search: bool = False) -> dict:
             for n, j in enumerate(jobs, 1):
                 r, site = j.result()
                 if site.get("problem"):
-                    out["quiet"].append({"name": r["name"], "why": site["problem"]})
+                    out["quiet"].append({"id": r["id"], "name": r["name"], "url": r["website"], "why": site["problem"]})
                     if (levi.db.latest_signals(r["id"]).get("_site") or {}).get("facts"):
                         continue  # what it said last time still stands
                 levi.db.snap(r["id"], "_site", None, raw=site | {"ts": time.time()}, source="website")

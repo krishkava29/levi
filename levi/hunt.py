@@ -88,6 +88,10 @@ def to_text(r: dict, show: int = 25) -> str:
         L += ["", "Possibly sold, so listed last. Look before you call:"] + [f"- {c['name']}: {c['evidence'][0]['buyer']} {c['evidence'][0]['url']}" for c in by["possible"]]
     if r["calls"]:
         L += ["", f"Who to call first{f' (the first {show})' if len(r['calls']) > show else ''}:", reader.calls_text(r["calls"][:show])]
+    gone = {c["id"] for c in r["owner"]["companies"] if c["verdict"] != "none"}
+    shut = [q for q in r["read"]["quiet"] if "asks programs" in q["why"] and q["id"] not in gone]
+    if shut:
+        L += ["", f"{len(shut)} more have a website that programs are asked not to read. Open these yourself:"] + [f"- {q['name']}: {q['url']}" for q in shut[:show]]
     L += ["", "Headcount and payroll are from 2020-21 and revenue is an estimate. Some have since closed or been sold: 'no sale found' does not mean "
           f"independent. {len(r['ids']) - len(r['read']['read'])} have no website Levi could find or read; they stay among your targets."]
     return "\n".join(L)

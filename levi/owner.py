@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 from . import prompts as P
-from . import reader
+from . import reader, sites
 from .db import LEGAL, SHARED_HOSTS, domain_of, slugify
 from .fill import NEGATED, _plain, _public
 from .http import html_to_text
@@ -31,6 +31,11 @@ LIST_DAYS = 30
 RETRY_DAYS = 60   # an AI search that found nothing is not paid for again before this
 TRADE = set("heating cooling air conditioning ac hvac plumbing electric electrical drain drains sewer roofing home services "
             "service mechanical comfort restaurant coffee dental veterinary fitness".split())
+GENERIC = TRADE | set("dentistry animal pet vet clinic hospital medical care specialty emergency".split())
+REGION = set("new england york jersey mexico hampshire north south east west northern southern eastern western central mid rocky mountain mountains gulf "
+             "pacific atlantic coast alabama alaska arizona arkansas california carolina colorado connecticut dakota delaware florida georgia hawaii idaho "
+             "illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota mississippi missouri montana nebraska nevada "
+             "ohio oklahoma oregon pennsylvania rhode island tennessee texas utah vermont virginia washington wisconsin wyoming".split())
 DEAL = (r"\b(?:acqui(?:red?s?|ring|sitions?)|purchased?|bought|sold to|joins?|joined|joining|partner(?:s|ed|ing|ship)?|welcomes?|"
         r"family of (?:brands|companies)|portfolio company|subsidiary|majority (?:stake|investment)|private equity)\b")
 SALE = (r"\b(?:acquired|acquires|acquisition|purchased by|bought by|sold to|subsidiary of|portfolio company|majority (?:stake|investment)|"
@@ -51,9 +56,9 @@ def phrase(name: str) -> str | None:
     ws = [w for w in words(name) if w not in LEGAL]
     first = next((i for i, w in enumerate(ws) if w in TRADE), len(ws))
     keep = ws[:first] if first >= 2 else ws[:2]
-    if set(keep) <= TRADE | COMMON | {"network", "group", "systems", "solutions"}:  # 'National Heating' is many companies: only the whole name will do
+    if set(keep) <= GENERIC | COMMON | REGION | {"network", "group", "systems", "solutions"}:  # 'National Heating' is many companies: only the whole name will do
         keep = ws if len(ws) > 2 else []
-    if not keep or all(w in TRADE for w in keep) or sum(map(len, keep)) < 5:
+    if not keep or all(w in GENERIC for w in keep) or sum(map(len, keep)) < 5:
         return None
     return f" {' '.join(keep)} "
 
@@ -74,7 +79,7 @@ def buyers(home: Path | None = None, log=lambda m: None) -> list[dict]:
             log(f"  ! {p} was ignored, it is not valid TOML: {e}")
             continue
         for b in entries:
-            if b.get("name") and (b.get("brands") or b.get("press")):
+            if b.get("name") and (b.get("brands") or b.get("press") or b.get("signs")):
                 out[slugify(b["name"])] = b  # the user's entry replaces ours
     for b in out.values():
         b.setdefault("domain", domain_of((b.get("brands") or [""])[0]))
@@ -116,6 +121,8 @@ def read_lists(levi) -> list[dict]:
         for url in (*(b.get("brands") or []), *(b.get("press") or [])):
             status, page = levi.http.get(url, cache_days=LIST_DAYS, timeout=20)
             links, labels = parse(page, url) if status == 200 else ({}, [])
+            skip = set(b.get("ignore") or [])  # suppliers and tools
+            links, labels = {d: u for d, u in links.items() if d not in skip}, [(t, u) for t, u in labels if not u or domain_of(u) not in skip]
             if not labels:
                 b["silent"].append(url)
             if url in (b.get("brands") or []):  # press listings link to anyone; only a brand list says "ours"
@@ -127,7 +134,7 @@ def read_lists(levi) -> list[dict]:
 
 
 def _evidence(kind: str, buyer: dict, url: str, says: str, sure: bool) -> dict:
-    return {"kind": kind, "buyer": buyer["name"], "backing": buyer.get("backing"), "url": url, "says": says[:300], "sure": sure}
+    return {"kind": kind, "buyer": buyer["name"], "backing": buyer.get("backing"), "url": url, "says": says[:300] + (f" ({buyer['note']})" if buyer.get("note") else ""), "sure": sure}
 
 
 def match(row, buyer: dict) -> tuple | None:
@@ -234,6 +241,44 @@ def homepage(http, d: str) -> str:
     return ""
 
 
+PARENT = re.compile(r"(?:our parent company,?|(?:collectively|is|are) owned (?:and operated )?by) (?:the )?((?:[A-Z][\w&.'’-]*,? ?){1,6})")
+RUNS = re.compile(r"((?:[A-Z][\w&.'’-]*|of|and|&)(?:,? (?:[A-Z][\w&.'’-]*|of|and|&)){0,7}),? \((?:[^()]{0,60}[ ,“\"])?[“\"']?(?:we|us|our)\b[^()]{0,80}\)")
+HEADING = re.compile(r"^.*\b(?:Policy|Conditions|Terms|Introduction|Notice|Overview|Statement|Use)\b(?: and\b)?|^(?:and|of) ")
+NOT_AN_OWNER = re.compile(r"hubspot|google|facebook|meta|cloudflare|strategic america|website|^(?:(?:our|the|you|and|this|a) )*(?:our|you|company|corporation|corp|states|user|client|customer)$|^\W*$", re.I)
+
+
+def small_print(http, row, d: str, page: str, lists: list[dict]) -> list[dict]:
+    """Whoever runs a website has to say so in its privacy policy, and jobs are posted under the real employer. Known groups count as
+    proof; an unknown name that is not the company's own is for a person to look at."""
+    home = f"https://{d}/"
+    more = sites.pages(page, home, r"\b(privacy|terms|legal)\b", 2) + sites.pages(page, home, r"\b(careers?|jobs|employment)\b", 1)
+    unknown = []
+    for url in dict.fromkeys([home, *more]):
+        html = page if url == home else http.get(url)[1]
+        if not html:
+            continue
+        text, (links, _) = " ".join(html_to_text(html, 400_000).split()), parse(html, url)
+        flat = lambda t: t.replace('"', "“").replace("”", "“").lower()  # noqa: E731
+        for b in lists:
+            if named_in(f" {' '.join(words(b['name']))} ", row["name"]):
+                continue  # the buyer itself
+            sign = next((s for s in b.get("signs") or [] if (s in html if re.fullmatch(r"[\w-]+(?:\.[\w-]+)+", s) else flat(s) in flat(text))), None)
+            if sign:
+                at = flat(text).find(flat(sign))
+                said = f"says: \"{text[max(0, at - 60):at + len(sign) + 60].strip()}\"" if at >= 0 else f"uses {sign}"
+                return [_evidence("own website", b, url, f"its own website {said}", True)]
+            if url != home and b["domain"] and b["domain"] != d and any(x == b["domain"] or x.endswith("." + b["domain"]) for x in links):
+                return [_evidence("own website", b, url, f"its own website sends people to {b['name']} ({b['domain']})", True)]
+        if url in more or PARENT.search(text):
+            for m in [*PARENT.finditer(text), *(RUNS.finditer(text) if url in more else ())]:
+                name = HEADING.sub("", m[1]).strip(" ,.")
+                mine = re.sub(r"[^a-z0-9]", "", (row["name"] + d).lower())
+                ws = [w for w in words(name) if w not in LEGAL and w not in TRADE | COMMON and len(w) > 2 and w not in ("and", "of", "corp", "company", "corporation", "united", "states")]
+                if ws and not NOT_AN_OWNER.search(name) and not any(w in mine for w in ws) and "".join(words(name)) not in re.sub(r"[^a-z0-9]", "", page[:3000].lower()):
+                    unknown.append(_evidence("own words", {"name": name}, url, f"its own website says: \"{text[max(0, m.start() - 60):m.end() + 20].strip()}\"", False))
+    return unknown[:1]
+
+
 def own_site(http, row, lists: list[dict]) -> tuple[list[dict], str | None]:
     """(evidence, its own claim to be independent). The claim is shown, never believed."""
     d = domain_of(row["website"])
@@ -247,9 +292,15 @@ def own_site(http, row, lists: list[dict]) -> tuple[list[dict], str | None]:
              for b in lists if b["domain"] and b["domain"] != d and any(x == b["domain"] or x.endswith("." + b["domain"]) for x in links)]
     text = html_to_text(page, 400_000)
     claim = SAYS_NO.search(text)
+    host = next((b for b in lists if b["domain"] == d and not named_in(f" {' '.join(words(b['name']))} ", row["name"])), None)
+    if host:
+        found = [_evidence("own website", host, row["website"], f"its website is a page of {host['name']} ({d})", True)]
+    small = [] if found else small_print(http, row, d, page, lists)
+    found = found or [e for e in small if e["sure"]]
     if not found and (f := next((f for f in reader.facts([(f"https://{d}/", page)], row["name"]) if f["kind"] == "group"), None)):
         known = next((b for b in lists if named_in(f" {' '.join(words(b['name']))} ", f["value"])), {"name": f["value"]})
         found = [_evidence("own words", known, f["url"], f"its own homepage says: \"{f['quote']}\"", "backing" in known or "domain" in known)]
+    found = found or small
     return found, " ".join(text[max(0, claim.start() - 60):claim.end() + 60].split()) if claim else None
 
 
@@ -392,7 +443,7 @@ def run(levi, rows: list, ai: bool = True, again: bool = False, deep: bool = Tru
     """rows need an id. deep=False only compares with the buyers' lists, which is cheap enough for every company."""
     lists = read_lists(levi)
     silent = [u for b in lists for u in b["silent"]]
-    checked = {"buyers": len([b for b in lists if len(b["silent"]) < len(b.get("brands") or []) + len(b.get("press") or [])]),
+    checked = {"buyers": len([b for b in lists if b.get("signs") or len(b["silent"]) < len(b.get("brands") or []) + len(b.get("press") or [])]),
                "of": len(lists)}
     comps = [levi.db.company(r["id"]) for r in rows]
 
@@ -464,7 +515,7 @@ def to_md(r: dict) -> str:
             L += ["", f"## {c['name']}: {LABEL[k].lower()}"] + lines(c)
     if by["none"]:
         L += ["", "## No sale found", "", ", ".join(c["name"] for c in by["none"]), "",
-              f"That is not proof of independence. Levi knows {r['of']} buyers, mostly in home services, and read {r['buyers']} of them. "
+              f"That is not proof of independence. Levi knows {r['of']} buyers, mostly in home services, veterinary and dental care, and read {r['buyers']} of them. "
               "Add others in buyers.toml in your Levi folder."]
         claims = [c for c in by["none"] if c.get("claim")]
         L += [f"- {c['name']} says on its own site: \"{c['claim']}\"" for c in claims]
