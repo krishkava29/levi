@@ -41,6 +41,7 @@ FILES = {"/": ("index.html", "text/html"), "/oauth/authorize": ("index.html", "t
 NOTE_KINDS = ["note", "call", "email", "meeting"]
 YOU = {"id": None, "name": "You", "email": "", "role": "admin", "must_change": False, "must_2fa": False, "local": True}
 PAGE_SIZE = 100
+MOST_CALLS = 500
 CSP = ("default-src 'none'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
@@ -209,7 +210,7 @@ class Api:
     def calls(self, q, user):
         everything = search.rows(self.levi)
         hits = reader.call_list(self.levi, q.get("thesis") or None, everything)
-        return {"rows": hits[:PAGE_SIZE], "total": len(hits), "read": sum(r["site"] is not None for r in everything), "tracked": len(everything)}
+        return {"rows": hits[:MOST_CALLS], "total": len(hits), "read": sum(r["site"] is not None for r in everything), "tracked": len(everything)}
 
     def calls_export(self, q, user):
         hits = reader.call_list(self.levi, q.get("thesis") or None)

@@ -216,19 +216,37 @@ def run(levi, rows: list, search: bool = False) -> dict:
     return out
 
 
+def _filed(r: dict) -> dict:
+    """The phone number from the company's staff plan filing, and for a company whose website Levi could not read, that filing as its one fact."""
+    p, s = r["plan"], r["site"]
+    if s:
+        return s | {"phone": p.get("phone"), "phone_from": "filing"}
+    return {"facts": [{"kind": "plan", "text": plans.words(p), "value": p["now"], "quote": None, "url": p["url"]}], "phone": p["phone"], "phone_from": "filing", "points": 0,
+            "ts": None, "unread": True}
+
+
 def call_list(levi, thesis: str | None = None, everything: list[dict] | None = None) -> list[dict]:
-    """Who to call first: read websites only, without those passed on, sold, owned, off limits or already in the CRM.
+    """Who to call first: those whose website was read, then those with only a phone number in a staff plan filing, without those passed on, sold, owned, off limits or already in the CRM.
     Those whose staff plan stopped, and then those that may have been sold, come last, so that a person looks before calling."""
     from . import search
     rows = search.rows(levi) if everything is None else everything
-    hit = [r for r in rows if r["site"] and r["website"] and (r["status"] in ("new", "watching")) and not (r["sold"] or r["in_crm"] or r["owned"] or r["no_contact"])
-           and (not thesis or r["thesis"] == thesis)]
+    closed = lambda r: r["sold"] or r["owned"] or r["no_contact"] or r["in_crm"] or r["status"] not in ("new", "watching")  # noqa: E731
+    open_ = lambda r: not closed(r) and (not thesis or r["thesis"] == thesis)  # noqa: E731
+    hit = [r for r in rows if r["site"] and r["website"] and open_(r)]
     def site(r):
         d = domain_of(r["website"])
         return d if d not in SHARED_HOSTS else None
-    shut = {site(r) for r in rows if r["sold"] or r["owned"] or r["no_contact"] or r["in_crm"] or r["status"] not in ("new", "watching")} - {None}
+    shut = {site(r) for r in rows if closed(r)} - {None}
     hit = [r for r in hit if site(r) not in shut]  # the same company under a second name
-    hit = sorted(hit, key=lambda r: (r["maybe_sold"], bool(r["look"]), -r["site"]["points"], -(r["fit"] if r["fit"] is not None else r["alpha"]), r["name"]))
+    digits = lambda t: re.sub(r"\D", "", t or "")[-10:]  # noqa: E731
+    tel = lambda r: digits((r["site"] or {}).get("phone")) or digits((r["plan"] or {}).get("phone"))  # noqa: E731
+    known = {tel(r) for r in hit} | {tel(r) for r in rows if closed(r)}
+    for r in rows:
+        if not r["site"] and open_(r) and r["plan"] and r["plan"].get("phone") and tel(r) not in known and not (site(r) and site(r) in shut):
+            known.add(tel(r))
+            hit.append(r)
+    hit = [r if r["site"] and (r["site"]["phone"] or not (r["plan"] or {}).get("phone")) else r | {"site": _filed(r)} for r in hit]
+    hit = sorted(hit, key=lambda r: (r["maybe_sold"], bool(r["look"]), bool(r["site"].get("unread")), -r["site"]["points"], -(r["fit"] if r["fit"] is not None else r["alpha"]), r["name"]))
     one: dict = {}
     for r in hit:
         one.setdefault(site(r) or r["id"], []).append(r)
@@ -254,7 +272,9 @@ def calls_text(rows: list[dict]) -> str:
             L.append(f"     Look first: {r['look']}. {plans.PAGE}")
         if r["also"]:
             L.append(f"     Same website: {', '.join(r['also'])}")
-        L += [f"     {f['text']}: \"{f['quote']}\" {f['url']}" for f in r["site"]["facts"]]
+        if r["site"].get("unread"):
+            L.append("     No website read: phone from its staff plan filing. Check who owns it before you call.")
+        L += [f"     {f['text']}" + (f": \"{f['quote']}\"" if f["quote"] else "") + f" {f['url']}" for f in r["site"]["facts"]]
     return "\n".join(L) if L else "No website has been read yet. Run `levi read --thesis <name>` first."
 
 
@@ -263,12 +283,12 @@ def calls_csv(rows: list[dict]) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["place", "company", "city", "state", "phone", "website", "check first", "points", "alpha", "status", "revenue estimate, low", "revenue estimate, high",
-                "estimate confidence", "what its website says", "pages"])
+                "estimate confidence", "what its website or filing says", "pages", "phone from"])
     for n, r in enumerate(rows, 1):
         facts, s = r["site"]["facts"], r["site"]
         check = f"Possibly sold to {r['sale_buyer']}: {r['sale_url'] or ''}" if r["maybe_sold"] else r["look"] or r["warning"] or ""
         w.writerow([_cell(x) for x in (n, r["name"], r["city"], r["state"], s["phone"], r["website"], check, s["points"], r["alpha"], r["status"], r["rev_low"], r["rev_high"],
-                    r["rev_confidence"], "; ".join(f["text"] for f in facts), " ".join(dict.fromkeys(f["url"] for f in facts)))])
+                    r["rev_confidence"], "; ".join(f["text"] for f in facts), " ".join(dict.fromkeys(f["url"] for f in facts)), "staff plan filing" if s.get("phone_from") else "website" if s["phone"] else "")])
     return buf.getvalue()
 
 

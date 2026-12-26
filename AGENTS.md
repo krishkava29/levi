@@ -37,7 +37,7 @@ and it leaves an audit trail in `~/.levi/levi.db`.
    firm's CRM: run it only when asked.
    For any other US industry, start with `levi directory <industry> --state <ST>` (free, no AI; `--load` once if it asks). Say that its
    headcount and payroll are from 2020-21, that revenue is an estimate, and that some companies have since closed or been sold. `levi directory --plans` (free, about 460 MB) adds newer head counts from
-   staff plan filings. "Look first" means that plan stopped: check for a sale, and never say the company was sold because of it.
+   staff plan filings. "No website read" on the call list means only that filing is known: say so. "Look first" means that plan stopped: check for a sale, and never say the company was sold because of it.
    For a whole search ("HVAC in Texas, $5M to $20M") use `levi hunt <trade> --state <ST> --min-revenue <n> --max-revenue <n>`: `--plan` first, then without it. It adds up to
    200 companies, reads their sites, looks for past sales and prints who to call. Say which are possibly sold, with the link.
    Add only what the user wants with `--add "<thesis>"`, then `levi sites --thesis "<thesis>"` for websites and `levi owner` for sales.

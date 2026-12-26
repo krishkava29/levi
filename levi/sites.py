@@ -103,7 +103,7 @@ def _flat(text: str) -> str:
     return re.sub(r" (?:and|of|the)(?= )", "", low).replace(" brothers ", " bros ").replace(" air conditioning ", " ac ").replace(" a c ", " ac ")
 
 
-def proof(text: str, name: str, city: str | None, state: str | None, zip5: str | None, own_name: bool = True) -> str | None:
+def proof(text: str, name: str, city: str | None, state: str | None, zip5: str | None, own_name: bool = True, phone: str | None = None) -> str | None:
     """What on the page ties it to this company, or None. own_name: the address itself is made of the company's name."""
     low, words = _flat(text), _words(name)
     full = _named(low, name) or _practice(low, name)
@@ -114,6 +114,8 @@ def proof(text: str, name: str, city: str | None, state: str | None, zip5: str |
     near = len("".join(short)) >= 5 and f" {' '.join(short)} " in low or len("".join(words)) >= 9 and "".join(words) in low.replace(" ", "")
     if zip5 and f" {zip5} " in low and (full or near and own_name):
         return f"names the company and its ZIP code {zip5}"
+    if phone and (full or own_name) and re.search(r"(?<!\d)" + r"\D{0,3}".join(re.findall(r"\d+", phone)) + r"(?!\d)", text):
+        return f"shows the phone number the company gives in its staff plan filing, {phone}"
     if not full:
         return None
     if zip5 and state and re.search(rf" (?:{state.lower()}|{STATE.get(state, '-').lower()}) {zip5[:3]}\d\d ", low):
@@ -140,7 +142,7 @@ def pages(html: str, base: str, like: str, most: int = 3) -> list[str]:
     return sorted(out.values(), key=len)[:most]
 
 
-def check(http, url: str, name: str, city: str | None, state: str | None, zip5: str | None, strict: bool = False) -> str | None:
+def check(http, url: str, name: str, city: str | None, state: str | None, zip5: str | None, strict: bool = False, phone: str | None = None) -> str | None:
     """strict: the page must carry the full name. Open the page, and if it does not say enough, its own contact, about and location pages."""
     status, html = http.get(url, timeout=10)
     if status != 200 or PARKED.search(html[:5000]):
@@ -150,13 +152,13 @@ def check(http, url: str, name: str, city: str | None, state: str | None, zip5: 
     if who:
         words = [next((b for _, b in who if b in _flat(text + " " + (domain_of(url) or "")).replace(" ", "")), who[0][1])]
     own = not strict and "".join(words) in (domain_of(url) or "").replace("-", "")
-    why = proof(text, name, city, state, zip5, own)
+    why = proof(text, name, city, state, zip5, own, phone)
     if why or not words or "".join(words) not in _flat(text + " " + (domain_of(url) or "")).replace(" ", ""):
         return why  # proven, or a page that has nothing to do with this name
     more = pages(html, url, r"\b(contact|about|location|find us|office" + (r"|meet|team|doctors?|dentists?|staff" if who else "") + ")") or [url + "contact", url + "contact-us"]
     for page in more:
         status, html = http.get(page, timeout=10)
-        why = proof(text[:300] + " " + _visible(html), name, city, state, zip5, own) if status == 200 else None
+        why = proof(text[:300] + " " + _visible(html), name, city, state, zip5, own, phone) if status == 200 else None
         if why:
             return why
     return None
@@ -193,7 +195,7 @@ def turned_away(http, listed: list, zip5: str | None) -> tuple[str, str] | None:
     return None
 
 
-def from_map(http, listed: list, name: str, city: str | None, state: str | None, zip5: str | None, category: str | None = None) -> tuple[str, str] | None:
+def from_map(http, listed: list, name: str, city: str | None, state: str | None, zip5: str | None, category: str | None = None, phone: str | None = None) -> tuple[str, str] | None:
     """The same proof as for a guess. One thing more counts: the map has this very name at this ZIP code, and the site names the company."""
     for p in listed:
         at = urlparse(p.url)
@@ -206,7 +208,7 @@ def from_map(http, listed: list, name: str, city: str | None, state: str | None,
         if (to := http.landed(home)) and (domain_of(to) in SHARED_HOSTS or DIRECTORIES.search(domain_of(to))):
             continue
         for url in dict.fromkeys((home, home + p.url.split(at.netloc, 1)[1].lstrip("/"))):
-            why = check(http, url, name, city, state, zip5, strict=not (p.same or near))
+            why = check(http, url, name, city, state, zip5, strict=not (p.same or near), phone=phone)
             if why:
                 return home, why
         if (p.same or near) and zip5:
@@ -248,19 +250,19 @@ def _named(low: str, name: str) -> bool:
     return bool(said.strip()) and said in low
 
 
-def find(http, name: str, city: str | None, state: str | None, zip5: str | None = None, key: str | None = None, listed=(), category: str | None = None) -> tuple[str, str] | None:
+def find(http, name: str, city: str | None, state: str | None, zip5: str | None = None, key: str | None = None, listed=(), category: str | None = None, phone: str | None = None) -> tuple[str, str] | None:
     """listed: places from the map. key: a SerpAPI key. With it, one paid Google search follows when nothing else was right. The same
     proof is asked of its results."""
     here = [p for p in listed if p.same and p.zip == zip5]  # a namesake elsewhere waits until the guesses have failed
-    hit = from_map(http, here, name, city, state, zip5, category)
+    hit = from_map(http, here, name, city, state, zip5, category, phone)
     if hit:
         return hit
     tried = guesses(name, state)
     for url in tried:
-        why = check(http, url, name, city, state, zip5)
+        why = check(http, url, name, city, state, zip5, phone=phone)
         if why:
             return url, why
-    hit = from_map(http, [p for p in listed if p not in here], name, city, state, zip5, category)
+    hit = from_map(http, [p for p in listed if p not in here], name, city, state, zip5, category, phone)
     if hit:
         return hit
     if key:
@@ -269,7 +271,7 @@ def find(http, name: str, city: str | None, state: str | None, zip5: str | None 
         for d in list(dict.fromkeys(domain_of(r.get("link")) for r in found))[:6]:
             if not d or d in SHARED_HOSTS or DIRECTORIES.search(d) or f"https://www.{d}/" in tried:
                 continue
-            why = check(http, f"https://{d}/", name, city, state, zip5)
+            why = check(http, f"https://{d}/", name, city, state, zip5, phone=phone)
             if why:
                 return f"https://{d}/", why
     return turned_away(http, listed, zip5)
@@ -286,8 +288,11 @@ def run(levi, rows: list, search: bool = False) -> dict:
     rows = [r for r in rows if not r["website"] and (r["city"] or r["state"])]
     mapped = places.prepare(levi, rows)
 
+    def phone(r):
+        return (json.loads(r["profile"] or "{}").get("plan") or {}).get("phone")
+
     def key(r):  # someone looked for without the map is worth looking for again with it
-        return levi.db.key("no website found", 2, r["name"], r["city"], r["state"], search, *["map"] * ((r["state"] or "").upper() in mapped))
+        return levi.db.key("no website found", 2, r["name"], r["city"], r["state"], search, *["map"] * ((r["state"] or "").upper() in mapped), *["phone"] * bool(phone(r)))
     rows = [r for r in rows if not levi.db.cache_get(key(r), 30)]
     missed, before = [], levi.http.reached()
     out = {"asked": len(rows), "found": [], "gone": []}
@@ -296,7 +301,7 @@ def run(levi, rows: list, search: bool = False) -> dict:
         zip5 = (json.loads(r["profile"] or "{}").get("directory") or {}).get("zip")
         st = (r["state"] or "").upper()
         listed = places.lookup(levi.s.home, r["name"], r["city"], st, zip5) if st in mapped else ()
-        hit = find(levi.http, r["name"], r["city"], r["state"], zip5, levi.s.serpapi_key if search else None, listed, r["category"])
+        hit = find(levi.http, r["name"], r["city"], r["state"], zip5, levi.s.serpapi_key if search else None, listed, r["category"], phone(r))
         after = None if hit else afterlife(levi.http, listed, r["name"], st, zip5, r["category"])
         return (r, (after["own"], after["why"]), None) if after and "own" in after else (r, hit, after)
     with ThreadPoolExecutor(16) as pool:  # different sites, so nobody is asked faster than once a second

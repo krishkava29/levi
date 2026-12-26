@@ -55,15 +55,15 @@ class PlanTests(DirectoryCase):
     """Newer head counts from staff plan filings: small made-up files in the Department of Labor's format."""
 
     def file(self, form, year, plans):
-        name, dba, city, state, zip5, ein, kind, one, end, start, last, period = PL.FORMS[form]
+        name, dba, city, state, zip5, ein, kind, one, end, start, last, period, phone = PL.FORMS[form]
         p = self.tmp / f"{form}_{year}.zip"
-        cols = [name, dba, city, state, zip5, ein, kind, end, start, last, period, "SF_ADMIN_SIGNED_NAME"]
+        cols = [name, dba, city, state, zip5, ein, kind, end, start, last, period, phone, "SF_ADMIN_SIGNED_NAME"]
         f = io.StringIO()
         w = csv.writer(f)
         w.writerow(cols)
         for x in plans:
-            x = {"dba": "", "city": "AUSTIN", "state": "TX", "zip": "787021234", "kind": one, "people": 40, "start": 0, "last": "0", "year": year} | x
-            w.writerow([x["name"], x["dba"], x["city"], x["state"], x["zip"], x["ein"], x["kind"], x["people"], x["start"], x["last"], f"{x['year']}-12-31", "PAT SIGNER"])
+            x = {"dba": "", "city": "AUSTIN", "state": "TX", "zip": "787021234", "kind": one, "people": 40, "start": 0, "last": "0", "year": year, "phone": ""} | x
+            w.writerow([x["name"], x["dba"], x["city"], x["state"], x["zip"], x["ein"], x["kind"], x["people"], x["start"], x["last"], f"{x['year']}-12-31", x["phone"], "PAT SIGNER"])
         with zipfile.ZipFile(p, "w") as z:
             z.writestr(f"{form.lower()}.csv", f.getvalue())
             z.writestr("layout.txt", "x")
@@ -132,6 +132,34 @@ class PlanTests(DirectoryCase):
         self.assertIn("Look first: Its staff plan (40 people) was filed for 2020 and no longer by 2024", reader.calls_text(calls))
         self.assertIn("filed for 2020 and no longer by 2024", reader.calls_csv(calls))
         self.assertIn("filed for 2020 and no longer by 2024", " ".join(outreach.hooks(self.levi, calls[1]["id"])["read_first"]))
+
+    def test_a_company_without_a_website_is_called_on_its_filed_number(self):
+        f = [str(n) * 9 for n in range(1, 9)]
+        self.plans([], [{"name": "PHONE AIR LLC", "ein": f[0], "phone": "5125550142", "people": 57}, {"name": "SOLD AIR LLC", "ein": f[1], "phone": "5125550199"},
+                        {"name": "TWIN AIR LLC", "ein": f[2], "phone": "5125550199"}, *({"name": f"SAME AGENT {n} LLC", "ein": f[n], "phone": "8005550111"} for n in range(3, 7)),
+                        {"name": "SILENT AIR LLC", "ein": f[7], "phone": "5125550177"}])
+        for n in ("Phone Air", "Sold Air", "Twin Air", "Same Agent 3", "Silent Air", "No Plan Air"):
+            cid = self.levi.db.upsert_company({"name": n, "city": "Austin", "state": "TX", "website": "https://silentair.test/" if n == "Silent Air" else None})
+            self.levi.score_company(cid)
+            if n == "Sold Air":
+                self.levi.db.snap(cid, "_owner", None, raw={"verdict": "sold", "evidence": []})
+            if n == "Silent Air":
+                self.levi.db.snap(cid, "_site", None, raw={"facts": [], "phone": None})
+        PL.attach(self.levi)
+        calls = reader.call_list(self.levi)
+        # sold ones are out, and so is a company on the same number; a number that several companies share is nobody's
+        self.assertEqual([(r["name"], r["site"]["phone"]) for r in calls], [("Silent Air", "(512) 555-0177"), ("Phone Air", "(512) 555-0142")])
+        said = reader.calls_text(calls)
+        self.assertIn("No website read: phone from its staff plan filing", said)
+        self.assertIn("57 people in its staff plan in 2025 " + PL.PAGE, said)
+        self.assertIn("staff plan filing", reader.calls_csv(calls))
+
+    def test_the_filed_number_proves_a_website(self):
+        page = "Welcome to Bright Air. Call 512.555.0142 today"
+        self.assertIsNone(sites.proof(page, "Bright Air", "Austin", "TX", "78701"))
+        self.assertIn("(512) 555-0142", sites.proof(page, "Bright Air", "Austin", "TX", "78701", phone="(512) 555-0142"))
+        self.assertIsNone(sites.proof(page, "Bright Air", "Austin", "TX", "78701", phone="(512) 555-0143"))
+        self.assertIsNone(sites.proof(page, "Dark Water", "Austin", "TX", "78701", own_name=False, phone="(512) 555-0142"))
 
     def test_download_picks_the_two_newest_years(self):
         got = []

@@ -337,3 +337,8 @@ name = "AIR Control Concepts"
 backing = "Blackstone"
 domain = "aircontrolconcepts.com"
 press = ["https://www.aircontrolconcepts.com/news"]
+
+[[buyer]]
+name = "Beehive Industries"
+domain = "beehive-industries.com"
+press = ["https://www.beehive-industries.com/news"]

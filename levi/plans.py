@@ -2,7 +2,7 @@
 
 Source: the yearly Form 5500 filings that the US Department of Labor publishes as plain files. A company with such a plan reports
 how many people are in it. Levi compares 2020, the time of the loan records, with the two newest years, and keeps the company's
-name, place, tax number and that head count. The files also name the people who signed; those are never stored, nor are plans that
+name, place, phone, tax number and that head count. The files also name the people who signed; those are never stored, nor are plans that
 cover only an owner.
 
 A plan that stopped being filed is a reason to look before calling: buyers often move a company's people to their own plan. It is
@@ -25,11 +25,11 @@ from .register import _key
 
 PAGE = "https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets"
 FILE = "https://askebsa.dol.gov/FOIA%20Files/{0}/Latest/{1}_{0}_Latest.zip"
-FORMS = {  # name, trade name, city, state, ZIP, tax number, kind of plan (one employer), people at the end, at the start, last filing, end of year, short name
+FORMS = {  # name, trade name, city, state, ZIP, tax number, kind of plan (one employer), people at the end, at the start, last filing, end of year, phone
     "F_5500_SF": ("SF_SPONSOR_NAME", "SF_SPONSOR_DFE_DBA_NAME", "SF_SPONS_US_CITY", "SF_SPONS_US_STATE", "SF_SPONS_US_ZIP", "SF_SPONS_EIN", "SF_PLAN_ENTITY_CD", "1",
-                  "SF_TOT_ACT_PARTCP_EOY_CNT", "SF_TOT_ACT_PARTCP_BOY_CNT", "SF_FINAL_FILING_IND", "SF_TAX_PRD"),
+                  "SF_TOT_ACT_PARTCP_EOY_CNT", "SF_TOT_ACT_PARTCP_BOY_CNT", "SF_FINAL_FILING_IND", "SF_TAX_PRD", "SF_SPONS_PHONE_NUM"),
     "F_5500": ("SPONSOR_DFE_NAME", "SPONS_DFE_DBA_NAME", "SPONS_DFE_MAIL_US_CITY", "SPONS_DFE_MAIL_US_STATE", "SPONS_DFE_MAIL_US_ZIP", "SPONS_DFE_EIN", "TYPE_PLAN_ENTITY_CD", "2",
-               "TOT_ACTIVE_PARTCP_CNT", "TOT_ACT_PARTCP_BOY_CNT", "FINAL_FILING_IND", "FORM_TAX_PRD")}
+               "TOT_ACTIVE_PARTCP_CNT", "TOT_ACT_PARTCP_BOY_CNT", "FINAL_FILING_IND", "FORM_TAX_PRD", "SPONS_DFE_PHONE_NUM")}
 THEN = 2020
 LEAST = 5  # smaller plans come and go, and say little
 PERSON = re.compile(r"\b(D\.?V\.?M|D\.?D\.?S|D\.?M\.?D|M\.?D)\b", re.I)  # a practice filed under the doctor: the name adds nothing
@@ -46,6 +46,11 @@ def keys(legal: str) -> set[str]:
     return {_brand(legal), _key(DBA.split(legal)[0])} - {""}
 
 
+def tel(v) -> str | None:
+    d = re.sub(r"\D", "", v or "")[-10:]
+    return f"({d[:3]}) {d[3:6]}-{d[6:]}" if re.fullmatch(r"[2-9]\d{2}[2-9]\d{6}", d) and len(set(d)) > 2 else None
+
+
 def _count(v) -> int:
     try:
         return max(0, int(float(v or 0)))
@@ -54,7 +59,7 @@ def _count(v) -> int:
 
 
 def rows(source: Path, form: str, tick=lambda n: None):
-    name, dba, city, state, zip5, ein, kind, one, end, start, last, period = FORMS[form]
+    name, dba, city, state, zip5, ein, kind, one, end, start, last, period, phone = FORMS[form]
     with zipfile.ZipFile(source) as z:
         inside = [i for i in z.infolist() if i.filename.lower().endswith(".csv")]
         if len(inside) != 1 or inside[0].file_size > UNPACKED:
@@ -71,7 +76,7 @@ def rows(source: Path, form: str, tick=lambda n: None):
                     continue
                 legal, trade = " ".join(r[name].split()), " ".join((r[dba] or "").split())
                 for key in keys(legal) | (keys(trade) if trade else set()):
-                    yield r[ein], key, legal, (r[city] or "").strip().title(), (r[state] or "").strip().upper(), (r[zip5] or "")[:5], int(year), people, r[last] == "1"
+                    yield r[ein], key, legal, (r[city] or "").strip().title(), (r[state] or "").strip().upper(), (r[zip5] or "")[:5], int(year), people, r[last] == "1", tel(r[phone])
 
 
 def build(home: Path, files: list[tuple[Path, str, bool]], log=lambda m: None, stop=lambda: False) -> dict:
@@ -87,17 +92,20 @@ def build(home: Path, files: list[tuple[Path, str, bool]], log=lambda m: None, s
     db = sqlite3.connect(new)
     try:
         db.executescript("""PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;
-            CREATE TABLE raw (old INTEGER, ein TEXT, key TEXT, name TEXT, city TEXT, state TEXT, zip TEXT, year INTEGER, people INTEGER, last INTEGER);""")
+            CREATE TABLE raw (old INTEGER, ein TEXT, key TEXT, name TEXT, city TEXT, state TEXT, zip TEXT, year INTEGER, people INTEGER, last INTEGER, phone TEXT);""")
         for source, form, old in files:
             log(f"reading {source.name}")
-            db.executemany("INSERT INTO raw VALUES (?,?,?,?,?,?,?,?,?,?)", ((old, *r) for r in rows(source, form, tick)))
+            db.executemany("INSERT INTO raw VALUES (?,?,?,?,?,?,?,?,?,?,?)", ((old, *r) for r in rows(source, form, tick)))
         tick(0)
         # an old year's file has late filings for other years; and one company can have several plans, so its largest one counts
-        db.executescript(f"""CREATE TABLE firms AS SELECT ein, old, MAX(year) year, 0 people, 0 last FROM raw GROUP BY ein, old;
+        db.executescript(f"""CREATE TABLE firms AS SELECT ein, old, MAX(year) year, 0 people, 0 last, NULL phone FROM raw GROUP BY ein, old;
             CREATE UNIQUE INDEX one ON firms (ein, old);
-            CREATE TABLE top AS SELECT r.ein, r.old, MAX(r.people) people, MIN(r.last) last FROM raw r JOIN firms f ON f.ein=r.ein AND f.old=r.old AND f.year=r.year GROUP BY r.ein, r.old;
+            CREATE TABLE top AS SELECT r.ein, r.old, MAX(r.people) people, MIN(r.last) last, MAX(r.phone) phone FROM raw r JOIN firms f ON f.ein=r.ein AND f.old=r.old AND f.year=r.year GROUP BY r.ein, r.old;
             CREATE UNIQUE INDEX two ON top (ein, old);
-            UPDATE firms SET people=(SELECT people FROM top t WHERE t.ein=firms.ein AND t.old=firms.old), last=(SELECT last FROM top t WHERE t.ein=firms.ein AND t.old=firms.old);
+            UPDATE firms SET people=(SELECT people FROM top t WHERE t.ein=firms.ein AND t.old=firms.old), last=(SELECT last FROM top t WHERE t.ein=firms.ein AND t.old=firms.old),
+              phone=(SELECT phone FROM top t WHERE t.ein=firms.ein AND t.old=firms.old);
+            -- a number that many companies give belongs to whoever files for them
+            UPDATE firms SET phone=NULL WHERE phone IN (SELECT phone FROM firms WHERE NOT old GROUP BY phone HAVING COUNT(*)>3);
             DELETE FROM firms WHERE ein NOT IN (SELECT ein FROM firms WHERE people>={LEAST});
             CREATE TABLE names AS SELECT DISTINCT key, state, zip, city, ein, old, name FROM raw WHERE ein IN (SELECT ein FROM firms);
             DROP TABLE raw; DROP TABLE top;
@@ -174,11 +182,11 @@ def look(c: sqlite3.Connection, legal: str, state: str | None, zip5: str | None 
     newer = [f for f in firms if not f["old"]]
     same = [f for f in newer if then and f["ein"] == then["ein"]]
     now = max(same or newer, key=lambda f: (f["year"], f["people"]), default=None)
-    out = {"then": then and then["people"], "then_year": then and then["year"], "now": now and now["people"], "now_year": now and now["year"], "url": PAGE, "status": "filed"}
+    out = {"then": then and then["people"], "then_year": then and then["year"], "now": now and now["people"], "now_year": now and now["year"], "phone": now and now["phone"], "url": PAGE, "status": "filed"}
     if then and then["people"] >= LEAST and (not now or now["last"]):
         if any(r["ein"] not in {f["ein"] for f in firms} and not r["old"] for r in named):
             return None  # the same name files elsewhere in the state: it may have moved, or be another company
-        out |= {"status": "ended", "now": None, "now_year": None, "then_year": now["year"] if now else then["year"], "then": now["people"] if now else then["people"],
+        out |= {"status": "ended", "now": None, "now_year": None, "phone": None, "then_year": now["year"] if now else then["year"], "then": now["people"] if now else then["people"],
                 "gone_by": None if now else c.execute("SELECT newest FROM about").fetchone()[0] - 1}  # the years between are not read, so do not name one
     elif now and then and not same:
         out["status"] = "new"

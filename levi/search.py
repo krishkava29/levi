@@ -70,7 +70,8 @@ def _rows(levi) -> list[dict]:
         s = sig.get(r["id"], {})
         fin, sale, founder = s.get("_financials") or {}, (s.get("_owner") or {}).get("verdict"), s.get("founder_owned")
         proof = ((s.get("_owner") or {}).get("evidence") or [{}])[0]
-        look = plans.note(json.loads(r["profile"] or "{}").get("plan"))
+        plan = json.loads(r["profile"] or "{}").get("plan")
+        look = plans.note(plan)
         out.append({
             "id": r["id"], "name": r["name"], "website": r["website"], "city": r["city"], "state": r["state"], "category": r["category"],
             "thesis": r["thesis"], "status": r["status"], "alpha": r["alpha"], "score": r["score"], "coverage": r["coverage"],
@@ -78,7 +79,7 @@ def _rows(levi) -> list[dict]:
             "ownership": "founder" if founder == 1 else "backed" if founder == 0 else "unknown", "ownership_text": r["ownership"],
             "sold": sale == "sold", "maybe_sold": sale == "possible", "sale_url": proof.get("url") or None, "sale_buyer": proof.get("buyer"),
             "warning": "Already sold" if sale == "sold" else "Possibly sold" if sale == "possible" else warn.get(r["id"]) or ("Look first" if look else None),
-            "look": look,
+            "look": look, "plan": plan if plan and plan.get("now") else None,
             "in_crm": crm(r["name"], r["website"]), "tags": tags.get(r["id"], []), "has_memo": bool(s.get("_memo")),
             "assignee": r["assignee"], "assignee_name": who.get(r["assignee"]), "added": r["first_seen"],
             "reasons": json.loads(r["card"]).get("reasons", [])[:3], "site": s.get("_site"), "owned": bool(r["owned"]), "no_contact": bool(r["no_contact"]),
