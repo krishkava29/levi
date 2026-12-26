@@ -309,7 +309,7 @@ function directory() {
 }
 const planLine = d => { const busy = S.jobs?.jobs.find(j => j.kind === "plans" && live(j));
   if (d.plans?.industries) return ["The second number is the people in its staff plan, from yearly filings up to " + d.plans.newest + " (", link("Department of Labor", d.plans.source), "). Not everybody joins the plan. Companies marked “in its plan” are not in the loan file; their revenue is a rougher guess from the usual pay in their industry."];
-  return busy ? ["Newer head counts and more companies are loading."] : can("analyst") ? [el("button", {class: "link", onclick: act(async () => { await startJob("plans", {}, "Loading newer head counts"); await load(); })}, "Add newer head counts and 227,000 more companies"), " from staff plan filings: free, about 460 MB."] : []; };
+  return busy ? ["Newer head counts and more companies are loading."] : can("analyst") ? [el("button", {class: "link", onclick: act(async () => { await startJob("plans", {}, "Loading newer head counts"); await load(); })}, "Add newer head counts and 223,000 more companies"), " from staff plan filings: free, about 460 MB."] : []; };
 function findWhoToCall() {
   const f = S.f, trade = S.market.industries[0], shared = f.naics.split("|").some(c => "238220".startsWith(c) || c.startsWith("23822"));
   const d = dialog("Find who to call", `Levi takes the largest companies that match, reads their websites, looks for past sales and ranks who to call. Free, no AI. It takes some minutes; you can keep working.`, el("form", {onsubmit: submit(async v => {

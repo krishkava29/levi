@@ -129,7 +129,7 @@ class Api:
         r = directory.search(home, f, q.get("sort") or "revenue", min(1000, max(1, int(q.get("page") or 1))))
         ours = {c["slug"]: c for c in self.db.all("SELECT slug, id, state FROM companies")}
         for x in r["rows"]:
-            c = ours.get(slugify(f"{x['name']} ({x['city']}, {x['state']})")) or ours.get(slugify(x["name"]))
+            c = ours.get(slugify(f"{x['name']} ({x['city']}, {x['state']})")) or ours.get(slugify(x["name"])) or ours.get(slugify(x["name"].replace("&", "and")))
             x["tracked"] = c["id"] if c and c["state"] in (None, x["state"]) else None
         plans.add_to(home, r["rows"])
         names = [directory.industry(c) for c in f.get("naics", [])]

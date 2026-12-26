@@ -125,11 +125,16 @@ def revenue(payroll: float, jobs: int, code: str, capped: bool = False) -> tuple
 DBA = re.compile(r"\bd\s?[./]?\s?b\s?[./]?\s?a\b[./:]?", re.I)
 
 
+def fold(key: str) -> str:
+    """'Smith and Sons' and 'Smith & Sons' are one name."""
+    return key.replace(" AND ", " & ")
+
+
 def _brand(legal: str) -> str:
     """'Old Co LLC dba Bright Air' trades as Bright Air. The register cuts long names off, so a stub after 'dba' is ignored."""
     parts = DBA.split(legal)
     named = [p for p in (_key(x) for x in parts) if len(p) >= 5]
-    return named[-1] if len(parts) > 1 and named else _key(legal)
+    return fold(named[-1] if len(parts) > 1 and named else _key(legal))
 
 
 def doubtful(payroll: float, jobs: int) -> bool:
@@ -306,7 +311,7 @@ def _where(f: dict) -> tuple[str, list]:
     if f.get("state"):
         w.append(f"state IN ({','.join('?' * len(f['state']))})")
         a += f["state"]
-    for word in _key(f.get("name", "")).split()[:6]:
+    for word in [w for w in _key(f.get("name", "")).split() if w not in ("AND", "&")][:6]:
         w.append("key LIKE ?")
         a.append(f"%{word}%")
     if f.get("city"):
@@ -405,10 +410,10 @@ def add(levi, ids: list[int], thesis: str) -> dict:
     out = {"added": [], "tracked": [], "thesis": t["name"]}
     for r in picked:
         name = r["name"]
-        old = levi.db.one("SELECT id, state, city FROM companies WHERE slug=?", slugify(name))
+        old = levi.db.one("SELECT id, state, city FROM companies WHERE slug IN (?,?)", slugify(name), slugify(name.replace("&", "and")))
         if old and old["state"] and old["state"] != r["state"]:
             name = f"{name} ({r['city']}, {r['state']})"
-            old = levi.db.one("SELECT id, state, city FROM companies WHERE slug=?", slugify(name))
+            old = levi.db.one("SELECT id, state, city FROM companies WHERE slug IN (?,?)", slugify(name), slugify(name.replace("&", "and")))
         if old:
             cid = old["id"]
         else:
@@ -429,7 +434,7 @@ def match(levi) -> list[str]:
         for co in levi.db.companies():
             if not co["state"] or co["model"] == "franchisor":  # a brand's own loan says little about its franchisees
                 continue
-            hits = c.execute("SELECT * FROM firms WHERE key=? AND state=?", (_key(co["name"]), co["state"])).fetchall()
+            hits = c.execute("SELECT * FROM firms WHERE key IN (?,?) AND state=?", (_key(co["name"]), fold(_key(co["name"])), co["state"])).fetchall()
             if len(hits) == 1:
                 _attach(levi, co["id"], dict(hits[0]))
                 done.append(co["name"])

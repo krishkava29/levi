@@ -221,7 +221,7 @@ class HuntCase(TD.DirectoryCase):
 class HuntTests(HuntCase):
     def test_choose_uses_the_middle_the_trade_and_the_state(self):
         r = hunt.choose(self.levi, self.params())
-        self.assertEqual({x["name"] for x in r["rows"]}, {"Bright Air", "Smith and Sons"})
+        self.assertEqual({x["name"] for x in r["rows"]}, {"Bright Air", "Smith & Sons"})
         self.assertEqual((r["other_trade"], r["thesis"]), (2, "hvac tx"))
         for x in r["rows"]:
             self.assertTrue(5e6 <= (x["low"] + x["high"]) / 2 <= 20e6)

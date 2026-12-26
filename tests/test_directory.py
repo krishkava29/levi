@@ -1,6 +1,7 @@
 """The company directory and the website finder. A few made-up loans stand in for the SBA's file; no network."""
 import csv
 import io
+import sqlite3
 import threading
 import unittest
 import zipfile
@@ -203,6 +204,20 @@ class PlanTests(DirectoryCase):
         with mock.patch.object(PL, "ENOUGH", 1):
             D.build(self.tmp, self.sba([*LOANS, loan("BIG & TALL MACHINING AND TOOLING", state="OH")]))  # loading the loans again keeps them
         self.assertEqual(D.about(self.tmp)["firms"], before + 2)
+
+    def test_and_is_the_same_as_the_sign(self):
+        both = [loan("SMITH & SONS AIR INC"), loan("SMITH AND SONS AIR INC.")]
+        self.assertEqual(D.build(self.tmp, self.sba([both[0], both[1] | {"ProcessingMethod": "PPS"}]))["firms"], 1)
+        c = sqlite3.connect(D.path(self.tmp))  # as an older version stored it
+        with c:
+            c.execute("INSERT INTO firms SELECT 77, 'Smith and Sons Air', legal, 'SMITH AND SONS AIR', city, state, zip, naics, jobs, payroll, low, high, capped, year, franchise, esop, odd FROM firms")
+        c.close()
+        self.plans([], [{"name": "SMITH AND SONS AIR INC", "ein": "123456789", "people": 40, "code": "238220"}])
+        r = D.search(self.tmp, D.clean({"name": "smith and sons"}))["rows"]
+        self.assertEqual([x["name"] for x in r], ["Smith & Sons Air"])
+        self.assertEqual(self.look("Smith and Sons Air")["now"], 40)
+        cid = self.db.upsert_company({"name": "Smith and Sons Air", "state": "TX"})
+        self.assertEqual(D.add(self.levi, [r[0]["id"]], "hvac")["tracked"], [cid])
 
     def test_the_filed_number_proves_a_website(self):
         page = "Welcome to Bright Air. Call 512.555.0142 today"

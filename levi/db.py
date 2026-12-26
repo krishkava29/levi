@@ -426,7 +426,7 @@ class DB:
         rows = self.known()
         slugs = {r["slug"]: r["source"] for r in rows}
         domains = {r["domain"]: r["source"] for r in rows if r["domain"] and r["domain"] not in SHARED_HOSTS}
-        return lambda name, website: slugs.get(slugify(name)) or domains.get(domain_of(website))
+        return lambda name, website: slugs.get(slugify(name)) or slugs.get(slugify(name.replace("&", "and"))) or domains.get(domain_of(website))
 
     def set_status(self, cid: int, status: str, reasons: list[str] | tuple = (), note: str = "", who: str | None = None) -> None:
         with self.conn._l:

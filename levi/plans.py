@@ -21,7 +21,7 @@ import zipfile
 from bisect import bisect_left
 from pathlib import Path
 
-from .directory import DBA, _brand
+from .directory import DBA, _brand, fold
 from .register import STATES, _key, _title
 
 PAGE = "https://www.dol.gov/agencies/ebsa/about-ebsa/our-activities/public-disclosure/foia/form-5500-datasets"
@@ -44,7 +44,8 @@ def path(home: Path) -> Path:
 
 def keys(legal: str) -> set[str]:
     """A company files under its trade name or its legal one: 'Old Co LLC dba Bright Air' is found under both."""
-    return {_brand(legal), _key(DBA.split(legal)[0])} - {""}
+    first = _key(DBA.split(legal)[0])
+    return {_brand(legal), fold(first)} - {""}
 
 
 def tel(v) -> str | None:
@@ -152,6 +153,10 @@ def extend(home: Path, log=lambda m: None) -> int:
     try:
         if not about(home)["industries"]:
             return 0  # loaded by 1.6
+        with d:  # a loan file read by an older version has 'Smith and Sons' and 'Smith & Sons' as two companies
+            if d.execute("UPDATE firms SET key=REPLACE(key, ' AND ', ' & '), name=REPLACE(REPLACE(name, ' And ', ' & '), ' and ', ' & ') WHERE key LIKE '% AND %'").rowcount:
+                d.execute("DELETE FROM firms WHERE id IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY key, state, zip ORDER BY payroll DESC, id) n "
+                          "FROM firms WHERE key LIKE '% & %') WHERE n > 1)")
         have, pay, sorted_keys = set(), {}, {}
         for key, state, code, jobs, payroll, odd in d.execute("SELECT key, state, naics, jobs, payroll, odd FROM firms WHERE id < ?", (D.FILED,)):
             have.add((key, state))
@@ -236,6 +241,7 @@ def load(levi) -> dict:
 def look(c: sqlite3.Connection, legal: str, state: str | None, zip5: str | None = None, city: str | None = None) -> dict | None:
     """The plan of the company with this name at this place, or None. Without a place there is no answer: names repeat."""
     mine = keys(legal or "")
+    mine |= {k.replace(" & ", " AND ") for k in mine}  # as 1.6 wrote it
     if not mine or not state or not (zip5 or city):
         return None
     named = c.execute(f"SELECT * FROM names WHERE key IN ({','.join('?' * len(mine))}) AND state=?", (*mine, state)).fetchall()
