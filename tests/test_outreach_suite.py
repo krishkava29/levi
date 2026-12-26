@@ -391,7 +391,7 @@ class CliTests(Case):
     def test_commands(self):
         import io
         from contextlib import redirect_stderr, redirect_stdout
-        c = self.co("Bright Air", city="Austin", state="TX", category="plumbing")
+        c = self.co("Bright Air", city="Austin", state="TX", category="plumbing", website="https://bright.test")
         self.db.snap(c, "_site", None, raw=FACTS, source="website")
 
         def run(*a):
