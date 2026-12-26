@@ -1,5 +1,5 @@
-"""Find a company's own website without AI or a search engine: try the addresses its name suggests, and believe one only if
-the page itself names the company and the place it is in. Levi reads at most a handful of pages for each company."""
+"""Find a company's own website without AI or a search engine: look it up in open map data (places.py), try the addresses its name
+suggests, and believe one only if the page itself names the company and the place it is in. A few pages at most for each company."""
 from __future__ import annotations
 
 import json
@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html import unescape
 from urllib.parse import urlencode, urljoin, urlparse
 
+from . import places
 from .db import SHARED_HOSTS, domain_of
 from .http import Cancelled, html_to_text
 from .register import _key
@@ -25,6 +26,9 @@ PARKED = re.compile(r"domain (is |may be )?for sale|buy this domain|parked (free
 FILLER = {"service", "services", "company", "group", "enterprises", "solutions", "systems", "contractors", "contracting", "associates"}
 TRADE = set("heating cooling air ac hvac conditioning plumbing electric electrical drain roofing mechanical construction builders landscaping lawn pest "
             "machine manufacturing dental veterinary restaurant trucking transport logistics cleaning painting concrete insurance refrigeration".split())
+# words that thousands of companies start with: on their own they identify nobody
+COMMON = {w for s in STATE.values() for w in s.lower().split()} | set("north south east west northern southern eastern western central american america "
+          "national united quality first best premier professional advanced superior reliable all pro metro city".split())
 # pages about companies, not pages of companies
 DIRECTORIES = re.compile(r"(^|\.)(bbb|yellowpages|mapquest|dnb|buzzfile|manta|zoominfo|indeed|glassdoor|bizapedia|opencorporates|chamberofcommerce|angi|"
                          r"homeadvisor|thumbtack|houzz|nextdoor|porch|crunchbase|bloomberg|google|bing|wikipedia|reddit|tripadvisor|opengovus|federalpay)\.")
@@ -71,8 +75,10 @@ def _flat(text: str) -> str:
 def proof(text: str, name: str, city: str | None, state: str | None, zip5: str | None, own_name: bool = True) -> str | None:
     """What on the page ties it to this company, or None. own_name: the address itself is made of the company's name."""
     low, words = _flat(text), _words(name)
-    full = bool(words) and bool(_flat(" ".join(words)).strip()) and _flat(" ".join(words)) in low
+    full = _named(low, name)
     short = _core(words)
+    if set(short) <= COMMON | set(_flat(city or "").split()):  # "Texas" beside a Texan ZIP code proves nothing
+        short = []
     # with the exact ZIP code beside it, the first distinctive words are enough: "Stan's" for "Stan's Heating & Air"
     near = len("".join(short)) >= 5 and f" {' '.join(short)} " in low or len("".join(words)) >= 9 and "".join(words) in low.replace(" ", "")
     if zip5 and f" {zip5} " in low and (full or near and own_name):
@@ -103,13 +109,13 @@ def pages(html: str, base: str, like: str, most: int = 3) -> list[str]:
     return sorted(out.values(), key=len)[:most]
 
 
-def check(http, url: str, name: str, city: str | None, state: str | None, zip5: str | None) -> str | None:
-    """Open the page, and if it does not say enough, its own contact, about and location pages."""
+def check(http, url: str, name: str, city: str | None, state: str | None, zip5: str | None, strict: bool = False) -> str | None:
+    """strict: the page must carry the full name. Open the page, and if it does not say enough, its own contact, about and location pages."""
     status, html = http.get(url, timeout=10)
     if status != 200 or PARKED.search(html[:5000]):
         return None
     text, words = _visible(html), _core(_words(name)) or _words(name)
-    own = "".join(words) in (domain_of(url) or "").replace("-", "")
+    own = not strict and "".join(words) in (domain_of(url) or "").replace("-", "")
     why = proof(text, name, city, state, zip5, own)
     if why or not words or "".join(words) not in _flat(text + " " + (domain_of(url) or "")).replace(" ", ""):
         return why  # proven, or a page that has nothing to do with this name
@@ -122,13 +128,44 @@ def check(http, url: str, name: str, city: str | None, state: str | None, zip5: 
     return None
 
 
-def find(http, name: str, city: str | None, state: str | None, zip5: str | None = None, key: str | None = None) -> tuple[str, str] | None:
-    """key: a SerpAPI key. With it, one paid Google search follows when no guess was right. The same proof is asked of its results."""
+def from_map(http, listed: list, name: str, city: str | None, state: str | None, zip5: str | None) -> tuple[str, str] | None:
+    """The same proof as for a guess. One thing more counts: the map has this very name at this ZIP code, and the site names the company."""
+    for p in listed:
+        at = urlparse(p.url)
+        home = next((u for u in dict.fromkeys((f"https://{at.netloc}/", f"{at.scheme}://{at.netloc}/")) if http.get(u, timeout=10)[0] == 200), None)
+        if not home:
+            continue
+        for url in dict.fromkeys((home, home + p.url.split(at.netloc, 1)[1].lstrip("/"))):
+            why = check(http, url, name, city, state, zip5, strict=not p.same)
+            if why:
+                return home, why
+        if p.same and zip5 and p.zip == zip5:
+            html = http.get(home, timeout=10)[1]
+            if not PARKED.search(html[:5000]) and _named(_flat(_visible(html)), name):
+                return home, f"names the company, and Overture Maps lists this site at its ZIP code {zip5}"
+    return None
+
+
+def _named(low: str, name: str) -> bool:
+    said = _flat(" ".join(_words(name)))
+    return bool(said.strip()) and said in low
+
+
+def find(http, name: str, city: str | None, state: str | None, zip5: str | None = None, key: str | None = None, listed=()) -> tuple[str, str] | None:
+    """listed: places from the map. key: a SerpAPI key. With it, one paid Google search follows when nothing else was right. The same
+    proof is asked of its results."""
+    here = [p for p in listed if p.same and p.zip == zip5]  # a namesake elsewhere waits until the guesses have failed
+    hit = from_map(http, here, name, city, state, zip5)
+    if hit:
+        return hit
     tried = guesses(name, state)
     for url in tried:
         why = check(http, url, name, city, state, zip5)
         if why:
             return url, why
+    hit = from_map(http, [p for p in listed if p not in here], name, city, state, zip5)
+    if hit:
+        return hit
     if key:
         q = urlencode({"engine": "google", "q": f"{name.split('(')[0].strip()} {city or ''} {state or ''}", "num": 10, "api_key": key})
         found = (http.json(f"https://serpapi.com/search.json?{q}", cache_days=60) or {}).get("organic_results") or []
@@ -149,15 +186,20 @@ def _visible(html: str) -> str:
 
 def run(levi, rows: list, search: bool = False) -> dict:
     """search=True also spends one SerpAPI search on each company that no guess found."""
-    def key(r):
-        return levi.db.key("no website found", r["name"], r["city"], r["state"], search)
-    rows = [r for r in rows if not r["website"] and (r["city"] or r["state"]) and not levi.db.cache_get(key(r), 30)]
+    rows = [r for r in rows if not r["website"] and (r["city"] or r["state"])]
+    mapped = places.prepare(levi, rows)
+
+    def key(r):  # someone looked for without the map is worth looking for again with it
+        return levi.db.key("no website found", r["name"], r["city"], r["state"], search, *["map"] * ((r["state"] or "").upper() in mapped))
+    rows = [r for r in rows if not levi.db.cache_get(key(r), 30)]
     missed, before = [], levi.http.reached()
     out = {"asked": len(rows), "found": []}
 
     def one(r):
         zip5 = (json.loads(r["profile"] or "{}").get("directory") or {}).get("zip")
-        return r, find(levi.http, r["name"], r["city"], r["state"], zip5, levi.s.serpapi_key if search else None)
+        st = (r["state"] or "").upper()
+        listed = places.lookup(levi.s.home, r["name"], r["city"], st, zip5) if st in mapped else ()
+        return r, find(levi.http, r["name"], r["city"], r["state"], zip5, levi.s.serpapi_key if search else None, listed)
     with ThreadPoolExecutor(16) as pool:  # different sites, so nobody is asked faster than once a second
         jobs = [pool.submit(one, r) for r in rows]
         try:
@@ -182,3 +224,28 @@ def run(levi, rows: list, search: bool = False) -> dict:
 def to_text(r: dict) -> str:
     L = [f"{len(r['found'])} websites found for {r['asked']} companies without one."]
     return "\n".join(L + [f"{f['name']}: {f['url']} ({f['why']})" for f in r["found"]])
+
+
+def suggest(levi, cid: int, url: str) -> str:
+    """An address someone proposes, an assistant for example. Kept only with the same proof as any other."""
+    from .fill import _public
+    row, url = levi.db.company(cid), url.strip()
+    url = url if "://" in url else "https://" + url
+    if row["website"]:
+        raise ValueError(f"{row['name']} already has a website: {row['website']}. A person can change it in Levi")
+    if not _public(url) or domain_of(url) in SHARED_HOSTS or DIRECTORIES.search(domain_of(url)):
+        raise ValueError("give the company's own website, not a directory or a social network")
+    if not (row["city"] or row["state"]):
+        raise ValueError(f"Levi does not know where {row['name']} is, so it cannot tell it from a namesake. Add its city and state first")
+    zip5 = (json.loads(row["profile"] or "{}").get("directory") or {}).get("zip")
+    home = "{0.scheme}://{0.netloc}/".format(urlparse(url))
+    for page in dict.fromkeys((url, home)):
+        why = check(levi.http, page, row["name"], row["city"], row["state"], zip5)
+        if why:
+            levi.db.upsert_company({"name": row["name"], "website": home, "profile": {"site_proof": why}})
+            levi.score_company(cid)
+            return f"Saved {home} for {row['name']}: the site {why}."
+    status, _ = levi.http.get(home, timeout=10)
+    said = "the site asks programs not to read it" if status == 999 else "the site could not be opened" if status != 200 else \
+        f"no page Levi read names both {row['name']} and {row['city'] or row['state']}"
+    raise ValueError(f"Not saved: {said}. If you are sure, the user can enter it by hand in Levi")

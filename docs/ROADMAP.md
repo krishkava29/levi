@@ -49,6 +49,11 @@ partner in front of a great founder-owned business earlier, with better informat
 - **Learning from decisions** (`levi taste`), used only when it beats chance clearly on your own past decisions.
 - **Weekly email**, **add-on map** (`levi near`), **outreach tracking** (`levi sent`), and **Salesforce, Affinity and DealCloud**.
 
+## Shipped in v1.4 and v1.5
+
+- **Levi inside Claude, ChatGPT and Codex** ([MCP.md](MCP.md)), and research by the assistant itself, checked word for word by Levi.
+- **Websites from open map data** (Overture Maps).
+
 **Where the paid products are ahead** (Grata, Sourcescrub, Inven), and code alone will not close it: a licensed, current database of
 millions of companies with contacts (Levi's directory is from 2020-21 and has none), contact people, and security audits. Levi finds companies per thesis
 instead, and shows the evidence behind every number.

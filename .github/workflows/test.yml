@@ -58,6 +58,7 @@ jobs:
           sed -i 's/"80:80", "443:443"/"8080:80", "8443:443"/' compose.yml  # some runners use 443 themselves
           echo LEVI_DOMAIN=levi.test > .env
           docker compose up -d --build
+          docker compose exec -T levi python -c "import duckdb; duckdb.connect().execute('LOAD httpfs')"  # the map reader, in a container that cannot write
           docker compose exec -T levi levi user add ci@levi.test --role admin > /dev/null
           for i in 1 2 3 4 5; do
             docker compose exec -T proxy cat /data/caddy/pki/authorities/local/root.crt > root.crt && break; sleep 2

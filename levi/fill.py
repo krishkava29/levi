@@ -13,6 +13,7 @@ import ipaddress
 import re
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
 from urllib.parse import urlparse
@@ -224,15 +225,23 @@ def fill_company(levi, cid: int, limit: int = 6, retry_days: float = RETRY_DAYS)
         return out
     # the answer is stored below with the time it was asked, so the response cache would only repeat old misses
     ans = levi.llm.ask(research_prompt(row, asks), schema(asks), purpose="fill", tier="deep", web=True, system=P.SYSTEM, cache_days=0)
-    good: dict[str, dict] = {}
     facts = ans.get("facts") if isinstance(ans, dict) else None
-    for f in facts if isinstance(facts, list) else []:
+    _record(levi, cid, asks, facts if isinstance(facts, list) else [], out, levi.http)
+    levi.db.snap(cid, "_asked", None, raw=(levi.db.latest_signals(cid).get("_asked") or {}) | {f: time.time() for f in out["asked"]}, source="checked")
+    return out
+
+
+def _record(levi, cid: int, asks: list[Ask], facts: list, out: dict, http, by: str | None = None) -> None:
+    """Check each answer, score what the cited page confirms and keep the rest apart for a person to read."""
+    row = levi.db.company(cid)
+    good: dict[str, dict] = {}
+    for f in facts:
         a = BY_FIELD.get(f.get("field")) if isinstance(f, dict) else None
         if a not in asks or a.field in good:
             continue
-        v, why = check(levi.http, row, a, f)
+        v, why = check(http, row, a, f)
         item = {"field": a.field, "value": v, "url": str(f.get("url") or "")[:500], "quote": str(f.get("quote") or "")[:600],
-                "as_of": f.get("as_of"), "why": why, "ts": time.time()}
+                "as_of": f.get("as_of"), "why": why, "ts": time.time()} | ({"by": by} if by else {})
         if why:
             out["held"].append(item)
         else:
@@ -254,13 +263,63 @@ def fill_company(levi, cid: int, limit: int = 6, retry_days: float = RETRY_DAYS)
     if sheet:
         levi._apply_facts(cid, sheet, source="checked")
     old = known.get("_checked") or {}
-    held = {k: v for k, v in (old.get("held") or {}).items() if k not in good} | {h["field"]: h for h in out["held"]}
+    held = {k: v for k, v in (old.get("held") or {}).items() if k not in good} | {h["field"]: h for h in out["held"] if h["field"] not in (old.get("added") or {})}
     levi.db.snap(cid, "_checked", None, raw={"added": (old.get("added") or {}) | good, "held": held}, source="checked")
-    levi.db.snap(cid, "_asked", None, raw=(known.get("_asked") or {}) | {f: time.time() for f in out["asked"]}, source="checked")
     levi.score_company(cid)
+
+
+# ---------------------------------------------------------------- research done by someone else's assistant
+class _Read:
+    """Pages already fetched, all at once, so ten answers take as long as the slowest site."""
+    def __init__(self, http, urls: list[str]):
+        urls = list(dict.fromkeys(urls))
+        with ThreadPoolExecutor(8) as pool:
+            self.pages = dict(zip(urls, pool.map(lambda u: http.get(u, timeout=12), urls)))
+
+    def get(self, url: str, **kw):
+        return self.pages.get(url, (0, ""))
+
+
+def brief(levi, cid: int, limit: int = 8) -> str:
+    """What to look up about one company, for an assistant with its own web search."""
+    row, asks = levi.db.company(cid), [a for a, _ in questions(levi, cid, limit, 0)]
+    where = ", ".join(x for x in (row["city"], row["state"]) if x)
+    L = [f"{row['name']} (id {cid}). {row['category'] or 'Category unknown'}. {where or 'Location unknown'}. Website: {row['website'] or 'unknown'}. "
+         f"Today is {date.today():%B %Y}."]
+    if not row["website"]:
+        L += ["", "First find its own website and send it with levi_suggest_website. Levi opens it and checks that it names the company and its place."]
+    if not asks:
+        return "\n".join(L + ["", "Nothing else is missing that would move its score."])
+    return "\n".join(L + ["", "Missing facts, the most useful first:"] + [f"- {a.field}: {a.question}" for a in asks] + [
+        "", "Search the web for this exact company, then send what you find with levi_submit_facts. Each fact needs the page's address, a quote copied "
+        "word for word from that page (5 to 40 words) that states the fact, number included, and as_of, the date it is true for (YYYY or YYYY-MM). "
+        "Answer yes/no questions with yes, or leave them out. Levi opens each page and looks for the quote, so choose pages anyone can open. "
+        "Leave out what you cannot quote: nothing is better than a guess."])
+
+
+def submit(levi, cid: int, facts: list[dict], by: str) -> dict:
+    """Facts an assistant found. They get the same checks as Levi's own research, and never replace what came from elsewhere."""
+    old = (levi.db.latest_signals(cid).get("_checked") or {}).get("added") or {}
+    asks = [a for a, _ in questions(levi, cid, 99, 0)]
+    asks += [a for a in ASKS if a.field in old and a not in asks]
+    free = {a.field for a in asks}
+    out = {"asked": [], "added": [], "held": [], "known": sorted({f["field"] for f in facts} - free)}
+    facts = [f for f in facts if f["field"] in free]
+    http = _Read(levi.http, [f["url"] for f in facts if _public(f["url"])])
+    _record(levi, cid, asks, facts, out, http, by)
     return out
 
 
+def submitted_md(r: dict) -> str:
+    L = [f"Confirmed and scored: {len(r['added'])}. Not scored: {len(r['held'])}."] + facts_md(r["added"], r["held"])
+    if r["known"]:
+        L.append("Left as it was, because Levi has it from another source or does not need it: " + ", ".join(r["known"]) + ".")
+    if r["held"]:
+        L.append("You may try once more with an exact quote or a better page. Never change a quote to fit.")
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------- the whole run
 def _collected_recently(levi, cid: int, days: float = 7) -> bool:
     last = levi.db.last_seen(cid, "_raw_free")
     return last is not None and time.time() - last < days * 86400

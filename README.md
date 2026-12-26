@@ -75,8 +75,12 @@ their industry, place, headcount and payroll. What to know before you rely on it
 - The industry is what the borrower wrote on the form, and a few headcounts are typing errors. Levi marks the obvious ones.
 - It holds no contacts. Sole proprietors, and the owners' race, sex and veteran status that the file includes, are never stored.
 
-`levi sites` then looks for missing websites by trying addresses the name suggests. It accepts one only if the page names the
-company and its place, so it finds few: 20 of 120 in our test. The rest need a person or an AI search.
+`levi sites` then looks for missing websites in open map data and by trying addresses the name suggests. It accepts one only if the site
+names the company and its place, or names the company while the map lists it at the same ZIP code. In our test it found 174 of 420, and 107 without the
+map data. The map part needs DuckDB, which Docker has: elsewhere run `pip install "levi[maps]"`. It fetches up to a few hundred MB per state, only where
+at least five websites are missing, and keeps them 90 days. For the rest, ask your own assistant (docs/MCP.md) or a person.
+Places data: [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), from Meta, Microsoft, Foursquare (Copyright 2024 Foursquare Labs, Inc.,
+transformed to the Overture schema) and others.
 
 **Already sold?** Many companies still call themselves family-owned after a sale. `levi owner` checks the brand lists and
 press releases of 17 buyers (`levi/buyers.toml`, mostly home services), then the company's homepage, then does one AI search

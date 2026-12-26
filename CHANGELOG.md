@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0
+
+- **Your own assistant does the research.** Connected over MCP, Claude or ChatGPT asks Levi what is missing about a company, searches the web
+  itself, and sends back facts with a page and an exact quote. Levi opens each page and scores only what it finds there word for word. It
+  needs no AI key in Levi. It can also suggest a missing website and save a screening memo. All of it is signed, such as "Ana (Claude)".
+- **More websites found, still free and without AI**: Levi now also looks companies up in Overture Maps, open data kept on your own disk.
+  On 420 companies in Ohio, Florida and Texas it found 41%, where 1.4 found 25%; for HVAC firms 50%, up from 33%. Docker has it built in;
+  elsewhere run `pip install "levi[maps]"`. A state is up to a few hundred MB, fetched once every 90 days. `LEVI_MAPS=off` turns it off.
+- **Fewer wrong matches**: a name that starts with a state or another common word, such as "Texas", no longer counts as proof on its own.
+
 ## 1.4.0
 
 - **Levi inside your AI assistant**: a server that runs `levi serve` now has an MCP address, `/mcp`. Claude, ChatGPT, Codex and others
