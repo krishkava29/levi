@@ -19,6 +19,7 @@
   levi addons <company>               bolt-ons for a platform company
   levi fill [company] [--top 20]      look up the missing facts that matter most, scored only if confirmed on the page (LLM)
   levi memo <company>                 screening memo (LLM)
+  levi brief <company> [-o FILE]      one printed page to read before a call (--calls 10: a pack for the call list)
   levi outreach <company> [--draft]   sourced reasons to call now, optionally a short email draft (LLM)
   levi export --csv FILE              export leaderboard (--format hubspot|affinity for a CRM import)
   levi watch [--thesis T]             re-collect signals and report movers (run on a schedule)
@@ -596,6 +597,23 @@ def cmd_results(a):
     print(results.to_text(results.report(levi, _thesis(levi, a))))
 
 
+def cmd_brief(a):
+    from . import brief
+    if bool(a.company) == (a.calls is not None):
+        sys.exit("name one company, or use --calls 10 for the first ten on the call list")
+    levi = _levi(a)
+    if a.company:
+        c = _company(levi, a.company)
+        text, n, out = brief.one(levi, c["id"]), 1, a.out or f"{c['slug']}-brief.html"
+    else:
+        try:
+            (text, n), out = brief.pack(levi, a.calls, _thesis(levi, a)), a.out or "call-pack.html"
+        except ValueError as e:
+            sys.exit(str(e))
+    Path(out).write_text(text, encoding="utf-8")
+    print(f"wrote {out}: {n} {'company' if n == 1 else 'companies'}. Open it in a browser and print it, or save it as PDF there")
+
+
 def cmd_hunt(a):
     from . import hunt, reader
     levi = _levi(a)
@@ -803,6 +821,7 @@ def main(argv=None):
     add("called", cmd_called, CO, (["outcome"], {"nargs": "*", "help": "good target, not interested, already sold, wrong trade, closed, no answer or wrong number"}),
         (["--note"], {}), (["--undo"], {"action": "store_true", "help": "take back the newest result, if it was a mistake"}))
     add("results", cmd_results, T, (["--import"], {"dest": "file", "metavar": "FILE", "help": "read the results you typed into the file of `levi calls --csv`"}))
+    add("brief", cmd_brief, (["company"], {"nargs": "?"}), T, (["--calls"], {"type": int, "metavar": "N", "help": "a pack for the first N on the call list"}), (["-o", "--out"], {"metavar": "FILE"}))
     add("hunt", cmd_hunt, (["industry"], {}), (["--state"], {"required": True}), (["--city"], {}), (["--min-revenue"], {"type": float}), (["--max-revenue"], {"type": float}),
         (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--top"], {"type": int, "default": 200, "help": "at most 500"}), (["--thesis"], {}),
         (["--only"], {"choices": ["hvac", "plumbing"], "help": "these share one industry code; leave out names that show the other"}),

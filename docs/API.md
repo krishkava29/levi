@@ -20,6 +20,7 @@ Writes are `POST` with a JSON body. Errors come as `{"error": "<what to do>"}`: 
 | `/api/company` | `id` | everything about one company, with sources |
 | `/api/export` | filters, `format` (`levi`, `hubspot`, `affinity`) | CSV |
 | `/api/report` | `id` | the dossier as Markdown |
+| `/api/brief`, `/api/brief/pack` | `id`; or `calls` (1 to 40) and `thesis` | a printable page for one company, or a pack for the first ones on the call list (HTML) |
 | `/api/digest` | `days`, `thesis` | follow-ups, first calls, news, movers |
 | `/api/views` | | saved views, each with its number of new matches |
 | `/api/jobs`, `/api/job` | `id` | jobs, schedules; one job with its log |

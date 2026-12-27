@@ -135,6 +135,14 @@ l.score_company(m)`;
       await p.click("nav >> text=Call list"); await p.waitForSelector("tr:has-text('Waco Comfort') >> text=(254) 555-0100"); await shot(p, "calls");
       assert.equal(await p.getAttribute("tr:has-text('Waco Maybe') a.flag", "href"), "https://buyer.example/deal"); assert.match(await p.innerText(".board tbody tr:last-child"), /Waco Maybe/);
       const [sheet] = await Promise.all([p.waitForEvent("download"), p.click("a:has-text('Download')")]); assert.match(fs.readFileSync(await sheet.path(), "utf8"), /Possibly sold to Big Buyer: https:\/\/buyer.example\/deal/);
+      const paper = async (from, click, heads, pages) => {  // opens in its own tab, under its own rules, and prints one page each on both sizes of paper
+        await from(); const [t] = await Promise.all([p.waitForEvent("popup"), p.click(click)]); await t.waitForSelector("h1"); t.on("console", m => problems.push(m.text()));
+        assert.deepEqual(await t.locator("h1").allTextContents(), heads); assert.equal(await t.evaluate(() => getComputedStyle(document.querySelector(".strip")).display), "grid", "its style sheet is allowed"); await shot(t, "brief");
+        for (const format of ["Letter", "A4"]) assert.equal(((await t.pdf({format, preferCSSPageSize: true})).toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length, pages, format);
+        await t.close();
+      };
+      await paper(() => p.click("button:has-text('Print call pack')"), ".menu a:has-text('All')", ["Call pack", "Waco Comfort", "Waco Maybe"], 3);
+      await p.click("tr:has-text('Waco Comfort') .name"); await p.waitForSelector("#detail h2:has-text('Waco Comfort')"); await paper(() => p.click("#detail [aria-label=More]"), "text=Print brief", ["Waco Comfort"], 1); await p.click("#detail [aria-label=Close]");
       await p.click("tr:has-text('Waco Comfort') button:has-text('Write')"); assert.match(await p.inputValue("dialog [name=body]"), /in business since 1978/); await shot(p, "compose");
       await p.click("dialog button:has-text('I sent it')"); await said(p, "Waco Comfort is contacted"); await p.waitForSelector(".board tr:has-text('Waco Comfort')", {state: "detached"});
       await p.click("nav >> text=Outreach"); await p.waitForSelector("text=Waiting for an answer (1)"); await shot(p, "outreach");

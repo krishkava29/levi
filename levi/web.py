@@ -26,7 +26,7 @@ from . import analysis as A
 from . import digest as D
 from . import outreach as O
 from . import owner as OW
-from . import crm, directory, geo, hubspot, mail, mcp, plans, reader, register, results, sites, taste
+from . import brief, crm, directory, geo, hubspot, mail, mcp, plans, reader, register, results, sites, taste
 from .auth import ROLES, Auth, AuthError, may
 from .db import STATUSES, slugify
 from .intel import KINDS
@@ -51,6 +51,10 @@ class File:
         self.name, self.ctype, self.body = name, ctype, text.encode()
 
 
+class Printed(File):
+    """A page to read and print in a tab of its own. It brings its own rules: its one style sheet, and nothing else."""
+
+
 class Api:
     """Plain functions (what was asked, who asks), testable without a socket. Raise ValueError to say no."""
 
@@ -64,6 +68,7 @@ class Api:
             (g, "/api/board"): (self.board, "viewer"), (g, "/api/company"): (self.company, "viewer"),
             (g, "/api/digest"): (self.digest, "viewer"), (g, "/api/export"): (self.export, "viewer"),
             (g, "/api/report"): (self.report, "viewer"), (g, "/api/people"): (self.people, "viewer"),
+            (g, "/api/brief"): (self.brief, "viewer"), (g, "/api/brief/pack"): (self.brief_pack, "viewer"),
             (p, "/api/status"): (self.status, "analyst"), (p, "/api/note"): (self.note, "analyst"),
             (p, "/api/bulk"): (self.bulk, "analyst"), (p, "/api/company/add"): (self.add, "analyst"),
             (p, "/api/company/edit"): (self.edit, "analyst"), (p, "/api/company/not-sold"): (self.not_sold, "analyst"),
@@ -157,6 +162,17 @@ class Api:
     def report(self, q, user):
         cid = self._cid(q)
         return File(f"{slugify(self.db.company(cid)['name'])}.md", "text/markdown", dossier_md(self.levi.dossier(cid)))
+
+    def _notes(self, user) -> bool:
+        return may(user, self.routes["GET", "/api/company"][1])  # on paper only for those who may read them in the app
+
+    def brief(self, q, user):
+        return Printed("brief.html", "text/html", brief.one(self.levi, self._cid(q), self._notes(user)))
+
+    def brief_pack(self, q, user):
+        text, n = brief.pack(self.levi, int(q.get("calls") or 10), q.get("thesis") or None, self._notes(user), search.rows(self.levi))
+        self.db.log_action(user, "printed a call pack", q.get("thesis") or "", f"{n} companies")
+        return Printed("call-pack.html", "text/html", text)
 
     def export(self, q, user):
         fmt = q.get("format") or "levi"
@@ -946,6 +962,8 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
             if not may(user, role):
                 raise PermissionError
             out = fn(arg, user | {"base": self._base()})
+            if isinstance(out, Printed):
+                return self._send(200, out.body, "text/html; charset=utf-8", {"Content-Security-Policy": brief.CSP + "; frame-ancestors 'none'"})
             if isinstance(out, File):
                 return self._send(200, out.body, out.ctype + "; charset=utf-8", {"Content-Disposition": f'attachment; filename="{out.name}"'})
             self._json(200, out)
