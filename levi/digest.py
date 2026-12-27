@@ -5,6 +5,7 @@ import json
 import time
 import urllib.request
 
+from . import results
 from .intel import AVOID, KINDS
 
 DAY = 86400
@@ -14,7 +15,7 @@ def build(levi, thesis: str | None = None, days: int = 7, min_delta: float = 2.0
     db, now = levi.db, time.time()
     since = now - days * DAY
     board = [r for r in db.leaderboard(thesis, limit=100_000, include_passed=False) if not r["owned"]]
-    in_crm = db.known_matcher()
+    in_crm, called = db.known_matcher(), {k for k, v in results.latest(db).items() if v["final"]}
     was = db.scores_at(since)
     events = [e for e in db.events(since=since, thesis=thesis) if e["status"] != "passed"]
     # a sale headline stays relevant for months, long after it leaves this week's news
@@ -40,7 +41,7 @@ def build(levi, thesis: str | None = None, days: int = 7, min_delta: float = 2.0
         "days": days, "thesis": thesis, "tracked": len(board), "generated": now,
         "follow_ups": follow_ups(levi, thesis, now),
         "first_calls": [row(r, reasons=json.loads(r["card"]).get("reasons", [])[:2]) for r in board
-                        if r["status"] in ("new", "watching") and r["id"] not in flagged and not r["no_contact"]
+                        if r["status"] in ("new", "watching") and r["id"] not in flagged and r["id"] not in called and not r["no_contact"]
                         and not in_crm(r["name"], r["website"])][:5],
         "new": [row(r) for r in board if r["first_seen"] >= since][:limit],
         "movers": movers[:limit], "tells": {k: v[:limit] for k, v in tells.items() if v},

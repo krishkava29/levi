@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.8.0
+
+- **Call results.** Record how each call went: good target, not interested, already sold, wrong trade, closed, no answer or wrong number. Use the Call list
+  page, `levi called`, or the spreadsheet from `levi calls --csv` (`levi results --import FILE`). `levi results` shows how many calls reached somebody and how
+  many were good targets, split by what Levi knew beforehand. With too few calls it says so.
+- Companies with a result leave the call list and are under "Called". A result never changes a company's status or ownership.
+- **Compare markets.** `levi markets hvac` compares the states for one industry, and `levi markets --state TX` the industries of one state: companies in your
+  size range, middle size, share of the ten largest, and growth of staff plans since 2020. Also on the Directory page. There is no overall score.
+- **One-page brief.** `levi brief "<Company>"` makes one printed page to read before a call: what to check first, why it is listed, size, ownership, what is not
+  known, and what to ask, each fact with its source. `levi brief --calls 10` makes a pack for the call list. Also in the web app.
+- All three are free and use no AI.
+
 ## 1.7.0
 
 - **223,000 more companies in the directory.** It held only companies that took a pandemic loan over $150,000. `levi directory --plans` now also adds those that file a staff

@@ -20,11 +20,13 @@ Writes are `POST` with a JSON body. Errors come as `{"error": "<what to do>"}`: 
 | `/api/company` | `id` | everything about one company, with sources |
 | `/api/export` | filters, `format` (`levi`, `hubspot`, `affinity`) | CSV |
 | `/api/report` | `id` | the dossier as Markdown |
+| `/api/brief`, `/api/brief/pack` | `id`; or `calls` (1 to 40) and `thesis` | a printable page for one company, or a pack for the first ones on the call list (HTML) |
 | `/api/digest` | `days`, `thesis` | follow-ups, first calls, news, movers |
 | `/api/views` | | saved views, each with its number of new matches |
 | `/api/jobs`, `/api/job` | `id` | jobs, schedules; one job with its log |
 | `/api/people`, `/api/me` | | who can be assigned; who you are |
-| `/api/calls` | `thesis` | who to call first, with the facts read on their websites |
+| `/api/calls` | `thesis`, `called` | who to call first, with the facts read on their websites; with `called=1`, the companies with a call result and the report on them |
+| `/api/calls/export` | `thesis` | the call list as CSV, with an empty `result` and `result note` column to fill in |
 | `/api/taste` | | what Levi learned from your decisions |
 | `/api/near` | `id`, `miles` (1 to 500), `naics`, `bigger` | companies in the same trade around one of yours; without `id`, the ones you own |
 | `/api/outreach`, `/api/outreach/fill` | `id`, or `message` | drafts, sent and answered; your template filled in for one company |
@@ -41,6 +43,9 @@ Revenue is always an **estimate** with a range and a confidence. Keep them toget
 and `page`. `loaded` is null until someone loads it. `plans` is null until the staff plan filings are loaded; then a row can have a `plan` with `then`, `now`, their years and `status` (`filed`, `ended`, `new`). `/api/directory/industries?q=hvac` turns words into codes; its `meant`
 reads a whole phrase, such as "hvac in Austin, TX", as `industry`, `state`, `city` and `name`.
 
+`/api/markets` compares markets in the directory: `compare=state` with `naics`, or `compare=industry` with `state`. It takes the same size filters and `franchise`, `sort` (`companies`, `newer`, `size`, `top10`, `growth`, `name`)
+and `reverse=1`. A company counts when the middle of its revenue estimate is in the range; `middle=1` does the same in `/api/directory`. `working` is true while newer head counts are still being matched (about a minute, once per load). Show `limits` with the numbers.
+
 ## Write
 
 | `POST` | Body |
@@ -56,6 +61,8 @@ reads a whole phrase, such as "hvac in Austin, TX", as `industry`, `state`, `cit
 | `/api/outreach/save` | `id` or `message`, `kind` (`email`, `letter`, `call`), `subject`, `body` |
 | `/api/outreach/sent`, `/answered`, `/discard` | `message` and `follow_days`; `message`, `answer` (`interested`, `later`, `no`, `stop`) and `note`; `message` |
 | `/api/outreach/template` | `subject`, `body`, `follow_up` |
+| `/api/calls/result` | `id`, `outcome` (`good`, `not_interested`, `sold`, `wrong_trade`, `closed`, `no_answer`, `wrong_number`) and `note`; or `id` and `undo` to take back the newest |
+| `/api/calls/import` | `csv`: the text of a filled-in call list. Answers with what it could not match or understand |
 | `/api/taste` | `on` |
 | `/api/weekly` | `on` (your own weekly email) |
 | `/api/directory/add` | `ids` (up to 500, from `/api/directory`), `thesis` |

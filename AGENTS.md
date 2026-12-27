@@ -38,6 +38,8 @@ and it leaves an audit trail in `~/.levi/levi.db`.
    For any other US industry, start with `levi directory <industry> --state <ST>` (free, no AI; `--load` once if it asks). Say that its
    headcount and payroll are from 2020-21, that revenue is an estimate, and that some companies have since closed or been sold. `levi directory --plans` (free, about 460 MB) adds newer head counts from
    staff plan filings, and companies that are not in the loan file (marked *: their people are plan members and their revenue is a rougher guess, so say so). "No website read" on the call list means only that filing is known: say so. "Look first" means that plan stopped, or that the website never mentions the company's trade; its text says which. For a stopped plan, check for a sale, and never say the company was sold because of it.
+   "Where should we look?" is `levi markets <industry>` (states) or `levi markets --state <ST>` (industries): free, no AI. Do not make one score of it. Say that growth leaves out companies whose plan ended,
+   that small differences are chance, and how many companies each growth figure is based on.
    For a whole search ("HVAC in Texas, $5M to $20M") use `levi hunt <trade> --state <ST> --min-revenue <n> --max-revenue <n>`: `--plan` first, then without it. It adds up to
    200 companies, reads their sites, looks for past sales and prints who to call. Say which are possibly sold, with the link.
    Add only what the user wants with `--add "<thesis>"`, then `levi sites --thesis "<thesis>"` for websites and `levi owner` for sales.
@@ -46,7 +48,10 @@ and it leaves an audit trail in `~/.levi/levi.db`.
    Without an AI key in Levi, research with your own web search: `levi_research`, then `levi_submit_facts` with exact quotes (docs/MCP.md). Never alter a quote.
    Assistants connect to a team server at `/mcp` (docs/MCP.md). Never let one in on the user's behalf: they sign in and choose themselves.
 12. "Who should I call first?" is `levi read --thesis <name>` (free, slow and polite), then `levi calls`. Pass on the quote and link of each
-   fact. What a site says about its owner is a claim. "What is near our company?" is `levi near "<Company>"` after `levi own "<Company>"`.
+   fact. What a site says about its owner is a claim. For something to print, use `levi brief "<Company>"` or `levi brief --calls <n> -o <file>` (free, at most 40): pass on what stands under Check first,
+   and do not publish or send the pages, which can hold the team's notes. After the user has called, record what they said with `levi called "<Company>" <result> --note "..."`, or
+   `levi results --import <file>` for a filled-in call list: never guess a result, and pass on the lines it could not read. "Already sold" from a call is a claim, so change the status only when asked.
+   `levi results` shows whether the list was right: repeat its warning about too few calls, and give the range with every share. "What is near our company?" is `levi near "<Company>"` after `levi own "<Company>"`.
 13. When the user passes on a company, record their reason with `levi status "<Company>" passed --why <reason>`; never guess one. `levi taste`
    shows what was learned: it needs at least 30 decisions, usually about 100, and says so when it has no clear pattern.
 14. Drafts come from `levi outreach "<Company>" --save`. A person sends them; run `levi sent <no.>` or `--answer` only when the user says it happened.

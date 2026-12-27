@@ -18,7 +18,7 @@ from . import digest as D
 from . import directory as DR
 from . import fill as F
 from . import outreach as O
-from . import geo, plans, reader, search, taste
+from . import geo, markets, plans, reader, results, search, taste
 from . import hunt as HU
 from . import owner as OW
 from .auth import may
@@ -96,6 +96,10 @@ def _tools(levi, api, user, background: bool):
 
     def note(a):
         api.note({"id": cid(a), "kind": a.get("kind", "note"), "text": a["text"], "follow_up": a.get("follow_up")}, user)
+        return "ok"
+
+    def called(a):
+        api.call_result({"id": cid(a), "outcome": a["result"], "note": a.get("note")}, user)
         return "ok"
 
     def tag(a):
@@ -196,6 +200,18 @@ def _tools(levi, api, user, background: bool):
         plans.add_to(levi.s.home, r["rows"])
         return said + DR.to_text(r, DR.sizes(levi.s.home, f))
 
+    def compare(a):
+        if not DR.about(levi.s.home):
+            return market(a)  # says how to load it
+        if bool(a.get("industry")) == bool(a.get("state")):
+            raise ValueError("give an industry to compare the states, or a state to compare its industries")
+        codes = DR.industries(a.get("industry") or "")
+        if a.get("industry") and not codes:
+            raise ValueError("no industry of that name")
+        r = markets.compare(levi.s.home, "state" if codes else "industry", {"naics": codes[0]["code"] if codes else None, "state": a.get("state"), "min_jobs": a.get("min_people"), "max_jobs": a.get("max_people"),
+                                                                           "min_revenue": a.get("min_revenue"), "max_revenue": a.get("max_revenue")}, a.get("sort") or "companies", a.get("reverse", False))
+        return (f"Industry: {codes[0]['title']} ({codes[0]['code']})\n" if codes else "") + markets.to_text(r, a.get("limit", 10))
+
     lines = {"type": "array", "items": {"type": "string"}, "maxItems": 12}
     fact = {"type": "object", "required": ["field", "value", "url", "quote"], "additionalProperties": False, "properties": {
         "field": {"type": "string", "enum": [x.field for x in F.ASKS]}, "value": {"type": "string", "description": "A plain number, yes, or one of: " + ", ".join(F.OWNER)},
@@ -233,6 +249,11 @@ def _tools(levi, api, user, background: bool):
                            "from 2020-21 loan records and revenue is an estimate: always say so. Some lines add a newer count of people in the staff plan. Some have since closed or been sold.",
                            {"industry": {"type": "string"}, "state": {"type": "string"}, "name": {"type": "string"}, "min_people": {"type": "integer"},
                             "max_people": {"type": "integer"}} | LIM, [], market, "read"),
+        "levi_markets": ("Compare markets", "Where to hunt: one industry across the US states (give industry), or one state across industries (give state). Per market: companies in range, newer head counts, middle size, "
+                         "share of people in the ten largest, growth of staff plans since 2020. There is no overall score: do not make one up. Repeat the limits it prints, above all that growth leaves out companies whose plan ended.",
+                         {"industry": {"type": "string"}, "state": {"type": "string", "description": "Two letters, such as TX"}, "min_people": {"type": "integer"}, "max_people": {"type": "integer"},
+                          "min_revenue": {"type": "integer", "description": "US dollars"}, "max_revenue": {"type": "integer", "description": "US dollars"},
+                          "sort": {"type": "string", "enum": list(markets.SORTS), "description": "top10 puts the most fragmented first"}, "reverse": {"type": "boolean"}} | LIM, [], compare, "read"),
         "levi_hooks": ("Reasons to get in touch", "Sourced reasons to contact a founder now, and anything to read first.", CO, ["company"],
                        lambda a: O.to_md(O.hooks(levi, cid(a))), "read"),
         "levi_collect": ("Refresh public signals", "Refresh free public signals for one company (no LLM budget).", CO, ["company"], slow("collect", collect), "write"),
@@ -243,6 +264,10 @@ def _tools(levi, api, user, background: bool):
                             ["company", "state"], status, "write"),
         "levi_call_list": ("Who to call first", "Who to call first, from facts read on companies' own websites, each with its words and link. What a site says about its "
                            "owner is a claim.", TH | LIM, [], lambda a: reader.calls_text(reader.call_list(levi, thesis(a))[:a.get("limit", 10)]), "read"),
+        "levi_call_results": ("How the calls went", "How many companies were called, reached and good targets, and whether what Levi knew beforehand made a difference. Repeat its warnings "
+                              "about too few calls. What was said on a call is a claim.", TH, [], lambda a: results.to_text(results.report(levi, thesis(a))), "read"),
+        "levi_log_call": ("Log how a call went", "Record how the user's call to a company went. Only what the user said happened. It does not change the company's status or ownership.",
+                          CO | {"result": {"type": "string", "enum": list(results.OUTCOMES)}, "note": {"type": "string"}}, ["company", "result"], called, "write"),
         "levi_read_site": ("Read a company's website", "Read one company's own website for facts (no LLM budget).", CO, ["company"],
                            slow("read", lambda c: reader.to_text(reader.run(levi, [levi.db.company(c)]))), "write"),
         "levi_nearby": ("Companies nearby", "Smaller companies in the same trade near one the user owns, tracked or not. Headcounts are from 2020-21 and revenue is estimated.",

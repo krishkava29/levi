@@ -19,6 +19,7 @@
   levi addons <company>               bolt-ons for a platform company
   levi fill [company] [--top 20]      look up the missing facts that matter most, scored only if confirmed on the page (LLM)
   levi memo <company>                 screening memo (LLM)
+  levi brief <company> [-o FILE]      one printed page to read before a call (--calls 10: a pack for the call list)
   levi outreach <company> [--draft]   sourced reasons to call now, optionally a short email draft (LLM)
   levi export --csv FILE              export leaderboard (--format hubspot|affinity for a CRM import)
   levi watch [--thesis T]             re-collect signals and report movers (run on a schedule)
@@ -35,6 +36,7 @@
   levi directory --load               download the US company directory, about 700,000 firms (free, once)
   levi directory --plans              add newer head counts from staff plan filings (free, about 460 MB, once a year)
   levi directory hvac --state TX --min-people 30 --max-people 150 [--add "hvac texas"]
+  levi markets hvac                   where to hunt: one industry across the states (--state TX: its industries)
   levi sites --thesis "hvac texas"    find the missing websites (free, no AI)
   levi hubspot                        read HubSpot's companies, add the ones in your pipeline (HUBSPOT_TOKEN)
   levi backup <file>                  a safe copy of the database, even while Levi runs (restore puts one back)
@@ -544,6 +546,29 @@ def cmd_directory(a):
         sys.exit(str(e))
 
 
+def cmd_markets(a):
+    from . import directory as DR
+    from . import markets
+    levi = _levi(a)
+    if bool(a.industry) == bool(a.state):
+        sys.exit("Give an industry to compare the states, or --state TX to compare its industries.")
+    codes = DR.industries(a.industry) if a.industry else []
+    if a.industry and not codes:
+        sys.exit("No industry of that name. Try another word, or a NAICS code.")
+    q = {"naics": codes[0]["code"] if codes else None, "state": a.state, "min_jobs": a.min_people, "max_jobs": a.max_people, "min_revenue": a.min_revenue, "max_revenue": a.max_revenue}
+    try:
+        r = markets.compare(levi.s.home, "state" if codes else "industry", q, a.sort, a.reverse, wait=True, log=levi.log)
+        if a.csv:
+            Path(a.csv).write_text(markets.to_csv(r), newline="")
+            print(f"wrote {len(r['rows'])} markets -> {a.csv}")
+            return
+        if codes:
+            print(f"Industry: {codes[0]['title']} ({codes[0]['code']})" + (". Others: " + "; ".join(f"{i['title']} ({i['code']})" for i in codes[1:6]) if codes[1:] else ""))
+        print(markets.to_text(r, a.limit))
+    except (ValueError, RuntimeError, OSError) as e:
+        sys.exit(str(e))
+
+
 def cmd_sites(a):
     from . import sites
     levi = _levi(a)
@@ -567,6 +592,50 @@ def cmd_calls(a):
         print(f"wrote {len(hits)} companies -> {a.csv}")
         return
     print(reader.calls_text(hits[:a.limit]))
+
+
+def cmd_called(a):
+    from . import results
+    levi = _levi(a)
+    c = _company(levi, a.company)
+    try:
+        if a.undo:
+            print(f"{c['name']}: took back \"{results.undo(levi, c['id']).lower()}\"")
+            return
+        outcome, more = results.understand(" ".join(a.outcome))
+        note = ". ".join(x for x in (" ".join(a.outcome) if more else "", a.note or "") if x)
+        print(f"{c['name']}: {results.record(levi, c['id'], outcome, note).lower()}. Its status is still {c['status']}.")
+    except ValueError as e:
+        sys.exit(str(e))
+
+
+def cmd_results(a):
+    from . import results
+    levi = _levi(a)
+    if a.file:
+        try:
+            print(results.import_text(results.read_file(levi, a.file)))
+        except (ValueError, OSError) as e:
+            sys.exit(str(e))
+        return
+    print(results.to_text(results.report(levi, _thesis(levi, a))))
+
+
+def cmd_brief(a):
+    from . import brief
+    if bool(a.company) == (a.calls is not None):
+        sys.exit("name one company, or use --calls 10 for the first ten on the call list")
+    levi = _levi(a)
+    if a.company:
+        c = _company(levi, a.company)
+        text, n, out = brief.one(levi, c["id"]), 1, a.out or f"{c['slug']}-brief.html"
+    else:
+        try:
+            (text, n), out = brief.pack(levi, a.calls, _thesis(levi, a)), a.out or "call-pack.html"
+        except ValueError as e:
+            sys.exit(str(e))
+    Path(out).write_text(text, encoding="utf-8")
+    print(f"wrote {out}: {n} {'company' if n == 1 else 'companies'}. Open it in a browser and print it, or save it as PDF there")
 
 
 def cmd_hunt(a):
@@ -769,10 +838,17 @@ def main(argv=None):
         (["--city"], {}), (["--name"], {}), (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--min-revenue"], {"type": float}),
         (["--max-revenue"], {"type": float}), (["--no-franchise"], {"action": "store_true"}), (["--sort"], {"choices": ["revenue", "jobs", "payroll", "name"], "default": "revenue"}),
         (["--top"], {"type": int, "default": 25}), (["--add"], {"metavar": "THESIS"}))
+    add("markets", cmd_markets, (["industry"], {"nargs": "?"}), (["--state"], {}), (["--min-revenue"], {"type": float}), (["--max-revenue"], {"type": float}), (["--min-people"], {"type": int}),
+        (["--max-people"], {"type": int}), (["--sort"], {"choices": ["companies", "newer", "size", "top10", "growth", "name"], "default": "companies"}), (["--reverse"], {"action": "store_true"}),
+        (["--limit"], {"type": int, "default": 25}), (["--csv"], {"metavar": "FILE", "help": "write all of them to a spreadsheet file"}))
     SEARCH = (["--search"], {"action": "store_true", "help": "also spend one SerpAPI search on each company no guess found"})
     add("sites", cmd_sites, (["--thesis"], {}), (["--top"], {"type": int, "default": 200}), SEARCH)
     add("read", cmd_read, (["company"], {"nargs": "?"}), T, (["--top"], {"type": int, "default": 200}), SEARCH)
     add("calls", cmd_calls, T, LIM, (["--csv"], {"metavar": "FILE", "help": "write the whole list to a spreadsheet file"}))
+    add("called", cmd_called, CO, (["outcome"], {"nargs": "*", "help": "good target, not interested, already sold, wrong trade, closed, no answer or wrong number"}),
+        (["--note"], {}), (["--undo"], {"action": "store_true", "help": "take back the newest result, if it was a mistake"}))
+    add("results", cmd_results, T, (["--import"], {"dest": "file", "metavar": "FILE", "help": "read the results you typed into the file of `levi calls --csv`"}))
+    add("brief", cmd_brief, (["company"], {"nargs": "?"}), T, (["--calls"], {"type": int, "metavar": "N", "help": "a pack for the first N on the call list"}), (["-o", "--out"], {"metavar": "FILE"}))
     add("hunt", cmd_hunt, (["industry"], {}), (["--state"], {"required": True}), (["--city"], {}), (["--min-revenue"], {"type": float}), (["--max-revenue"], {"type": float}),
         (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--top"], {"type": int, "default": 200, "help": "at most 500"}), (["--thesis"], {}),
         (["--only"], {"choices": ["hvac", "plumbing"], "help": "these share one industry code; leave out names that show the other"}),

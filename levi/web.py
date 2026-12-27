@@ -26,7 +26,7 @@ from . import analysis as A
 from . import digest as D
 from . import outreach as O
 from . import owner as OW
-from . import crm, directory, geo, hubspot, mail, mcp, plans, reader, register, sites, taste
+from . import brief, crm, directory, geo, hubspot, mail, markets, mcp, plans, reader, register, results, sites, taste
 from .auth import ROLES, Auth, AuthError, may
 from .db import STATUSES, slugify
 from .intel import KINDS
@@ -51,6 +51,10 @@ class File:
         self.name, self.ctype, self.body = name, ctype, text.encode()
 
 
+class Printed(File):
+    """A page to read and print in a tab of its own. It brings its own rules: its one style sheet, and nothing else."""
+
+
 class Api:
     """Plain functions (what was asked, who asks), testable without a socket. Raise ValueError to say no."""
 
@@ -64,6 +68,7 @@ class Api:
             (g, "/api/board"): (self.board, "viewer"), (g, "/api/company"): (self.company, "viewer"),
             (g, "/api/digest"): (self.digest, "viewer"), (g, "/api/export"): (self.export, "viewer"),
             (g, "/api/report"): (self.report, "viewer"), (g, "/api/people"): (self.people, "viewer"),
+            (g, "/api/brief"): (self.brief, "viewer"), (g, "/api/brief/pack"): (self.brief_pack, "viewer"),
             (p, "/api/status"): (self.status, "analyst"), (p, "/api/note"): (self.note, "analyst"),
             (p, "/api/bulk"): (self.bulk, "analyst"), (p, "/api/company/add"): (self.add, "analyst"),
             (p, "/api/company/edit"): (self.edit, "analyst"), (p, "/api/company/not-sold"): (self.not_sold, "analyst"),
@@ -78,7 +83,9 @@ class Api:
             (g, "/api/tokens"): (self.tokens, "viewer"), (p, "/api/tokens/add"): (self.add_token, "viewer"),
             (p, "/api/tokens/delete"): (self.delete_token, "viewer"), (g, "/api/directory"): (self.directory, "viewer"),
             (g, "/api/directory/industries"): (self.industries, "viewer"), (p, "/api/directory/add"): (self.directory_add, "analyst"),
+            (g, "/api/markets"): (self.markets, "viewer"),
             (g, "/api/calls"): (self.calls, "viewer"), (g, "/api/calls/export"): (self.calls_export, "viewer"), (g, "/api/taste"): (self.taste, "viewer"), (p, "/api/taste"): (self.set_taste, "analyst"),
+            (p, "/api/calls/result"): (self.call_result, "analyst"), (p, "/api/calls/import"): (self.call_import, "analyst"),
             (g, "/api/near"): (self.near, "viewer"), (p, "/api/company/mark"): (self.mark, "analyst"),
             (g, "/api/outreach"): (self.outreach, "viewer"), (g, "/api/outreach/fill"): (self.fill_draft, "viewer"),
             (p, "/api/outreach/save"): (self.save_draft, "analyst"), (p, "/api/outreach/sent"): (self.mark_sent, "analyst"),
@@ -135,6 +142,13 @@ class Api:
         names = [directory.industry(c) for c in f.get("naics", [])]
         return r | {"plans": plans.about(home)} | directory.sizes(home, f) | {"loaded": about, "industries": [{"code": c, "title": n["title"]} for c, n in zip(f.get("naics", []), names) if n]}
 
+    def markets(self, q, user):
+        """One industry across the states, or one state across industries. {"loaded": null} when there is no directory yet."""
+        if not directory.about(self.levi.s.home):
+            return {"loaded": None}
+        r = markets.compare(self.levi.s.home, q.get("compare") or "state", q, q.get("sort") or "companies", bool(q.get("reverse")))
+        return r | {"enough": markets.ENOUGH, "industries": [{"code": c, "title": n["title"]} for c in r["filters"].get("naics", []) if (n := directory.industry(c))]}
+
     def industries(self, q, user):
         return {"industries": directory.industries(q.get("q") or ""), "meant": directory.understand(q.get("q") or "")}
 
@@ -156,6 +170,17 @@ class Api:
     def report(self, q, user):
         cid = self._cid(q)
         return File(f"{slugify(self.db.company(cid)['name'])}.md", "text/markdown", dossier_md(self.levi.dossier(cid)))
+
+    def _notes(self, user) -> bool:
+        return may(user, self.routes["GET", "/api/company"][1])  # on paper only for those who may read them in the app
+
+    def brief(self, q, user):
+        return Printed("brief.html", "text/html", brief.one(self.levi, self._cid(q), self._notes(user)))
+
+    def brief_pack(self, q, user):
+        text, n = brief.pack(self.levi, int(q.get("calls") or 10), q.get("thesis") or None, self._notes(user), search.rows(self.levi))
+        self.db.log_action(user, "printed a call pack", q.get("thesis") or "", f"{n} companies")
+        return Printed("call-pack.html", "text/html", text)
 
     def export(self, q, user):
         fmt = q.get("format") or "levi"
@@ -209,13 +234,27 @@ class Api:
     # ------------------------------------------------ who to call, what we like, what is nearby
     def calls(self, q, user):
         everything = search.rows(self.levi)
-        hits = reader.call_list(self.levi, q.get("thesis") or None, everything)
-        return {"rows": hits[:MOST_CALLS], "total": len(hits), "read": sum(r["site"] is not None for r in everything), "tracked": len(everything)}
+        thesis, done = q.get("thesis") or None, q.get("called") == "1"
+        todo, called = reader.call_list(self.levi, thesis, everything), results.called(self.levi, thesis, everything)
+        hits = called if done else todo
+        return {"to_call": len(todo), "called": len(called), "outcomes": results.OUTCOMES, "report": results.report(self.levi, thesis) if done else None,
+                "rows": hits[:MOST_CALLS], "total": len(hits), "read": sum(r["site"] is not None for r in everything), "tracked": len(everything)}
 
     def calls_export(self, q, user):
         hits = reader.call_list(self.levi, q.get("thesis") or None)
         self.db.log_action(user, "exported the call list", q.get("thesis") or "", f"{len(hits)} companies")
         return File(f"levi-calls-{time.strftime('%Y-%m-%d')}.csv", "text/csv", reader.calls_csv(hits))
+
+    def call_result(self, b, user):
+        cid = self._cid(b)
+        label = results.undo(self.levi, cid, self._by(user)) if b.get("undo") else results.record(self.levi, cid, str(b.get("outcome") or ""), b.get("note"), self._by(user))
+        self.db.log_action(user, "took back a call result" if b.get("undo") else "logged a call result", self.db.company(cid)["name"], label)
+        return {"ok": True}
+
+    def call_import(self, b, user):
+        r = results.import_sheet(self.levi, str(b.get("csv") or ""), self._by(user))
+        self.db.log_action(user, "read call results from a spreadsheet", "", f"{len(r['added'])} recorded, {len(r['problems'])} to look at")
+        return r
 
     def report_sale(self, b, user):
         cid = self._cid(b)
@@ -754,7 +793,7 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
                     n = int(self.headers.get("Content-Length") or 0)
                     if (self.headers.get("Content-Type") or "").split(";")[0] != "application/json":
                         return self._json(403, {"error": "refused"})
-                    if not 0 <= n <= (6_000_000 if u.path == "/api/import" else 200_000):
+                    if not 0 <= n <= (6_000_000 if u.path in ("/api/import", "/api/calls/import") else 200_000):
                         return self._json(413, {"error": "that is too big. Files may have up to 6 MB"})
                     try:
                         arg = json.loads(self.rfile.read(n) or b"{}")
@@ -931,6 +970,8 @@ def make_server(levi, port: int = 8765, host: str = "127.0.0.1", public_url: str
             if not may(user, role):
                 raise PermissionError
             out = fn(arg, user | {"base": self._base()})
+            if isinstance(out, Printed):
+                return self._send(200, out.body, "text/html; charset=utf-8", {"Content-Security-Policy": brief.CSP + "; frame-ancestors 'none'"})
             if isinstance(out, File):
                 return self._send(200, out.body, out.ctype + "; charset=utf-8", {"Content-Disposition": f'attachment; filename="{out.name}"'})
             self._json(200, out)

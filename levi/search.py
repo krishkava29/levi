@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import time
 
-from . import directory, reader, taste
+from . import directory, reader, results, taste
 from .intel import AVOID, KINDS
 
 NUMBERS = ("min_alpha", "min_score", "min_evidence", "min_revenue", "max_revenue")
@@ -65,7 +65,7 @@ def _rows(levi) -> list[dict]:
         if e["kind"] in AVOID:
             warn.setdefault(e["company_id"], KINDS[e["kind"]][0])
     who = {u["id"]: u["name"] for u in db.all("SELECT id, name FROM users")}
-    out = []
+    out, said = [], results.latest(db)
     for r in db.leaderboard(limit=1_000_000):
         s = sig.get(r["id"], {})
         fin, sale, founder = s.get("_financials") or {}, (s.get("_owner") or {}).get("verdict"), s.get("founder_owned")
@@ -83,7 +83,7 @@ def _rows(levi) -> list[dict]:
             "in_crm": crm(r["name"], r["website"]), "tags": tags.get(r["id"], []), "has_memo": bool(s.get("_memo")),
             "assignee": r["assignee"], "assignee_name": who.get(r["assignee"]), "added": r["first_seen"],
             "reasons": json.loads(r["card"]).get("reasons", [])[:3], "site": s.get("_site"), "owned": bool(r["owned"]), "no_contact": bool(r["no_contact"]),
-            "trade": _trade(r), "fit": None, "fit_why": []})
+            "result": said.get(r["id"]), "trade": _trade(r), "fit": None, "fit_why": []})
     model = db.remember("taste", lambda: taste.learn(db, out))
     if model["active"]:
         for r in out:

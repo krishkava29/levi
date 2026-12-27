@@ -99,6 +99,17 @@ P.build(home,files)`]);
       await p.click("button:has-text('Find who to call')"); await p.selectOption("dialog [name=only]", "hvac"); await p.fill("dialog [name=top]", "50"); await shot(p, "hunt"); await p.click("dialog button:has-text('Start')"); await p.waitForSelector("h2:has-text('Schedules')");
       await p.unroute("**/api/jobs/add"); assert.equal(sent.kind, "hunt"); assert.deepEqual([sent.params.industry, sent.params.state, sent.params.top, sent.params.only, sent.params.min_revenue], ["238220", "TX", 50, "hvac", 1e6]); await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
     });
+    await step("compare markets before a search", async () => {
+      await p.click("nav >> text=Directory"); await p.click("text=Clear all"); await rows(p, 13, 13); await p.click("button:text-is('Compare states')"); await p.waitForSelector("text=Choose an industry, and Levi compares the states");
+      await p.fill("#trade", "hvac"); await p.waitForSelector(".suggest button"); await p.keyboard.press("Enter"); await rows(p, 1, 1); await p.waitForSelector(".markets tbody tr:has-text('Texas') td:has-text('12')");
+      await p.waitForSelector(".notice", {state: "detached"}); await p.waitForSelector(".markets tbody td:has-text('Too few')"); await p.waitForSelector("li:has-text('whose plan ended')"); await shot(p, "markets");
+      await p.focus("[data-sort=growth]"); await p.keyboard.press("Enter"); await p.waitForSelector("th[aria-sort=descending] [data-sort=growth]"); await p.keyboard.press("Enter"); await p.waitForSelector("th[aria-sort=ascending] [data-sort=growth]");
+      assert.equal(await p.evaluate(() => document.activeElement.dataset.sort), "growth", "sorting keeps the keyboard's place"); await p.reload(); await p.waitForSelector("th[aria-sort=ascending] [data-sort=growth]");
+      await p.selectOption("#compare", "industry"); await p.waitForSelector("text=Choose a state"); await p.fill(".filters label:has-text('State') input", "TX"); await p.keyboard.press("Tab"); await rows(p, 1, 1); await p.fill("[aria-label='Revenue from, $M']", "1"); await p.keyboard.press("Tab"); await p.waitForFunction(() => location.href.includes("min_revenue=1000000")); await rows(p, 1, 1);
+      const n = await p.textContent(".markets tbody td.num"); await p.setViewportSize({width: 390, height: 844}); assert.ok(await p.evaluate(() => { const l = document.querySelector("#list"); return l.scrollWidth <= l.clientWidth; }), "only the table scrolls sideways"); await shot(p, "markets-phone"); await p.setViewportSize({width: 1440, height: 900});
+      await p.focus(".markets tbody .name"); await p.keyboard.press("Enter"); await p.waitForSelector(".chip:has-text('Middle of the revenue estimate')"); assert.equal(await p.textContent(".market .big"), n); assert.equal(await p.inputValue(".filters label:has-text('State') input"), "TX"); await p.waitForSelector("button:has-text('Find who to call'):not([disabled])");
+      await p.click("text=Clear all"); await rows(p, 13, 13); await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
+    });
     await step("tag several at once", async () => {
       await rows(p, 30, 100);
       for (const i of [1, 2, 3]) await p.check(`.board tbody tr:nth-child(${i}) input[type=checkbox]`);
@@ -135,6 +146,14 @@ l.score_company(m)`;
       await p.click("nav >> text=Call list"); await p.waitForSelector("tr:has-text('Waco Comfort') >> text=(254) 555-0100"); await shot(p, "calls");
       assert.equal(await p.getAttribute("tr:has-text('Waco Maybe') a.flag", "href"), "https://buyer.example/deal"); assert.match(await p.innerText(".board tbody tr:last-child"), /Waco Maybe/);
       const [sheet] = await Promise.all([p.waitForEvent("download"), p.click("a:has-text('Download')")]); assert.match(fs.readFileSync(await sheet.path(), "utf8"), /Possibly sold to Big Buyer: https:\/\/buyer.example\/deal/);
+      const paper = async (from, click, heads, pages) => {  // opens in its own tab, under its own rules, and prints one page each on both sizes of paper
+        await from(); const [t] = await Promise.all([p.waitForEvent("popup"), p.click(click)]); await t.waitForSelector("h1"); t.on("console", m => problems.push(m.text()));
+        assert.deepEqual(await t.locator("h1").allTextContents(), heads); assert.equal(await t.evaluate(() => getComputedStyle(document.querySelector(".strip")).display), "grid", "its style sheet is allowed"); await shot(t, "brief");
+        for (const format of ["Letter", "A4"]) assert.equal(((await t.pdf({format, preferCSSPageSize: true})).toString("latin1").match(/\/Type\s*\/Page\b/g) || []).length, pages, format);
+        await t.close();
+      };
+      await paper(() => p.click("button:has-text('Print call pack')"), ".menu a:has-text('All')", ["Call pack", "Waco Comfort", "Waco Maybe"], 3);
+      await p.click("tr:has-text('Waco Comfort') .name"); await p.waitForSelector("#detail h2:has-text('Waco Comfort')"); await paper(() => p.click("#detail [aria-label=More]"), "text=Print brief", ["Waco Comfort"], 1); await p.click("#detail [aria-label=Close]");
       await p.click("tr:has-text('Waco Comfort') button:has-text('Write')"); assert.match(await p.inputValue("dialog [name=body]"), /in business since 1978/); await shot(p, "compose");
       await p.click("dialog button:has-text('I sent it')"); await said(p, "Waco Comfort is contacted"); await p.waitForSelector(".board tr:has-text('Waco Comfort')", {state: "detached"});
       await p.click("nav >> text=Outreach"); await p.waitForSelector("text=Waiting for an answer (1)"); await shot(p, "outreach");
@@ -144,6 +163,29 @@ l.score_company(m)`;
       await p.click("nav >> text=Add-ons"); await p.click("button:has-text('Choose a company')"); await p.fill("dialog [type=search]", "waco comfort"); await p.click("dialog button:has-text('Waco Comfort')");
       await p.waitForSelector(".map svg .dot"); assert.ok(await p.locator(".map .land").count() > 0); await p.hover(".map .dot >> nth=0"); await p.waitForSelector(".tip:not([hidden])"); await shot(p, "addons");
       await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
+    });
+    await step("record how calls went, with the keyboard and from a spreadsheet", async () => {
+      const more = `import time
+from levi.pipeline import Levi
+from levi.config import Settings
+l=Levi(Settings(), log=print)
+for n in range(3):
+    c=l.db.upsert_company({"name":f"Call Air {n}","city":"Waco","state":"TX","website":f"https://call{n}.example"})
+    l.db.snap(c,"_site",None,raw={"facts":[{"kind":"family","text":"Says it is family owned","value":"family owned","quote":"Family owned","url":"https://x.example"}],"pages":[],"phone":f"(254) 555-020{n}","ts":time.time()},source="website")
+    l.score_company(c)`;
+      execFileSync("python", ["-c", more], {env, cwd: root});
+      await p.click("nav >> text=Call list"); const row = n => `.board tr:has-text('Call Air ${n}')`; await p.waitForSelector(row(2));
+      const [sheet] = await Promise.all([p.waitForEvent("download"), p.click("a:has-text('Download')")]), text = fs.readFileSync(await sheet.path(), "utf8"); assert.match(text.split("\n")[0], /result,result note/);
+      await p.focus(row(0) + " .log"); await p.keyboard.press("Enter"); await p.waitForSelector("dialog >> text=How did the call to Call Air 0 go?"); await p.click("dialog button:has-text('Save')"); assert.ok(await p.isVisible("dialog"), "a result must be chosen");
+      await p.focus("dialog [value=good]"); await p.keyboard.press("Space"); await p.keyboard.press("Tab"); await p.keyboard.type("Wants to talk in May"); await shot(p, "call-result"); await p.keyboard.press("Enter"); await said(p, "under Called");
+      await p.waitForSelector(row(0), {state: "detached"}); assert.ok(await p.evaluate(() => document.activeElement.classList.contains("log")), "the next company's button has the focus");
+      await p.click(row(1) + " .log"); await p.check("dialog [value=no_answer]"); await p.click("dialog button:has-text('Save')"); await said(p, "stays on the list"); await p.waitForSelector(row(1) + " .said:has-text('No answer')"); await shot(p, "calls-said");
+      await p.click(".seg >> text=Called"); await p.waitForSelector(row(0) + " .said:has-text('Wants to talk in May')"); await p.waitForSelector("text=A share is shown from 10 companies reached"); await p.click("summary"); await p.waitForSelector("text=Possible sale flagged");
+      const filled = text.split("\n").map(l => /Call Air 1/.test(l) ? l.replace(/,,\r?$/, ",not HVAC,") : /Call Air 2/.test(l) ? l.replace(/,,\r?$/, ",hm,") : l).join("\n"), send = async () => { await p.click("button:has-text('Read results from a file')"); await p.setInputFiles("dialog [name=file]", {name: "c.csv", mimeType: "text/csv", buffer: Buffer.from(filled)}); await p.click("dialog button:has-text('Read it')"); await p.waitForSelector("dialog >> text=Some lines need a look"); };
+      await send(); await p.waitForSelector("dialog >> text=1 result recorded, 0 recorded before."); assert.match(await p.innerText("dialog li"), /Call Air 2: “hm”/); await shot(p, "call-import"); await p.click("dialog button:has-text('Done')"); await p.waitForSelector(row(1) + " .said:has-text('Wrong trade')");
+      await send(); await p.waitForSelector("dialog >> text=0 results recorded, 1 recorded before."); await p.click("dialog button:has-text('Done')");
+      await p.click(row(1) + " .log"); await p.click("dialog button:has-text('Take it back')"); await p.waitForSelector(row(1) + " .said:has-text('No answer')"); await p.reload(); await p.waitForSelector(row(0)); await p.click("summary"); await shot(p, "calls-called");
+      await p.click(".seg >> text=To call"); await p.waitForSelector(row(2)); await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
     });
     await step("import a list, export it", async () => {
       await p.click("header button:has-text('Add')"); await p.click("text=A list (CSV)"); await p.setInputFiles("dialog [name=file]", {name: "l.csv", mimeType: "text/csv", buffer: Buffer.from("Company,Website,State\nZed Plumbing,zed.test,TX\n")});
@@ -161,6 +203,7 @@ l.score_company(m)`;
       const v = await open(); await signIn(v, "vic@fund.test", pw); await newPassword(v, pw, PW + "!"); await v.click("nav >> text=Targets");
       await v.waitForSelector(".board"); assert.equal(await v.locator("text=Find companies").count(), 0); assert.ok(await v.locator(".board tbody select").first().isDisabled());
       assert.equal(await v.evaluate(() => fetch("/api/bulk", {method: "POST", headers: {"Content-Type": "application/json"}, body: '{"ids":[1],"status":"passed"}'}).then(r => r.status)), 403);
+      await v.click("nav >> text=Call list"); await v.waitForSelector(".board tr:has-text('Call Air 1') .said"); assert.equal(await v.locator(".log").count(), 0); await v.click(".seg >> text=Called"); await v.waitForSelector("tr:has-text('Call Air 0')"); assert.equal(await v.locator("text=Read results from a file").count(), 0);
       await v.context().close();
     });
     await step("let an AI assistant in, and end it", async () => {
@@ -196,6 +239,8 @@ l.score_company(m)`;
         const q = await open({...opts, storageState}); await q.goto(url); await q.waitForSelector(".stats"); await shot(q, name + "-home"); await q.goto(url + "/#targets"); await q.waitForSelector(".board"); await shot(q, name);
         const wide = await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] : [...document.querySelectorAll("body *")].filter(n => n.getBoundingClientRect().right > innerWidth + 1).map(n => n.tagName + "." + n.className + " " + n.textContent.slice(0, 30)).slice(0, 8));
         assert.deepEqual(wide, [], name + " scrolls sideways");
+        for (const [at, n] of [["#calls", "-calls"], ["#calls?called=1", "-called"]]) { await q.goto(url + "/" + at); await q.waitForSelector(".board .log"); if (n === "-called") await q.click("summary"); await shot(q, name + n); assert.ok(await q.evaluate(() => { const l = document.querySelector("#list"); return l.scrollWidth <= l.clientWidth; }), name + n + " scrolls sideways"); }
+        await q.click(".board .log >> nth=0"); await q.waitForSelector("dialog >> text=How did the call"); await shot(q, name + "-call-result"); await q.keyboard.press("Escape"); await q.goto(url + "/#targets"); await q.waitForSelector(".board tbody tr:nth-child(2) .alpha");
         await q.click(".board tbody tr:nth-child(2) .name"); await q.waitForSelector("#detail >> text=Pillars"); await shot(q, name + "-company");
         assert.ok(await q.evaluate(() => { const d = document.querySelector("#detail"); return d.scrollWidth <= d.clientWidth; }), name + " company scrolls sideways"); await q.context().close();
       }
