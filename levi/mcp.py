@@ -18,7 +18,7 @@ from . import digest as D
 from . import directory as DR
 from . import fill as F
 from . import outreach as O
-from . import geo, plans, reader, results, search, taste
+from . import geo, markets, plans, reader, results, search, taste
 from . import hunt as HU
 from . import owner as OW
 from .auth import may
@@ -200,6 +200,18 @@ def _tools(levi, api, user, background: bool):
         plans.add_to(levi.s.home, r["rows"])
         return said + DR.to_text(r, DR.sizes(levi.s.home, f))
 
+    def compare(a):
+        if not DR.about(levi.s.home):
+            return market(a)  # says how to load it
+        if bool(a.get("industry")) == bool(a.get("state")):
+            raise ValueError("give an industry to compare the states, or a state to compare its industries")
+        codes = DR.industries(a.get("industry") or "")
+        if a.get("industry") and not codes:
+            raise ValueError("no industry of that name")
+        r = markets.compare(levi.s.home, "state" if codes else "industry", {"naics": codes[0]["code"] if codes else None, "state": a.get("state"), "min_jobs": a.get("min_people"), "max_jobs": a.get("max_people"),
+                                                                           "min_revenue": a.get("min_revenue"), "max_revenue": a.get("max_revenue")}, a.get("sort") or "companies", a.get("reverse", False))
+        return (f"Industry: {codes[0]['title']} ({codes[0]['code']})\n" if codes else "") + markets.to_text(r, a.get("limit", 10))
+
     lines = {"type": "array", "items": {"type": "string"}, "maxItems": 12}
     fact = {"type": "object", "required": ["field", "value", "url", "quote"], "additionalProperties": False, "properties": {
         "field": {"type": "string", "enum": [x.field for x in F.ASKS]}, "value": {"type": "string", "description": "A plain number, yes, or one of: " + ", ".join(F.OWNER)},
@@ -237,6 +249,11 @@ def _tools(levi, api, user, background: bool):
                            "from 2020-21 loan records and revenue is an estimate: always say so. Some lines add a newer count of people in the staff plan. Some have since closed or been sold.",
                            {"industry": {"type": "string"}, "state": {"type": "string"}, "name": {"type": "string"}, "min_people": {"type": "integer"},
                             "max_people": {"type": "integer"}} | LIM, [], market, "read"),
+        "levi_markets": ("Compare markets", "Where to hunt: one industry across the US states (give industry), or one state across industries (give state). Per market: companies in range, newer head counts, middle size, "
+                         "share of people in the ten largest, growth of staff plans since 2020. There is no overall score: do not make one up. Repeat the limits it prints, above all that growth leaves out companies whose plan ended.",
+                         {"industry": {"type": "string"}, "state": {"type": "string", "description": "Two letters, such as TX"}, "min_people": {"type": "integer"}, "max_people": {"type": "integer"},
+                          "min_revenue": {"type": "integer", "description": "US dollars"}, "max_revenue": {"type": "integer", "description": "US dollars"},
+                          "sort": {"type": "string", "enum": list(markets.SORTS), "description": "top10 puts the most fragmented first"}, "reverse": {"type": "boolean"}} | LIM, [], compare, "read"),
         "levi_hooks": ("Reasons to get in touch", "Sourced reasons to contact a founder now, and anything to read first.", CO, ["company"],
                        lambda a: O.to_md(O.hooks(levi, cid(a))), "read"),
         "levi_collect": ("Refresh public signals", "Refresh free public signals for one company (no LLM budget).", CO, ["company"], slow("collect", collect), "write"),

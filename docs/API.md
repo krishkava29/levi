@@ -43,6 +43,9 @@ Revenue is always an **estimate** with a range and a confidence. Keep them toget
 and `page`. `loaded` is null until someone loads it. `plans` is null until the staff plan filings are loaded; then a row can have a `plan` with `then`, `now`, their years and `status` (`filed`, `ended`, `new`). `/api/directory/industries?q=hvac` turns words into codes; its `meant`
 reads a whole phrase, such as "hvac in Austin, TX", as `industry`, `state`, `city` and `name`.
 
+`/api/markets` compares markets in the directory: `compare=state` with `naics`, or `compare=industry` with `state`. It takes the same size filters and `franchise`, `sort` (`companies`, `newer`, `size`, `top10`, `growth`, `name`)
+and `reverse=1`. A company counts when the middle of its revenue estimate is in the range; `middle=1` does the same in `/api/directory`. `working` is true while newer head counts are still being matched (about a minute, once per load). Show `limits` with the numbers.
+
 ## Write
 
 | `POST` | Body |

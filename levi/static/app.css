@@ -179,6 +179,9 @@ button.name:hover{text-decoration:underline;text-underline-offset:3px}
 .market{display:grid;grid-template-columns:minmax(170px,1fr) minmax(280px,1.5fr) minmax(220px,1.4fr);gap:14px 36px;padding:8px 0 20px} .market p{margin:0 0 4px} .market .big{font-size:28px;font-weight:600;line-height:1.15;letter-spacing:-.02em;display:block}
 .sizes caption{text-align:left;color:var(--ink2);padding-bottom:4px} .sizes th{width:1%;padding:2px 12px 2px 0;font-weight:400} .sizes td{padding:2px 0} .sizes td.num{width:1%;padding-left:12px;text-align:right}
 .where .chip{padding:2px 9px;cursor:pointer} .where .chip:hover{background:var(--hover)} .about{max-width:80ch;padding:14px 0}
+.board.markets{margin-top:6px} .markets th[scope=row]{position:static;box-shadow:none;border-bottom:1px solid var(--line);width:auto;min-width:130px;padding:10px 10px 10px 4px;color:var(--ink);font-size:14px;white-space:normal} .markets thead th:first-child{width:auto}
+.markets td.num{width:14.5%} .markets td .bar{margin:5px 0 3px auto;max-width:120px} .markets td .soft{font-size:13px} .markets tfoot :is(th,td){font-weight:550} .markets tfoot tr:hover{background:none}
+.limits{max-width:80ch;margin:0;padding-left:18px} .limits li{margin-bottom:6px} .where .row{padding-top:2px}
 
 /* company */
 .top{display:flex;justify-content:space-between;gap:12px;align-items:start}
@@ -281,5 +284,6 @@ dialog .end{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
   .btn,.log.btn,.bar-top .seg button,summary,.ask,.who,nav button,.side-item>button:first-child,.tabs button,.menu>div>*{min-height:40px}
 }
 @media (max-width:900px) and (prefers-reduced-motion:no-preference){#rail{transition:transform .18s ease-out,visibility .18s}}
-@media (max-width:600px){.alpha{display:block} .board .bar{display:none} .board .face{display:none} .tel .log.btn{display:flex;margin:4px 0 0} .report td:not(:last-child),.report th{padding-right:10px} .report td:last-child{padding-right:0} .report td .soft{display:block} .simple{display:block;overflow-x:auto} .keep{white-space:normal}}
+@media (max-width:600px){.alpha{display:block} .board .bar{display:none} .board .face{display:none} .tel .log.btn{display:flex;margin:4px 0 0} .report td:not(:last-child),.report th{padding-right:10px} .report td:last-child{padding-right:0} .report td .soft{display:block} .simple{display:block;overflow-x:auto} .scroll{overflow-x:auto;margin:0 -16px;padding:0 16px} .markets{width:max-content} .board.markets .bar{display:block} .markets td.num{width:auto;min-width:104px}
+  .markets :is(thead th,th[scope=row]):first-child{position:sticky;left:-16px;padding-left:16px;margin-left:-16px;z-index:2;background:var(--bg);width:138px;min-width:138px;max-width:138px} .keep{white-space:normal}}
 @media print{#rail,header,#list,form,.noprint{display:none!important} .shell,.stage,.body,.body.open{display:block;height:auto} .body.open #detail{position:static;width:auto;border:0;box-shadow:none;overflow:visible}}

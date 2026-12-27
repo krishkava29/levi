@@ -38,6 +38,9 @@ locations) and `SERPAPI_API_KEY` (Google rank, map pack, Google Trends). `SLACK_
 | Know why a company scores as it does, and which missing fact matters most | `levi explain "Branch Basics"` |
 | Look up the missing facts that matter most | `levi fill --plan` to see the questions, then `levi fill --top 20` (about one LLM call per company) |
 | Search about 700,000 US companies by industry, state and size, free and without AI | `levi directory --load` once, then `levi directory hvac --state TX --min-people 30`, add `--add "hvac texas"` to track them |
+| See which state or industry to hunt in | `levi markets hvac --min-revenue 5000000 --max-revenue 20000000`, or `levi markets --state TX`. The first use after loading takes about a minute |
+| Print one page to read before a call | `levi brief "Bright Air"`, or `levi brief --calls 10 -o pack.html` for the first ten on your call list. Open it in a browser and print it or save it as PDF |
+| Record how calls went and see whether the call list was right | `levi called "Bright Air" not interested`, or fill in the file from `levi calls --csv calls.csv` and run `levi results --import calls.csv`; then `levi results` |
 | Find missing websites, free | `levi sites --thesis "hvac texas"` |
 | Do the whole search in one step: right-sized companies, their websites, past sales, who to call. Free, without AI | `levi hunt hvac --state TX --min-revenue 5e6 --max-revenue 20e6` (add `--plan` to only count, `--csv calls.csv` for a spreadsheet) |
 | Read companies' own websites and get a ranked call list, free and without AI | `levi read --thesis "hvac texas"`, then `levi calls` |

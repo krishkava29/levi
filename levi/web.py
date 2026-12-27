@@ -26,7 +26,7 @@ from . import analysis as A
 from . import digest as D
 from . import outreach as O
 from . import owner as OW
-from . import brief, crm, directory, geo, hubspot, mail, mcp, plans, reader, register, results, sites, taste
+from . import brief, crm, directory, geo, hubspot, mail, markets, mcp, plans, reader, register, results, sites, taste
 from .auth import ROLES, Auth, AuthError, may
 from .db import STATUSES, slugify
 from .intel import KINDS
@@ -83,6 +83,7 @@ class Api:
             (g, "/api/tokens"): (self.tokens, "viewer"), (p, "/api/tokens/add"): (self.add_token, "viewer"),
             (p, "/api/tokens/delete"): (self.delete_token, "viewer"), (g, "/api/directory"): (self.directory, "viewer"),
             (g, "/api/directory/industries"): (self.industries, "viewer"), (p, "/api/directory/add"): (self.directory_add, "analyst"),
+            (g, "/api/markets"): (self.markets, "viewer"),
             (g, "/api/calls"): (self.calls, "viewer"), (g, "/api/calls/export"): (self.calls_export, "viewer"), (g, "/api/taste"): (self.taste, "viewer"), (p, "/api/taste"): (self.set_taste, "analyst"),
             (p, "/api/calls/result"): (self.call_result, "analyst"), (p, "/api/calls/import"): (self.call_import, "analyst"),
             (g, "/api/near"): (self.near, "viewer"), (p, "/api/company/mark"): (self.mark, "analyst"),
@@ -140,6 +141,13 @@ class Api:
         plans.add_to(home, r["rows"])
         names = [directory.industry(c) for c in f.get("naics", [])]
         return r | {"plans": plans.about(home)} | directory.sizes(home, f) | {"loaded": about, "industries": [{"code": c, "title": n["title"]} for c, n in zip(f.get("naics", []), names) if n]}
+
+    def markets(self, q, user):
+        """One industry across the states, or one state across industries. {"loaded": null} when there is no directory yet."""
+        if not directory.about(self.levi.s.home):
+            return {"loaded": None}
+        r = markets.compare(self.levi.s.home, q.get("compare") or "state", q, q.get("sort") or "companies", bool(q.get("reverse")))
+        return r | {"enough": markets.ENOUGH, "industries": [{"code": c, "title": n["title"]} for c in r["filters"].get("naics", []) if (n := directory.industry(c))]}
 
     def industries(self, q, user):
         return {"industries": directory.industries(q.get("q") or ""), "meant": directory.understand(q.get("q") or "")}

@@ -296,6 +296,8 @@ def clean(q: dict) -> dict:
                 raise ValueError(f"{k.replace('_', ' ')} is out of range")
     if q.get("franchise") in ("only", "none"):
         f["franchise"] = q["franchise"]
+    if q.get("middle") and ("min_revenue" in f or "max_revenue" in f):
+        f["middle"] = True
     return f
 
 

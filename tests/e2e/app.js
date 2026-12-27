@@ -99,6 +99,17 @@ P.build(home,files)`]);
       await p.click("button:has-text('Find who to call')"); await p.selectOption("dialog [name=only]", "hvac"); await p.fill("dialog [name=top]", "50"); await shot(p, "hunt"); await p.click("dialog button:has-text('Start')"); await p.waitForSelector("h2:has-text('Schedules')");
       await p.unroute("**/api/jobs/add"); assert.equal(sent.kind, "hunt"); assert.deepEqual([sent.params.industry, sent.params.state, sent.params.top, sent.params.only, sent.params.min_revenue], ["238220", "TX", 50, "hvac", 1e6]); await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
     });
+    await step("compare markets before a search", async () => {
+      await p.click("nav >> text=Directory"); await p.click("text=Clear all"); await rows(p, 13, 13); await p.click("button:text-is('Compare states')"); await p.waitForSelector("text=Choose an industry, and Levi compares the states");
+      await p.fill("#trade", "hvac"); await p.waitForSelector(".suggest button"); await p.keyboard.press("Enter"); await rows(p, 1, 1); await p.waitForSelector(".markets tbody tr:has-text('Texas') td:has-text('12')");
+      await p.waitForSelector(".notice", {state: "detached"}); await p.waitForSelector(".markets tbody td:has-text('Too few')"); await p.waitForSelector("li:has-text('whose plan ended')"); await shot(p, "markets");
+      await p.focus("[data-sort=growth]"); await p.keyboard.press("Enter"); await p.waitForSelector("th[aria-sort=descending] [data-sort=growth]"); await p.keyboard.press("Enter"); await p.waitForSelector("th[aria-sort=ascending] [data-sort=growth]");
+      assert.equal(await p.evaluate(() => document.activeElement.dataset.sort), "growth", "sorting keeps the keyboard's place"); await p.reload(); await p.waitForSelector("th[aria-sort=ascending] [data-sort=growth]");
+      await p.selectOption("#compare", "industry"); await p.waitForSelector("text=Choose a state"); await p.fill(".filters label:has-text('State') input", "TX"); await p.keyboard.press("Tab"); await rows(p, 1, 1); await p.fill("[aria-label='Revenue from, $M']", "1"); await p.keyboard.press("Tab"); await p.waitForFunction(() => location.href.includes("min_revenue=1000000")); await rows(p, 1, 1);
+      const n = await p.textContent(".markets tbody td.num"); await p.setViewportSize({width: 390, height: 844}); assert.ok(await p.evaluate(() => { const l = document.querySelector("#list"); return l.scrollWidth <= l.clientWidth; }), "only the table scrolls sideways"); await shot(p, "markets-phone"); await p.setViewportSize({width: 1440, height: 900});
+      await p.focus(".markets tbody .name"); await p.keyboard.press("Enter"); await p.waitForSelector(".chip:has-text('Middle of the revenue estimate')"); assert.equal(await p.textContent(".market .big"), n); assert.equal(await p.inputValue(".filters label:has-text('State') input"), "TX"); await p.waitForSelector("button:has-text('Find who to call'):not([disabled])");
+      await p.click("text=Clear all"); await rows(p, 13, 13); await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
+    });
     await step("tag several at once", async () => {
       await rows(p, 30, 100);
       for (const i of [1, 2, 3]) await p.check(`.board tbody tr:nth-child(${i}) input[type=checkbox]`);

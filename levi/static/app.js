@@ -271,32 +271,42 @@ function home() {
 }
 
 /* ---------- directory: the whole market, before anyone tracks it ---------- */
-const people = r => r.jobs ? r.jobs + (r.jobs >= 500 ? "+" : "") : "n/a";
-function directory() {
-  const d = S.market, f = S.f, analyst = can("analyst");
-  if (!d.loaded) { const busy = S.jobs?.jobs.find(j => j.kind === "directory" && ["running", "waiting"].includes(j.status));
-    return el("div", {class: "empty"}, el("h2", {}, busy ? "The directory is loading" : "Search about 700,000 US companies"),
-      el("p", {}, busy ? "This takes some minutes. You can keep working." : "By industry, state and size, without AI. The list is free and official: companies that took a pandemic payroll loan over $150,000, with their headcount and payroll. Levi downloads it once, about 450 MB."),
-      busy ? el("p", {class: "soft"}, busy.tail?.trim().split("\n").at(-1).slice(9) || "Waiting to start") : analyst ? el("button", {class: "btn", onclick: act(async () => { await startJob("directory", {}, "Loading the directory"); await load(); })}, "Load the directory") : el("p", {class: "soft"}, "Ask an analyst or admin to load it.")); }
+/* the filters that the directory and the comparison of markets share */
+const numberBox = (k, attrs, scale = 1) => el("input", {type: "number", min: 0, step: "any", ...attrs, value: S.f[k] ? +S.f[k] / scale : "", onchange: e => refine({[k]: e.target.value === "" ? "" : String(+e.target.value * scale)})});
+const sizeBoxes = () => [el("label", {}, "People", el("span", {class: "pair"}, numberBox("min_jobs", {placeholder: "from", "aria-label": "People from"}), numberBox("max_jobs", {placeholder: "to", "aria-label": "People to"}))),
+  el("label", {}, "Revenue estimate, $M", el("span", {class: "pair"}, numberBox("min_revenue", {placeholder: "from", "aria-label": "Revenue from, $M"}, 1e6), numberBox("max_revenue", {placeholder: "to", "aria-label": "Revenue to, $M"}, 1e6))),
+  el("label", {}, "Franchisees", el("select", {onchange: e => refine({franchise: e.target.value}), value: S.f.franchise || ""}, option("", "Any"), option("none", "Leave out"), option("only", "Only these")))];
+function tradePick(codes) {
   let t; const box = el("div", {class: "suggest", role: "listbox", hidden: true});
   const type = el("input", {type: "search", id: "trade", placeholder: "e.g. hvac, machine shops, 5617", "aria-label": "Industry", autocomplete: "off", oninput: e => { clearTimeout(t); const q = e.target.value.trim(); t = setTimeout(guard(async () => {
     const found = q ? (await api("/api/directory/industries?q=" + encodeURIComponent(q))).industries : [];
     box.replaceChildren(...found.map(i => el("button", {type: "button", role: "option", onclick: () => refine({naics: [...new Set([...codes, i.code])].join("|")})}, i.title, el("span", {class: "soft num"}, " " + i.code)))); box.hidden = !found.length; }), 180); },
     onkeydown: e => { if (e.key === "Enter") { e.preventDefault(); box.querySelector("button")?.click(); } if (e.key === "Escape") { e.stopPropagation(); box.hidden = true; } }});
-  const codes = f.naics ? f.naics.split("|") : [], num = (k, attrs, scale = 1) => el("input", {type: "number", min: 0, step: "any", ...attrs, value: f[k] ? +f[k] / scale : "", onchange: e => refine({[k]: e.target.value === "" ? "" : String(+e.target.value * scale)})});
+  return el("label", {}, "Industry", el("span", {class: "typed"}, type, box));
+}
+const tradeChips = (list, codes) => list.map(i => el("span", {class: "chip"}, i.title, el("button", {"aria-label": "Remove " + i.title, onclick: () => refine({naics: codes.filter(c => c !== i.code).join("|")})}, "✕")));
+const people = r => r.jobs ? r.jobs + (r.jobs >= 500 ? "+" : "") : "n/a";
+function directory() {
+  const d = S.market, f = S.f, analyst = can("analyst");
+  if (f.compare && S.markets?.loaded) return markets();
+  if (!d) return "";
+  if (!d.loaded) { const busy = S.jobs?.jobs.find(j => j.kind === "directory" && ["running", "waiting"].includes(j.status));
+    return el("div", {class: "empty"}, el("h2", {}, busy ? "The directory is loading" : "Search about 700,000 US companies"),
+      el("p", {}, busy ? "This takes some minutes. You can keep working." : "By industry, state and size, without AI. The list is free and official: companies that took a pandemic payroll loan over $150,000, with their headcount and payroll. Levi downloads it once, about 450 MB."),
+      busy ? el("p", {class: "soft"}, busy.tail?.trim().split("\n").at(-1).slice(9) || "Waiting to start") : analyst ? el("button", {class: "btn", onclick: act(async () => { await startJob("directory", {}, "Loading the directory"); await load(); })}, "Load the directory") : el("p", {class: "soft"}, "Ask an analyst or admin to load it.")); }
+  const codes = f.naics ? f.naics.split("|") : [];
   const word = (k, attrs) => el("input", {type: "text", ...attrs, value: f[k] || "", onchange: e => refine({[k]: e.target.value.trim()})});
   const free = d.rows.filter(r => !r.tracked), top = Math.max(...d.sizes.map(s => s.n), 1), pages = Math.ceil(d.total / d.page_size);
   const head = (key, text, cls) => el("th", {class: cls, "aria-sort": (f.sort || "revenue") === key ? key === "name" ? "ascending" : "descending" : "none"}, el("button", {class: "sort", "data-on": (f.sort || "revenue") === key, onclick: () => refine({sort: key})}, text));
   return [el("div", {class: "filters first"},
-      el("label", {}, "Industry", el("span", {class: "typed"}, type, box)), el("label", {}, "State", word("state", {maxlength: 60, placeholder: "TX, or TX|OK"})), el("label", {}, "City", word("city", {})), el("label", {}, "Name contains", word("name", {})),
-      el("label", {}, "People", el("span", {class: "pair"}, num("min_jobs", {placeholder: "from", "aria-label": "People from"}), num("max_jobs", {placeholder: "to", "aria-label": "People to"}))),
-      el("label", {}, "Revenue estimate, $M", el("span", {class: "pair"}, num("min_revenue", {placeholder: "from", "aria-label": "Revenue from, $M"}, 1e6), num("max_revenue", {placeholder: "to", "aria-label": "Revenue to, $M"}, 1e6))),
-      el("label", {}, "Franchisees", el("select", {onchange: e => refine({franchise: e.target.value}), value: f.franchise || ""}, option("", "Any"), option("none", "Leave out"), option("only", "Only these")))),
-    d.industries.length ? el("div", {class: "chips"}, d.industries.map(i => el("span", {class: "chip"}, i.title, el("button", {"aria-label": "Remove " + i.title, onclick: () => refine({naics: codes.filter(c => c !== i.code).join("|")})}, "✕"))), el("button", {class: "link", onclick: () => go("directory", {})}, "Clear all")) : "",
+      tradePick(codes), el("label", {}, "State", word("state", {maxlength: 60, placeholder: "TX, or TX|OK"})), el("label", {}, "City", word("city", {})), el("label", {}, "Name contains", word("name", {})),
+      sizeBoxes()),
+    d.industries.length || f.middle ? el("div", {class: "chips"}, tradeChips(d.industries, codes), f.middle && (f.min_revenue || f.max_revenue) && el("span", {class: "chip"}, "Middle of the revenue estimate is in the range", el("button", {"aria-label": "Also show companies whose estimate only touches the range", onclick: () => refine({middle: ""})}, "✕")), el("button", {class: "link", onclick: () => go("directory", {})}, "Clear all")) : "",
     el("div", {class: "market"}, el("div", {}, el("p", {class: "big num"}, d.total.toLocaleString()), el("p", {class: "soft"}, plural(d.total, "company", "companies").replace(/^[\d,]+ /, "") + " match"),
         d.top10_share >= .01 && d.total > 10 && el("p", {class: "soft"}, `The ten largest employ ${Math.round(d.top10_share * 100)}% of the people.`), d.census_firms_20_to_499 && el("p", {class: "soft"}, `Census counts ${d.census_firms_20_to_499.toLocaleString()} US firms with 20 to 499 people here.`)),
       el("table", {class: "sizes"}, el("caption", {}, "By number of people"), el("tbody", {}, d.sizes.map(s => el("tr", {}, el("th", {scope: "row"}, s.size), el("td", {}, bar(s.n / top * 100)), el("td", {class: "num"}, s.n.toLocaleString()))))),
-      el("div", {class: "where"}, el("p", {class: "soft"}, "Where they are"), el("div", {class: "chips"}, d.states.slice(0, 12).map(s => el("button", {class: "chip", onclick: () => refine({state: s.state})}, s.state + " ", el("span", {class: "num soft"}, s.n.toLocaleString())))))),
+      el("div", {class: "where"}, el("p", {class: "soft"}, "Where they are"), el("div", {class: "chips"}, d.states.slice(0, 12).map(s => el("button", {class: "chip", onclick: () => refine({state: s.state})}, s.state + " ", el("span", {class: "num soft"}, s.n.toLocaleString())))),
+        el("div", {class: "row"}, (codes.length > 0 || !f.state) && el("button", {class: "link", onclick: () => compareBy("state")}, "Compare states"), f.state && el("button", {class: "link", onclick: () => compareBy("industry")}, "Compare industries in " + f.state)))),
     analyst && !S.picked.size && d.total > 0 && el("div", {class: "row", style: {margin: "4px 0 18px"}}, el("button", {class: "btn", disabled: !(codes.length && f.state && !f.state.includes("|") && !f.name), onclick: findWhoToCall}, "Find who to call"),
       el("span", {class: "soft"}, codes.length && f.state && !f.state.includes("|") && !f.name ? "Reads their websites, looks for past sales and ranks them. Free, no AI." : "Choose an industry and one state, without a name, to let Levi do the whole search.")),
     S.picked.size > 0 && el("div", {class: "selected"}, el("b", {}, plural(S.picked.size, "company", "companies") + " selected"), el("button", {class: "btn", onclick: addFromDirectory}, "Add to targets"), el("button", {class: "btn", onclick: () => { S.picked.clear(); render(); }}, "Deselect")),
@@ -306,6 +316,33 @@ function directory() {
         el("td", {class: "num"}, people(r), r.id >= 1e9 ? el("div", {class: "soft", title: "Not in the loan file. Known from its staff plan filing."}, "in its plan, " + r.year) : r.odd ? el("div", {class: "soft"}, "doubtful") : "", r.id >= 1e9 ? "" : r.plan?.now ? el("div", {class: "soft", title: "People in its staff plan" + (r.plan.then ? `, ${r.plan.then} in ${r.plan.then_year}` : "")}, `${r.plan.now} in ${r.plan.now_year}`) : r.plan?.status === "ended" ? el("div", {class: "soft", title: "This often follows a sale, and also a closure or a change of plan."}, "plan ended" + (r.plan.gone_by ? " by " + r.plan.gone_by : " " + r.plan.then_year)) : ""), el("td", {class: "num"}, r.low ? usd(r.low) + " – " + usd(r.high) : "No estimate"))))) : el("p", {class: "empty"}, "No company matches. Try a wider size or another industry."),
     pages > 1 && el("div", {class: "pager"}, el("button", {class: "btn quiet", disabled: d.page <= 1, onclick: () => refine({page: String(d.page - 1)})}, "Previous"), el("span", {class: "soft"}, `Page ${d.page} of ${pages.toLocaleString()}`), el("button", {class: "btn quiet", disabled: d.page >= Math.min(pages, 1000), onclick: () => refine({page: String(d.page + 1)})}, "Next")),
     el("p", {class: "soft about"}, "Headcount and payroll are from 2020-21 loan records (", link("Small Business Administration", d.loaded.source), "). Revenue is estimated from payroll; for listed companies with $5M to $100M, the true figure was inside the range about seven times in ten; private firms may fit less well. Not every company took a loan, and some have since closed or been sold. ", ...planLine(d))];
+}
+/* where to hunt: one industry across the states, or one state across industries */
+const market = () => Object.fromEntries(["min_jobs", "max_jobs", "min_revenue", "max_revenue", "franchise"].filter(k => S.f[k]).map(k => [k, S.f[k]]));
+const compareBy = by => go("directory", {compare: by, ...market(), naics: S.f.naics, state: S.f.state});
+function markets() {
+  const d = S.markets, f = S.f, states = d.by === "state", codes = f.naics ? f.naics.split("|") : [], asked = states ? codes.length : f.state, most = k => Math.max(...d.rows.map(r => r[k] || 0), 0) || 1;
+  const low = Math.min(0, ...d.rows.map(r => r.growth || 0)), span = Math.max(0, ...d.rows.map(r => r.growth || 0)) - low || 1, top = {n: most("n"), median: most("median"), top10: most("top10")}, shown = f.all ? d.rows : d.rows.slice(0, 60);
+  const few = why => el("span", {class: "soft"}, why), signed = v => (v > 0 ? "+" : "") + Math.round(v * 100) + "%", down = {name: false, top10: false}[d.sort] ?? true;
+  const head = (key, text, cls) => el("th", {class: cls, scope: "col", "aria-sort": d.sort !== key ? "none" : down !== d.reverse ? "descending" : "ascending"}, el("button", {class: "sort", "data-sort": key, "data-on": d.sort === key, onclick: async () => { await refine({sort: key, reverse: d.sort === key && !d.reverse ? "1" : ""}); $(`[data-sort=${key}]`)?.focus(); }}, text));
+  const wait = d.working ? "Matching…" : "n/a", grow = v => el("div", {class: "bar", style: {background: low < 0 ? `linear-gradient(to right,transparent calc(${-low / span * 100}% - 1px),var(--edge) 0 calc(${-low / span * 100}% + 1px),transparent 0),var(--track)` : ""}}, el("i", {style: {marginLeft: (Math.min(v, 0) - low) / span * 100 + "%", width: Math.abs(v) / span * 100 + "%"}}));
+  const line = (r, name, bars) => el("tr", {}, el("th", {scope: "row"}, name), el("td", {class: "num"}, r.n.toLocaleString(), bars && bar(r.n / top.n * 100)),
+    d.plans && el("td", {class: "num"}, r.newer == null ? few(wait) : [r.newer.toLocaleString(), el("div", {class: "soft"}, pct(r.newer / (r.n || 1)))]),
+    el("td", {class: "num"}, r.median == null ? few("Too few") : [r.median.toLocaleString(), bars && bar(r.median / top.median * 100)]), el("td", {class: "num"}, r.top10 == null ? few("Too few") : [r.top10 < .01 ? "Under 1%" : pct(r.top10), bars && bar(r.top10 / top.top10 * 100)]),
+    d.plans && el("td", {class: "num"}, r.growth == null ? few(r.growth_n == null ? wait : "Too few") : [signed(r.growth), bars && grow(r.growth), el("div", {class: "soft"}, `${r.growth_n.toLocaleString()} lasted, ${r.ended.toLocaleString()} ended`)]));
+  return [el("div", {class: "top", style: {paddingTop: "18px"}}, el("h2", {}, states ? "Which state to hunt in" : "Which industry to hunt in"), el("button", {class: "btn quiet", onclick: () => go("directory", {...market(), naics: f.naics, state: f.state, middle: f.min_revenue || f.max_revenue ? "1" : ""})}, "Back to companies")),
+    el("div", {class: "filters first"}, el("label", {}, "Compare", el("select", {id: "compare", value: d.by, onchange: e => compareBy(e.target.value)}, option("state", "States"), option("industry", "Industries"))),
+      states ? tradePick(codes) : el("label", {}, "State", el("input", {type: "text", maxlength: 60, placeholder: "TX, or TX|OK", value: f.state || "", onchange: e => refine({state: e.target.value.trim()})})), sizeBoxes()),
+    states && d.industries.length > 0 && el("div", {class: "chips"}, tradeChips(d.industries, codes)),
+    !asked ? el("p", {class: "empty"}, states ? "Choose an industry, and Levi compares the states." : "Choose a state, and Levi compares its industries.") : !d.rows.length ? el("p", {class: "empty"}, "No company matches. Try a wider size or another market.") : [
+      d.working && el("p", {class: "notice", role: "status"}, "Levi is matching the directory with the staff plan filings. This takes about a minute, once. Head counts and growth appear by themselves."),
+      !d.plans && el("p", {class: "soft"}, ...planLine(d)),
+      el("div", {class: "scroll"}, el("table", {class: "board plain markets"}, el("thead", {}, el("tr", {}, head("name", states ? "State" : "Industry"), head("companies", "Companies", "num"), d.plans && head("newer", `With a count for ${d.newest - 1}-${String(d.newest).slice(2)}`, "num"), head("size", "Middle size, people", "num"), head("top10", "Ten largest, all sizes", "num"), d.plans && head("growth", "Growth, plans that lasted", "num"))),
+        el("tbody", {}, shown.map(r => line(r, el("button", {class: "name", title: "See these companies", onclick: () => go("directory", {...market(), naics: states ? f.naics : r.key, state: states ? r.key : f.state, middle: f.min_revenue || f.max_revenue ? "1" : ""})}, r.title), true))),
+        el("tfoot", {}, line(d.all, states ? "All states" : "All industries")))),
+      shown.length < d.rows.length && el("div", {class: "pager"}, el("button", {class: "btn quiet", onclick: () => refine({all: "1"})}, `Show all ${d.rows.length.toLocaleString()}`)),
+      d.none.length > 0 && el("p", {class: "soft about"}, "No company in range in " + d.none.join(", ") + "."), d.unsorted > 0 && el("p", {class: "soft about"}, plural(d.unsorted, "company gives", "companies give") + " no industry, or a code that Census has retired. They count in the last line only."),
+      el("h3", {}, "What these numbers cannot say"), el("ul", {class: "limits soft"}, d.limits.map(t => el("li", {}, t)))]];
 }
 const planLine = d => { const busy = S.jobs?.jobs.find(j => j.kind === "plans" && live(j));
   if (d.plans?.industries) return ["The second number is the people in its staff plan, from yearly filings up to " + d.plans.newest + " (", link("Department of Labor", d.plans.source), "). Not everybody joins the plan. Companies marked “in its plan” are not in the loan file; their revenue is a rougher guess from the usual pay in their industry."];
@@ -761,10 +798,11 @@ async function loadJobs() {
   const before = new Map((S.jobs?.jobs || []).map(j => [j.id, j])); S.jobs = await api("/api/jobs"); if (S.logs.size) await loadLogs();
   return S.jobs.jobs.filter(j => !live(j) && before.has(j.id) && live(before.get(j.id)));
 }
-let loading = 0;
+let loading = 0, marketTimer;
+const again = guard(async () => { if (!S.me || S.page !== "directory" || !S.f.compare) return; if (document.activeElement?.tagName === "INPUT" || document.hidden) marketTimer = setTimeout(again, 4000); else await load(); });
 async function load() {
   const turn = ++loading, page = S.page, want = [api("/api/board?" + (page === "targets" ? query() : ""))];
-  if (page === "directory") want.push(api("/api/directory?" + query()));
+  if (page === "directory") want.push(api((S.f.compare ? "/api/markets?" : "/api/directory?") + query()));
   if (page === "pipeline") want.push(allRows());
   if (page === "calls") want.push(api("/api/calls?" + query()));
   if (page === "outreach") want.push(api("/api/outreach"));
@@ -774,7 +812,8 @@ async function load() {
   const [[board, more], people, , , detail] = await Promise.all([Promise.all(want), api("/api/people"), loadViews(), loadJobs(), S.open ? api("/api/company?id=" + S.open) : null]);
   if (turn !== loading) return; // a newer click already asked for something else
   S.board = board; S.people = people.people; S.detail = detail;
-  if (page === "directory") { S.market = more; S.marketF = S.f; }
+  clearTimeout(marketTimer);
+  if (page === "directory") { S.marketF = S.f; if (S.f.compare) { S.markets = more; if (!more.loaded) S.market = more; if (more.working) marketTimer = setTimeout(again, 4000); } else S.market = more; }
   if (page === "pipeline") S.pipe = more;
   if (page === "home") S.digest = more;
   if (page === "settings") { S.set = {users: more[0].users, tokens: more[1].tokens, audit: more[2].entries, taste: more[4], connect: more[5]}; S.me = more[3]; }

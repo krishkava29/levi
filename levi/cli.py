@@ -36,6 +36,7 @@
   levi directory --load               download the US company directory, about 700,000 firms (free, once)
   levi directory --plans              add newer head counts from staff plan filings (free, about 460 MB, once a year)
   levi directory hvac --state TX --min-people 30 --max-people 150 [--add "hvac texas"]
+  levi markets hvac                   where to hunt: one industry across the states (--state TX: its industries)
   levi sites --thesis "hvac texas"    find the missing websites (free, no AI)
   levi hubspot                        read HubSpot's companies, add the ones in your pipeline (HUBSPOT_TOKEN)
   levi backup <file>                  a safe copy of the database, even while Levi runs (restore puts one back)
@@ -545,6 +546,29 @@ def cmd_directory(a):
         sys.exit(str(e))
 
 
+def cmd_markets(a):
+    from . import directory as DR
+    from . import markets
+    levi = _levi(a)
+    if bool(a.industry) == bool(a.state):
+        sys.exit("Give an industry to compare the states, or --state TX to compare its industries.")
+    codes = DR.industries(a.industry) if a.industry else []
+    if a.industry and not codes:
+        sys.exit("No industry of that name. Try another word, or a NAICS code.")
+    q = {"naics": codes[0]["code"] if codes else None, "state": a.state, "min_jobs": a.min_people, "max_jobs": a.max_people, "min_revenue": a.min_revenue, "max_revenue": a.max_revenue}
+    try:
+        r = markets.compare(levi.s.home, "state" if codes else "industry", q, a.sort, a.reverse, wait=True, log=levi.log)
+        if a.csv:
+            Path(a.csv).write_text(markets.to_csv(r), newline="")
+            print(f"wrote {len(r['rows'])} markets -> {a.csv}")
+            return
+        if codes:
+            print(f"Industry: {codes[0]['title']} ({codes[0]['code']})" + (". Others: " + "; ".join(f"{i['title']} ({i['code']})" for i in codes[1:6]) if codes[1:] else ""))
+        print(markets.to_text(r, a.limit))
+    except (ValueError, RuntimeError, OSError) as e:
+        sys.exit(str(e))
+
+
 def cmd_sites(a):
     from . import sites
     levi = _levi(a)
@@ -814,6 +838,9 @@ def main(argv=None):
         (["--city"], {}), (["--name"], {}), (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--min-revenue"], {"type": float}),
         (["--max-revenue"], {"type": float}), (["--no-franchise"], {"action": "store_true"}), (["--sort"], {"choices": ["revenue", "jobs", "payroll", "name"], "default": "revenue"}),
         (["--top"], {"type": int, "default": 25}), (["--add"], {"metavar": "THESIS"}))
+    add("markets", cmd_markets, (["industry"], {"nargs": "?"}), (["--state"], {}), (["--min-revenue"], {"type": float}), (["--max-revenue"], {"type": float}), (["--min-people"], {"type": int}),
+        (["--max-people"], {"type": int}), (["--sort"], {"choices": ["companies", "newer", "size", "top10", "growth", "name"], "default": "companies"}), (["--reverse"], {"action": "store_true"}),
+        (["--limit"], {"type": int, "default": 25}), (["--csv"], {"metavar": "FILE", "help": "write all of them to a spreadsheet file"}))
     SEARCH = (["--search"], {"action": "store_true", "help": "also spend one SerpAPI search on each company no guess found"})
     add("sites", cmd_sites, (["--thesis"], {}), (["--top"], {"type": int, "default": 200}), SEARCH)
     add("read", cmd_read, (["company"], {"nargs": "?"}), T, (["--top"], {"type": int, "default": 200}), SEARCH)
