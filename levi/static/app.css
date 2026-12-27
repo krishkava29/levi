@@ -213,6 +213,7 @@ dialog.wide{width:min(720px,calc(100vw - 32px))} dialog textarea{width:100%;colo
 .map svg{display:block;width:100%;height:auto;max-height:52vh}
 .map .land{fill:var(--panel);stroke:var(--soft-edge);stroke-width:1} .map .st{fill:var(--ink2);font-size:13px;text-anchor:middle} .map .lab{fill:var(--ink);font-size:13px;font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
 .tel{white-space:nowrap} .bar-top select{max-width:260px} .map .town{fill:var(--ink2);font-size:12px;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+.log.btn{min-height:28px;padding:2px 10px;margin-left:10px;font-size:13px} .said{margin-top:4px} .bar-top .seg{margin:0 8px 0 0;border-radius:7px} .bar-top .seg button{padding:4px 10px;white-space:nowrap} .report{margin:10px 0 18px} .report summary{cursor:pointer;font-weight:500} .report table{max-width:860px} .report tbody th{padding-top:16px;white-space:normal} .report tbody th b{color:var(--ink);font-weight:600}
 .map .reach{fill:none;stroke:var(--edge);stroke-width:1.2;stroke-dasharray:4 4;pointer-events:none}
 .map .dot{fill:var(--dot);stroke:var(--panel);stroke-width:1.5;cursor:pointer} .map .dot.ours{fill:var(--dot2)} .map .dot:hover{stroke:var(--ink)} .home-mark{fill:var(--ink);stroke:var(--panel);stroke-width:2;pointer-events:none} .map .lab{pointer-events:none}
 .legend{display:flex;flex-wrap:wrap;gap:4px 18px;padding:8px 14px;border-top:1px solid var(--line);font-size:13px;background:var(--panel)} .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dot);margin-right:7px} .legend i.ours{background:var(--dot2)} .legend i.mark{background:var(--ink);border-radius:2px}
@@ -277,8 +278,8 @@ dialog .end{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
   .market{grid-template-columns:1fr} .panels{columns:1} .home{padding-top:5vh} .home>h2:first-child{font-size:23px}
   .stats:not(.three){grid-template-columns:1fr 1fr} .stats:not(.three) .stat:nth-child(n+3){border-top:1px solid var(--line)} .stat{padding:11px 13px}
   .find{flex-basis:100%} .board th{position:static} .filters{grid-template-columns:1fr 1fr} .selected{top:4px}
-  .btn,.ask,.who,nav button,.side-item>button:first-child,.tabs button,.menu>div>*{min-height:40px}
+  .btn,.log.btn,.bar-top .seg button,summary,.ask,.who,nav button,.side-item>button:first-child,.tabs button,.menu>div>*{min-height:40px}
 }
 @media (max-width:900px) and (prefers-reduced-motion:no-preference){#rail{transition:transform .18s ease-out,visibility .18s}}
-@media (max-width:600px){.alpha{display:block} .board .bar{display:none} .board .face{display:none} .simple{display:block;overflow-x:auto} .keep{white-space:normal}}
+@media (max-width:600px){.alpha{display:block} .board .bar{display:none} .board .face{display:none} .tel .log.btn{display:flex;margin:4px 0 0} .report td:not(:last-child),.report th{padding-right:10px} .report td:last-child{padding-right:0} .report td .soft{display:block} .simple{display:block;overflow-x:auto} .keep{white-space:normal}}
 @media print{#rail,header,#list,form,.noprint{display:none!important} .shell,.stage,.body,.body.open{display:block;height:auto} .body.open #detail{position:static;width:auto;border:0;box-shadow:none;overflow:visible}}

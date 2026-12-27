@@ -18,7 +18,7 @@ from . import digest as D
 from . import directory as DR
 from . import fill as F
 from . import outreach as O
-from . import geo, plans, reader, search, taste
+from . import geo, plans, reader, results, search, taste
 from . import hunt as HU
 from . import owner as OW
 from .auth import may
@@ -96,6 +96,10 @@ def _tools(levi, api, user, background: bool):
 
     def note(a):
         api.note({"id": cid(a), "kind": a.get("kind", "note"), "text": a["text"], "follow_up": a.get("follow_up")}, user)
+        return "ok"
+
+    def called(a):
+        api.call_result({"id": cid(a), "outcome": a["result"], "note": a.get("note")}, user)
         return "ok"
 
     def tag(a):
@@ -243,6 +247,10 @@ def _tools(levi, api, user, background: bool):
                             ["company", "state"], status, "write"),
         "levi_call_list": ("Who to call first", "Who to call first, from facts read on companies' own websites, each with its words and link. What a site says about its "
                            "owner is a claim.", TH | LIM, [], lambda a: reader.calls_text(reader.call_list(levi, thesis(a))[:a.get("limit", 10)]), "read"),
+        "levi_call_results": ("How the calls went", "How many companies were called, reached and good targets, and whether what Levi knew beforehand made a difference. Repeat its warnings "
+                              "about too few calls. What was said on a call is a claim.", TH, [], lambda a: results.to_text(results.report(levi, thesis(a))), "read"),
+        "levi_log_call": ("Log how a call went", "Record how the user's call to a company went. Only what the user said happened. It does not change the company's status or ownership.",
+                          CO | {"result": {"type": "string", "enum": list(results.OUTCOMES)}, "note": {"type": "string"}}, ["company", "result"], called, "write"),
         "levi_read_site": ("Read a company's website", "Read one company's own website for facts (no LLM budget).", CO, ["company"],
                            slow("read", lambda c: reader.to_text(reader.run(levi, [levi.db.company(c)]))), "write"),
         "levi_nearby": ("Companies nearby", "Smaller companies in the same trade near one the user owns, tracked or not. Headcounts are from 2020-21 and revenue is estimated.",

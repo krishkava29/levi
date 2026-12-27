@@ -569,6 +569,33 @@ def cmd_calls(a):
     print(reader.calls_text(hits[:a.limit]))
 
 
+def cmd_called(a):
+    from . import results
+    levi = _levi(a)
+    c = _company(levi, a.company)
+    try:
+        if a.undo:
+            print(f"{c['name']}: took back \"{results.undo(levi, c['id']).lower()}\"")
+            return
+        outcome, more = results.understand(" ".join(a.outcome))
+        note = ". ".join(x for x in (" ".join(a.outcome) if more else "", a.note or "") if x)
+        print(f"{c['name']}: {results.record(levi, c['id'], outcome, note).lower()}. Its status is still {c['status']}.")
+    except ValueError as e:
+        sys.exit(str(e))
+
+
+def cmd_results(a):
+    from . import results
+    levi = _levi(a)
+    if a.file:
+        try:
+            print(results.import_text(results.read_file(levi, a.file)))
+        except (ValueError, OSError) as e:
+            sys.exit(str(e))
+        return
+    print(results.to_text(results.report(levi, _thesis(levi, a))))
+
+
 def cmd_hunt(a):
     from . import hunt, reader
     levi = _levi(a)
@@ -773,6 +800,9 @@ def main(argv=None):
     add("sites", cmd_sites, (["--thesis"], {}), (["--top"], {"type": int, "default": 200}), SEARCH)
     add("read", cmd_read, (["company"], {"nargs": "?"}), T, (["--top"], {"type": int, "default": 200}), SEARCH)
     add("calls", cmd_calls, T, LIM, (["--csv"], {"metavar": "FILE", "help": "write the whole list to a spreadsheet file"}))
+    add("called", cmd_called, CO, (["outcome"], {"nargs": "*", "help": "good target, not interested, already sold, wrong trade, closed, no answer or wrong number"}),
+        (["--note"], {}), (["--undo"], {"action": "store_true", "help": "take back the newest result, if it was a mistake"}))
+    add("results", cmd_results, T, (["--import"], {"dest": "file", "metavar": "FILE", "help": "read the results you typed into the file of `levi calls --csv`"}))
     add("hunt", cmd_hunt, (["industry"], {}), (["--state"], {"required": True}), (["--city"], {}), (["--min-revenue"], {"type": float}), (["--max-revenue"], {"type": float}),
         (["--min-people"], {"type": int}), (["--max-people"], {"type": int}), (["--top"], {"type": int, "default": 200, "help": "at most 500"}), (["--thesis"], {}),
         (["--only"], {"choices": ["hvac", "plumbing"], "help": "these share one industry code; leave out names that show the other"}),

@@ -145,6 +145,29 @@ l.score_company(m)`;
       await p.waitForSelector(".map svg .dot"); assert.ok(await p.locator(".map .land").count() > 0); await p.hover(".map .dot >> nth=0"); await p.waitForSelector(".tip:not([hidden])"); await shot(p, "addons");
       await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
     });
+    await step("record how calls went, with the keyboard and from a spreadsheet", async () => {
+      const more = `import time
+from levi.pipeline import Levi
+from levi.config import Settings
+l=Levi(Settings(), log=print)
+for n in range(3):
+    c=l.db.upsert_company({"name":f"Call Air {n}","city":"Waco","state":"TX","website":f"https://call{n}.example"})
+    l.db.snap(c,"_site",None,raw={"facts":[{"kind":"family","text":"Says it is family owned","value":"family owned","quote":"Family owned","url":"https://x.example"}],"pages":[],"phone":f"(254) 555-020{n}","ts":time.time()},source="website")
+    l.score_company(c)`;
+      execFileSync("python", ["-c", more], {env, cwd: root});
+      await p.click("nav >> text=Call list"); const row = n => `.board tr:has-text('Call Air ${n}')`; await p.waitForSelector(row(2));
+      const [sheet] = await Promise.all([p.waitForEvent("download"), p.click("a:has-text('Download')")]), text = fs.readFileSync(await sheet.path(), "utf8"); assert.match(text.split("\n")[0], /result,result note/);
+      await p.focus(row(0) + " .log"); await p.keyboard.press("Enter"); await p.waitForSelector("dialog >> text=How did the call to Call Air 0 go?"); await p.click("dialog button:has-text('Save')"); assert.ok(await p.isVisible("dialog"), "a result must be chosen");
+      await p.focus("dialog [value=good]"); await p.keyboard.press("Space"); await p.keyboard.press("Tab"); await p.keyboard.type("Wants to talk in May"); await shot(p, "call-result"); await p.keyboard.press("Enter"); await said(p, "under Called");
+      await p.waitForSelector(row(0), {state: "detached"}); assert.ok(await p.evaluate(() => document.activeElement.classList.contains("log")), "the next company's button has the focus");
+      await p.click(row(1) + " .log"); await p.check("dialog [value=no_answer]"); await p.click("dialog button:has-text('Save')"); await said(p, "stays on the list"); await p.waitForSelector(row(1) + " .said:has-text('No answer')"); await shot(p, "calls-said");
+      await p.click(".seg >> text=Called"); await p.waitForSelector(row(0) + " .said:has-text('Wants to talk in May')"); await p.waitForSelector("text=A share is shown from 10 companies reached"); await p.click("summary"); await p.waitForSelector("text=Possible sale flagged");
+      const filled = text.split("\n").map(l => /Call Air 1/.test(l) ? l.replace(/,,\r?$/, ",not HVAC,") : /Call Air 2/.test(l) ? l.replace(/,,\r?$/, ",hm,") : l).join("\n"), send = async () => { await p.click("button:has-text('Read results from a file')"); await p.setInputFiles("dialog [name=file]", {name: "c.csv", mimeType: "text/csv", buffer: Buffer.from(filled)}); await p.click("dialog button:has-text('Read it')"); await p.waitForSelector("dialog >> text=Some lines need a look"); };
+      await send(); await p.waitForSelector("dialog >> text=1 result recorded, 0 recorded before."); assert.match(await p.innerText("dialog li"), /Call Air 2: “hm”/); await shot(p, "call-import"); await p.click("dialog button:has-text('Done')"); await p.waitForSelector(row(1) + " .said:has-text('Wrong trade')");
+      await send(); await p.waitForSelector("dialog >> text=0 results recorded, 1 recorded before."); await p.click("dialog button:has-text('Done')");
+      await p.click(row(1) + " .log"); await p.click("dialog button:has-text('Take it back')"); await p.waitForSelector(row(1) + " .said:has-text('No answer')"); await p.reload(); await p.waitForSelector(row(0)); await p.click("summary"); await shot(p, "calls-called");
+      await p.click(".seg >> text=To call"); await p.waitForSelector(row(2)); await p.click("nav >> text=Targets"); await p.waitForSelector(".board");
+    });
     await step("import a list, export it", async () => {
       await p.click("header button:has-text('Add')"); await p.click("text=A list (CSV)"); await p.setInputFiles("dialog [name=file]", {name: "l.csv", mimeType: "text/csv", buffer: Buffer.from("Company,Website,State\nZed Plumbing,zed.test,TX\n")});
       await p.fill("dialog [name=source]", "Show list"); await p.click("dialog .end .btn:not(.quiet)"); await said(p, "1 added");
@@ -161,6 +184,7 @@ l.score_company(m)`;
       const v = await open(); await signIn(v, "vic@fund.test", pw); await newPassword(v, pw, PW + "!"); await v.click("nav >> text=Targets");
       await v.waitForSelector(".board"); assert.equal(await v.locator("text=Find companies").count(), 0); assert.ok(await v.locator(".board tbody select").first().isDisabled());
       assert.equal(await v.evaluate(() => fetch("/api/bulk", {method: "POST", headers: {"Content-Type": "application/json"}, body: '{"ids":[1],"status":"passed"}'}).then(r => r.status)), 403);
+      await v.click("nav >> text=Call list"); await v.waitForSelector(".board tr:has-text('Call Air 1') .said"); assert.equal(await v.locator(".log").count(), 0); await v.click(".seg >> text=Called"); await v.waitForSelector("tr:has-text('Call Air 0')"); assert.equal(await v.locator("text=Read results from a file").count(), 0);
       await v.context().close();
     });
     await step("let an AI assistant in, and end it", async () => {
@@ -196,6 +220,8 @@ l.score_company(m)`;
         const q = await open({...opts, storageState}); await q.goto(url); await q.waitForSelector(".stats"); await shot(q, name + "-home"); await q.goto(url + "/#targets"); await q.waitForSelector(".board"); await shot(q, name);
         const wide = await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] : [...document.querySelectorAll("body *")].filter(n => n.getBoundingClientRect().right > innerWidth + 1).map(n => n.tagName + "." + n.className + " " + n.textContent.slice(0, 30)).slice(0, 8));
         assert.deepEqual(wide, [], name + " scrolls sideways");
+        for (const [at, n] of [["#calls", "-calls"], ["#calls?called=1", "-called"]]) { await q.goto(url + "/" + at); await q.waitForSelector(".board .log"); if (n === "-called") await q.click("summary"); await shot(q, name + n); assert.ok(await q.evaluate(() => { const l = document.querySelector("#list"); return l.scrollWidth <= l.clientWidth; }), name + n + " scrolls sideways"); }
+        await q.click(".board .log >> nth=0"); await q.waitForSelector("dialog >> text=How did the call"); await shot(q, name + "-call-result"); await q.keyboard.press("Escape"); await q.goto(url + "/#targets"); await q.waitForSelector(".board tbody tr:nth-child(2) .alpha");
         await q.click(".board tbody tr:nth-child(2) .name"); await q.waitForSelector("#detail >> text=Pillars"); await shot(q, name + "-company");
         assert.ok(await q.evaluate(() => { const d = document.querySelector("#detail"); return d.scrollWidth <= d.clientWidth; }), name + " company scrolls sideways"); await q.context().close();
       }

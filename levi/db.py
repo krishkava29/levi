@@ -105,6 +105,11 @@ MIGRATIONS: list[list[str]] = [
         """CREATE TABLE connections (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, client TEXT NOT NULL, name TEXT, scope TEXT NOT NULL,
              access TEXT UNIQUE, until REAL, refresh TEXT UNIQUE, spent TEXT, created REAL, used REAL)""",
     ],
+    [   # 5: how the calls went, with what Levi knew at that moment (results.py)
+        """CREATE TABLE results (id INTEGER PRIMARY KEY, company_id INTEGER NOT NULL, outcome TEXT NOT NULL, note TEXT, knew JSON, who TEXT,
+             source TEXT, undone INTEGER DEFAULT 0, ts REAL)""",
+        "CREATE INDEX results_by_company ON results (company_id, ts)",
+    ],
 ]
 
 
@@ -271,7 +276,7 @@ class DB:
 
     def delete_company(self, cid: int) -> None:
         with self.conn._l:
-            for table in ("snapshots", "scores", "places", "events", "touches", "tags", "decisions", "messages"):
+            for table in ("snapshots", "scores", "places", "events", "touches", "tags", "decisions", "messages", "results"):
                 self.conn.execute(f"DELETE FROM {table} WHERE company_id=?", (cid,))
             self.conn.execute("DELETE FROM companies WHERE id=?", (cid,))
             self.conn.commit()

@@ -255,12 +255,12 @@ def _filed(r: dict) -> dict:
 
 
 def call_list(levi, thesis: str | None = None, everything: list[dict] | None = None) -> list[dict]:
-    """Who to call first: those whose website was read, then those with only a phone number in a staff plan filing, without those passed on, sold, owned, off limits or already in the CRM.
+    """Who to call first: those whose website was read, then those with only a phone number in a staff plan filing, without those passed on, sold, owned, off limits, already in the CRM or already called with a result.
     Those to look at first, and then those that may have been sold, come last, so that a person looks before calling."""
     from . import owner, search
     rows = search.rows(levi) if everything is None else everything
     known_buyers = owner.buyers(levi.s.home)
-    closed = lambda r: r["sold"] or r["owned"] or r["no_contact"] or r["in_crm"] or r["status"] not in ("new", "watching")  # noqa: E731
+    closed = lambda r: r["sold"] or r["owned"] or r["no_contact"] or r["in_crm"] or r["status"] not in ("new", "watching") or (r["result"] or {}).get("final")  # noqa: E731
     open_ = lambda r: not closed(r) and (not thesis or r["thesis"] == thesis)  # noqa: E731
     hit = [r for r in rows if r["site"] and r["website"] and open_(r)]
     def site(r):
@@ -301,6 +301,8 @@ def calls_text(rows: list[dict]) -> str:
             L.append(f"     POSSIBLY SOLD to {r['sale_buyer']}: look before you call. {r['sale_url'] or ''}")
         if r["look"]:
             L.append(f"     Look first: {r['look']}. {r['look_url']}")
+        if r["result"]:
+            L.append(f"     Called {time.strftime('%Y-%m-%d', time.gmtime(r['result']['ts']))}: {r['result']['label'].lower()}. {r['result']['note'] or ''}".rstrip())
         if r["also"]:
             L.append(f"     Same website: {', '.join(r['also'])}")
         if r["site"].get("unread"):
@@ -314,12 +316,12 @@ def calls_csv(rows: list[dict]) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["place", "company", "city", "state", "phone", "website", "check first", "points", "alpha", "status", "revenue estimate, low", "revenue estimate, high",
-                "estimate confidence", "what its website or filing says", "pages", "phone from"])
+                "estimate confidence", "what its website or filing says", "pages", "phone from", "result", "result note"])
     for n, r in enumerate(rows, 1):
         facts, s = r["site"]["facts"], r["site"]
         check = f"Possibly sold to {r['sale_buyer']}: {r['sale_url'] or ''}" if r["maybe_sold"] else r["look"] or r["warning"] or ("No website read: check who owns it" if s.get("unread") else "")
         w.writerow([_cell(x) for x in (n, r["name"], r["city"], r["state"], s["phone"], r["website"], check, s["points"], r["alpha"], r["status"], r["rev_low"], r["rev_high"],
-                    r["rev_confidence"], "; ".join(f["text"] for f in facts), " ".join(dict.fromkeys(f["url"] for f in facts)), "staff plan filing" if s.get("phone_from") else "website" if s["phone"] else "")])
+                    r["rev_confidence"], "; ".join(f["text"] for f in facts), " ".join(dict.fromkeys(f["url"] for f in facts)), "staff plan filing" if s.get("phone_from") else "website" if s["phone"] else "", "", "")])
     return buf.getvalue()
 
 

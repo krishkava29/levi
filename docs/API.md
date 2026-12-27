@@ -24,7 +24,8 @@ Writes are `POST` with a JSON body. Errors come as `{"error": "<what to do>"}`: 
 | `/api/views` | | saved views, each with its number of new matches |
 | `/api/jobs`, `/api/job` | `id` | jobs, schedules; one job with its log |
 | `/api/people`, `/api/me` | | who can be assigned; who you are |
-| `/api/calls` | `thesis` | who to call first, with the facts read on their websites |
+| `/api/calls` | `thesis`, `called` | who to call first, with the facts read on their websites; with `called=1`, the companies with a call result and the report on them |
+| `/api/calls/export` | `thesis` | the call list as CSV, with an empty `result` and `result note` column to fill in |
 | `/api/taste` | | what Levi learned from your decisions |
 | `/api/near` | `id`, `miles` (1 to 500), `naics`, `bigger` | companies in the same trade around one of yours; without `id`, the ones you own |
 | `/api/outreach`, `/api/outreach/fill` | `id`, or `message` | drafts, sent and answered; your template filled in for one company |
@@ -56,6 +57,8 @@ reads a whole phrase, such as "hvac in Austin, TX", as `industry`, `state`, `cit
 | `/api/outreach/save` | `id` or `message`, `kind` (`email`, `letter`, `call`), `subject`, `body` |
 | `/api/outreach/sent`, `/answered`, `/discard` | `message` and `follow_days`; `message`, `answer` (`interested`, `later`, `no`, `stop`) and `note`; `message` |
 | `/api/outreach/template` | `subject`, `body`, `follow_up` |
+| `/api/calls/result` | `id`, `outcome` (`good`, `not_interested`, `sold`, `wrong_trade`, `closed`, `no_answer`, `wrong_number`) and `note`; or `id` and `undo` to take back the newest |
+| `/api/calls/import` | `csv`: the text of a filled-in call list. Answers with what it could not match or understand |
 | `/api/taste` | `on` |
 | `/api/weekly` | `on` (your own weekly email) |
 | `/api/directory/add` | `ids` (up to 500, from `/api/directory`), `thesis` |
