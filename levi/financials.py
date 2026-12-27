@@ -118,14 +118,15 @@ def collect_estimates(facts: dict, model: str | None) -> list[Estimate]:
                             f"{e:.0f} employees x ${b['rpe']/1e3:.0f}k/employee"))
     if facts.get("payroll_band"):
         lo, hi = facts["payroll_band"]
-        plan, since = facts.get("plan") or {}, ""
-        if plan.get("status") == "filed" and min(plan.get("then") or 0, plan.get("now") or 0) >= 10:
+        plan, since, filed = facts.get("plan") or {}, "", facts.get("payroll_from") == "plan"
+        if not filed and plan.get("status") == "filed" and min(plan.get("then") or 0, plan.get("now") or 0) >= 10:
             grew = min(3, max(1 / 3, plan["now"] / plan["then"]))  # the range gets wider towards today's size: plan members are not all staff
             lo, hi = lo * min(1, grew), hi * max(1, grew)
             since = f"; its staff plan had {plan['then']} people in {plan['then_year']} and {plan['now']} in {plan['now_year']}"
-        out.append(Estimate("payroll", float(lo), float(hi), PRIOR_CONF["payroll"],
+        out.append(Estimate("payroll", float(lo), float(hi), PRIOR_CONF["payroll"] * (0.7 if filed else 1),
+                            f"people in its {facts.get('payroll_year')} staff plan x usual pay x sales per payroll dollar in its industry" if filed else
                             f"payroll in {facts.get('payroll_year') or 2020} from its SBA loan x its industry's sales per payroll dollar{since}",
-                            "https://data.sba.gov/dataset/ppp-foia"))
+                            facts["plan"]["url"] if filed and plan else "https://data.sba.gov/dataset/ppp-foia"))
     if facts.get("review_count") and (model or "") != "franchisor":
         rc = float(facts["review_count"])
         customers = rc / b["review_rate"]

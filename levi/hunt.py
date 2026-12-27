@@ -49,10 +49,11 @@ def choose(levi, p: dict) -> dict:
     if not f.get("state"):
         raise ValueError("which US state? Two letters, such as TX")
     r = directory.search(levi.s.home, f, per_page=5000)
-    rows = [x for x in r["rows"] if fits(x["name"], only)]
+    known = OW.buyers(levi.s.home)
+    rows = [x for x in r["rows"] if fits(x["name"], only) and not OW.is_buyer(x["name"], None, known)]
     top = min(MOST, max(1, int(p.get("top") or 200)))
     title = (directory.industry(codes[0]) or {}).get("title") or codes[0]
-    return {"rows": rows[:top], "match": r["total"], "other_trade": len(r["rows"]) - len(rows), "more": max(0, len(rows) - top), "industry": title, "franchisees": bool(p.get("franchisees")),
+    return {"rows": rows[:top], "match": r["total"], "other_trade": sum(not fits(x["name"], only) for x in r["rows"]), "more": max(0, len(rows) - top), "industry": title, "franchisees": bool(p.get("franchisees")),
             "thesis": p.get("thesis") or f"{only or (title if said[:1].isdigit() else said)} {' '.join(f['state'])}".lower()}
 
 

@@ -28,6 +28,7 @@ FILE = re.compile(r'https://data\.sba\.gov/sites/default/files/[^"\s]*?/public_1
 KEEP_OUT = ("non-profit", "non profit", "sole prop", "self-employed", "independent contractor", "single member", "trust", "tenant", "housing co")
 FIRST_CAP, SECOND_CAP = 10_000_000, 2_000_000
 PER_PAGE = 100
+FILED = 1_000_000_000  # ids from here on: a company known only from its staff plan filing (its tax number is added)
 NEEDS = 1_000_000_000
 WORDS = {  # what people type -> industry code
     "hvac": "238220", "heating": "238220", "plumbing": "238220", "plumber": "238220", "electrician": "238210", "electrical contractor": "238210",
@@ -124,11 +125,16 @@ def revenue(payroll: float, jobs: int, code: str, capped: bool = False) -> tuple
 DBA = re.compile(r"\bd\s?[./]?\s?b\s?[./]?\s?a\b[./:]?", re.I)
 
 
+def fold(key: str) -> str:
+    """'Smith and Sons' and 'Smith & Sons' are one name."""
+    return key.replace(" AND ", " & ")
+
+
 def _brand(legal: str) -> str:
     """'Old Co LLC dba Bright Air' trades as Bright Air. The register cuts long names off, so a stub after 'dba' is ignored."""
     parts = DBA.split(legal)
     named = [p for p in (_key(x) for x in parts) if len(p) >= 5]
-    return named[-1] if len(parts) > 1 and named else _key(legal)
+    return fold(named[-1] if len(parts) > 1 and named else _key(legal))
 
 
 def doubtful(payroll: float, jobs: int) -> bool:
@@ -237,6 +243,8 @@ def build(home: Path, source: Path, log=lambda m: None, stop=lambda: False) -> d
         db.close()
         os.chmod(new, 0o600)
         os.replace(new, path(home))
+        from . import plans
+        plans.extend(home, log)
     finally:
         db.close()
         new.unlink(missing_ok=True)
@@ -296,10 +304,14 @@ def _where(f: dict) -> tuple[str, list]:
     if f.get("naics"):
         w.append("(" + " OR ".join("(naics >= ? AND naics < ?)" for _ in f["naics"]) + ")")
         a += [x for c in f["naics"] for x in (c, c + ":")]  # ':' sorts right after '9'
+        wide = sorted({w for c in f["naics"] for w in (c[:4] + "00", c[:5] + "0") if len(c) > 4 and w != c})
+        if wide:  # plan filings know some trades only by a wider code: 332700 for machine shops
+            w[-1] = f"({w[-1]} OR (id >= {FILED} AND naics IN ({','.join('?' * len(wide))})))"
+            a += wide
     if f.get("state"):
         w.append(f"state IN ({','.join('?' * len(f['state']))})")
         a += f["state"]
-    for word in _key(f.get("name", "")).split()[:6]:
+    for word in [w for w in _key(f.get("name", "")).split() if w not in ("AND", "&")][:6]:
         w.append("key LIKE ?")
         a.append(f"%{word}%")
     if f.get("city"):
@@ -367,8 +379,9 @@ MODEL = {"238": "home_services", "5617": "home_services", "621210": "dental", "5
 
 
 def fact(r: dict) -> dict:
+    from . import plans
     return {k: r[k] for k in ("legal", "city", "state", "zip", "naics", "jobs", "payroll", "low", "high", "year", "franchise")} | {
-        "capped": bool(r["capped"]), "odd": bool(r["odd"]), "industry": (industry(r["naics"]) or {}).get("title"), "url": PAGE}
+        "capped": bool(r["capped"]), "odd": bool(r["odd"]), "industry": (industry(r["naics"]) or {}).get("title"), "url": plans.PAGE if r["id"] >= FILED else PAGE, "filed": r["id"] >= FILED}
 
 
 def _attach(levi, cid: int, r: dict) -> None:
@@ -376,8 +389,8 @@ def _attach(levi, cid: int, r: dict) -> None:
     facts = levi.db.latest_signals(cid).get("_facts") or {}
     if r["low"]:
         facts["payroll_band"] = [r["low"], r["high"]]
-        facts["payroll_year"] = r["year"]
-    levi.db.snap(cid, "_facts", None, raw=facts, source="sba")
+        facts["payroll_year"], facts["payroll_from"] = r["year"], "plan" if r["id"] >= FILED else "loan"
+    levi.db.snap(cid, "_facts", None, raw=facts, source="dol" if r["id"] >= FILED else "sba")
     levi.score_company(cid)
 
 
@@ -397,10 +410,10 @@ def add(levi, ids: list[int], thesis: str) -> dict:
     out = {"added": [], "tracked": [], "thesis": t["name"]}
     for r in picked:
         name = r["name"]
-        old = levi.db.one("SELECT id, state, city FROM companies WHERE slug=?", slugify(name))
+        old = levi.db.one("SELECT id, state, city FROM companies WHERE slug IN (?,?)", slugify(name), slugify(name.replace("&", "and")))
         if old and old["state"] and old["state"] != r["state"]:
             name = f"{name} ({r['city']}, {r['state']})"
-            old = levi.db.one("SELECT id, state, city FROM companies WHERE slug=?", slugify(name))
+            old = levi.db.one("SELECT id, state, city FROM companies WHERE slug IN (?,?)", slugify(name), slugify(name.replace("&", "and")))
         if old:
             cid = old["id"]
         else:
@@ -421,7 +434,7 @@ def match(levi) -> list[str]:
         for co in levi.db.companies():
             if not co["state"] or co["model"] == "franchisor":  # a brand's own loan says little about its franchisees
                 continue
-            hits = c.execute("SELECT * FROM firms WHERE key=? AND state=?", (_key(co["name"]), co["state"])).fetchall()
+            hits = c.execute("SELECT * FROM firms WHERE key IN (?,?) AND state=?", (_key(co["name"]), fold(_key(co["name"])), co["state"])).fetchall()
             if len(hits) == 1:
                 _attach(levi, co["id"], dict(hits[0]))
                 done.append(co["name"])
@@ -438,7 +451,9 @@ def to_text(r: dict, s: dict) -> str:
         L.append(f"Census counts {s['census_firms_20_to_499']:,} US firms with 20 to 499 people in this industry.")
     L.append("")
     for x in r["rows"]:
-        L.append(f"{x['id']:>7}  {x['name'][:38]:<38} {x['city'][:16]}, {x['state']}  {x['jobs']:>3} people{'?' if x['odd'] else ' '} "
+        L.append(f"{x['id']:>7}  {x['name'][:38]:<38} {x['city'][:16]}, {x['state']}  {x['jobs']:>3} people{'?' if x['odd'] else '*' if x['id'] >= FILED else ' '} "
                  + (f"{fmt_usd(x['low'])}-{fmt_usd(x['high'])}" if x["low"] else "") + f"  {x['industry'] or ''}")
         L += [f"         {t}" for t in (plans.words(x.get("plan")), plans.note(x.get("plan"))) if t]
+    if any(x["id"] >= FILED for x in r["rows"]):
+        L += ["", "* known only from its staff plan filing: people are those in the plan, and revenue is a rougher guess from the usual pay in its industry."]
     return "\n".join(L + ["", "People and payroll are from 2020-21 loan records; revenue is estimated from payroll. Some companies have since closed or been sold."])

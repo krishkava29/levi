@@ -1,6 +1,7 @@
 """The company directory and the website finder. A few made-up loans stand in for the SBA's file; no network."""
 import csv
 import io
+import sqlite3
 import threading
 import unittest
 import zipfile
@@ -55,15 +56,15 @@ class PlanTests(DirectoryCase):
     """Newer head counts from staff plan filings: small made-up files in the Department of Labor's format."""
 
     def file(self, form, year, plans):
-        name, dba, city, state, zip5, ein, kind, one, end, start, last, period, phone = PL.FORMS[form]
+        name, dba, city, state, zip5, ein, kind, one, end, start, last, period, phone, code = PL.FORMS[form]
         p = self.tmp / f"{form}_{year}.zip"
-        cols = [name, dba, city, state, zip5, ein, kind, end, start, last, period, phone, "SF_ADMIN_SIGNED_NAME"]
+        cols = [name, dba, city, state, zip5, ein, kind, end, start, last, period, phone, code, "SF_ADMIN_SIGNED_NAME"]
         f = io.StringIO()
         w = csv.writer(f)
         w.writerow(cols)
         for x in plans:
-            x = {"dba": "", "city": "AUSTIN", "state": "TX", "zip": "787021234", "kind": one, "people": 40, "start": 0, "last": "0", "year": year, "phone": ""} | x
-            w.writerow([x["name"], x["dba"], x["city"], x["state"], x["zip"], x["ein"], x["kind"], x["people"], x["start"], x["last"], f"{x['year']}-12-31", x["phone"], "PAT SIGNER"])
+            x = {"dba": "", "city": "AUSTIN", "state": "TX", "zip": "787021234", "kind": one, "people": 40, "start": 0, "last": "0", "year": year, "phone": "", "code": ""} | x
+            w.writerow([x["name"], x["dba"], x["city"], x["state"], x["zip"], x["ein"], x["kind"], x["people"], x["start"], x["last"], f"{x['year']}-12-31", x["phone"], x["code"], "PAT SIGNER"])
         with zipfile.ZipFile(p, "w") as z:
             z.writestr(f"{form.lower()}.csv", f.getvalue())
             z.writestr("layout.txt", "x")
@@ -172,6 +173,51 @@ class PlanTests(DirectoryCase):
         self.assertEqual((r["warning"], r["look_url"]), ("Look first", "https://bright.test/"))
         self.assertIn("never mentions the trade", r["look"])
         self.assertIn("never mentions the trade", outreach.hooks(self.levi, cid)["read_first"][0])
+
+    def test_companies_outside_the_loan_file_join_the_directory(self):
+        f = [str(n) * 9 for n in range(1, 9)]
+        now = [{"name": "NEW AIR LLC", "ein": f[0], "people": 40, "code": "238220"}, {"name": "BRIGHT AIR LLC", "ein": f[1], "people": 44, "code": "238220"},
+               {"name": "WIDE TOOL INC", "ein": f[2], "people": 30, "code": "332700"}, {"name": "SAINT MARK CHURCH", "ein": f[3], "people": 30, "code": "238220"},
+               {"name": "TINY AIR LLC", "ein": f[4], "people": 6, "code": "238220"}, {"name": "HVAC BUYER LLC", "ein": f[5], "people": 60, "code": "238220"},
+               {"name": "GONE AIR LLC", "ein": f[6], "people": 60, "code": "238220", "last": "1"},
+               {"name": "BIG & TALL MACHINING AND TOOLI", "ein": f[7], "people": 60, "code": "332700", "state": "OH", "city": "AKRON"}]
+        before = D.build(self.tmp, self.sba([*LOANS, loan("BIG & TALL MACHINING AND TOOLING", state="OH")]))["firms"]
+        with mock.patch.object(PL, "ENOUGH", 1):
+            self.plans([], now)
+        self.assertEqual(D.about(self.tmp)["firms"], before + 2)  # Bright Air is there already; the others are too small, gone, or not for sale
+        r = next(x for x in D.search(self.tmp, D.clean({"naics": "238220", "state": "TX"}))["rows"] if x["name"] == "New Air")
+        self.assertEqual((r["id"], r["jobs"], r["year"], r["payroll"]), (D.FILED + 111111111, 40, 2025, None))
+        self.assertGreater(r["high"], r["low"])
+        for cut, whole in (("FACILITY RESPONSE GROUP INCORPOR", "FACILITY RESPONSE GROUP"), ("VESTAL VOLUNTEER EMERGENCY SQUAD, I", "VESTAL VOLUNTEER EMERGENCY SQUAD"), ("NATIONWIDE REFRIGERATION WORKS & AND"[:35], "NATIONWIDE REFRIGERATION WORKS"),
+                           ("BIG COMPANY INC", "BIG COMPANY INC")):
+            self.assertEqual(PL._whole(cut), whole)
+        tools = D.search(self.tmp, D.clean({"naics": "332710"}))["rows"]
+        self.assertEqual([x["name"] for x in tools if x["id"] >= D.FILED], ["Wide Tool"], "the filings know machine shops only by a wider code")
+        self.assertNotIn("Wide Tool", [x["name"] for x in D.search(self.tmp, D.clean({"naics": "238220"}))["rows"]])
+        self.assertIn("* known only from its staff plan filing", D.to_text(D.search(self.tmp, D.clean({"name": "new air"})), D.sizes(self.tmp, D.clean({"name": "new air"}))))
+        cid = D.add(self.levi, [r["id"]], "hvac")["added"][0]
+        d = self.levi.dossier(cid)
+        self.assertTrue(d["profile"]["directory"]["filed"])
+        how = next(e for e in self.db.latest_signals(cid)["_financials"]["methods"] if e["method"] == "payroll")
+        self.assertIn("people in its 2025 staff plan", how["note"])
+        self.assertEqual(how["source"], PL.PAGE)
+        with mock.patch.object(PL, "ENOUGH", 1):
+            D.build(self.tmp, self.sba([*LOANS, loan("BIG & TALL MACHINING AND TOOLING", state="OH")]))  # loading the loans again keeps them
+        self.assertEqual(D.about(self.tmp)["firms"], before + 2)
+
+    def test_and_is_the_same_as_the_sign(self):
+        both = [loan("SMITH & SONS AIR INC"), loan("SMITH AND SONS AIR INC.")]
+        self.assertEqual(D.build(self.tmp, self.sba([both[0], both[1] | {"ProcessingMethod": "PPS"}]))["firms"], 1)
+        c = sqlite3.connect(D.path(self.tmp))  # as an older version stored it
+        with c:
+            c.execute("INSERT INTO firms SELECT 77, 'Smith and Sons Air', legal, 'SMITH AND SONS AIR', city, state, zip, naics, jobs, payroll, low, high, capped, year, franchise, esop, odd FROM firms")
+        c.close()
+        self.plans([], [{"name": "SMITH AND SONS AIR INC", "ein": "123456789", "people": 40, "code": "238220"}])
+        r = D.search(self.tmp, D.clean({"name": "smith and sons"}))["rows"]
+        self.assertEqual([x["name"] for x in r], ["Smith & Sons Air"])
+        self.assertEqual(self.look("Smith and Sons Air")["now"], 40)
+        cid = self.db.upsert_company({"name": "Smith and Sons Air", "state": "TX"})
+        self.assertEqual(D.add(self.levi, [r[0]["id"]], "hvac")["tracked"], [cid])
 
     def test_the_filed_number_proves_a_website(self):
         page = "Welcome to Bright Air. Call 512.555.0142 today"

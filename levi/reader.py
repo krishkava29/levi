@@ -257,8 +257,9 @@ def _filed(r: dict) -> dict:
 def call_list(levi, thesis: str | None = None, everything: list[dict] | None = None) -> list[dict]:
     """Who to call first: those whose website was read, then those with only a phone number in a staff plan filing, without those passed on, sold, owned, off limits or already in the CRM.
     Those to look at first, and then those that may have been sold, come last, so that a person looks before calling."""
-    from . import search
+    from . import owner, search
     rows = search.rows(levi) if everything is None else everything
+    known_buyers = owner.buyers(levi.s.home)
     closed = lambda r: r["sold"] or r["owned"] or r["no_contact"] or r["in_crm"] or r["status"] not in ("new", "watching")  # noqa: E731
     open_ = lambda r: not closed(r) and (not thesis or r["thesis"] == thesis)  # noqa: E731
     hit = [r for r in rows if r["site"] and r["website"] and open_(r)]
@@ -274,6 +275,7 @@ def call_list(levi, thesis: str | None = None, everything: list[dict] | None = N
         if not r["site"] and open_(r) and r["plan"] and r["plan"].get("phone") and tel(r) not in known and not (site(r) and site(r) in shut):
             known.add(tel(r))
             hit.append(r)
+    hit = [r for r in hit if not owner.is_buyer(r["name"], r["website"], known_buyers)]
     hit = [r if r["site"] and (r["site"]["phone"] or not (r["plan"] or {}).get("phone")) else r | {"site": _filed(r)} for r in hit]
     hit = sorted(hit, key=lambda r: (r["maybe_sold"], bool(r["look"]), bool(r["site"].get("unread")), -r["site"]["points"], -(r["fit"] if r["fit"] is not None else r["alpha"]), r["name"]))
     one: dict = {}
