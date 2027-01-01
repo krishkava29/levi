@@ -253,11 +253,8 @@ footer nav a{color:var(--text-secondary);text-underline-offset:3px}
 footer nav a:hover{color:var(--text-primary)}
 /* split-text mask reveal: each word / letter rises from behind its own mask */
 .split-w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.12em;margin-bottom:-.12em}
-.split-w>span{display:inline-block;transform:translateY(110%);transition:transform 1s cubic-bezier(.16,1,.3,1)}
-.sr.in .split-w>span{transform:none}
-.tagline.sr{opacity:0;transform:translateY(10px) scale(.97);transition:opacity .6s ease,transform .8s cubic-bezier(.16,1,.3,1)}
-.tagline.sr.in{opacity:1;transform:none}
-.wordmark .sheen-wrap{transition:opacity .8s ease}
+.split-w>span{display:inline-block}
+
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   .panel,.facts,.step,.sig,.dossier,.plan,.faq details,form,.done,.problem,.trust>div,.btn-ghost,.nav{background:rgba(20,16,12,.90)}}
 @media (prefers-reduced-transparency:reduce){
@@ -529,6 +526,8 @@ footer nav a:hover{color:var(--text-primary)}
   <div class="wrap"><span>© 2026 Levi. Momentum-first deal sourcing for private equity.</span><span>Sample data on this page comes from public sources, November 2026. Revenue figures are estimates.</span><nav aria-label="Footer"><a href="#privacy">Data and privacy</a><a href="#faq">FAQ</a><a href="#demo">Contact</a></nav></div>
 </footer>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
 <script>
 // ---- Demo requests: set ONE of these before sharing the site ----
 // FORM_ENDPOINT: a form service or CRM webhook that accepts a JSON POST (e.g. Formspree, HubSpot, Zapier).
@@ -594,22 +593,6 @@ const CONTACT_EMAIL = "";
   });
 })();
 
-// scroll reveal: cards settle into place as they enter the view
-(function () {
-  const els = document.querySelectorAll(".reveal");
-  if (!("IntersectionObserver" in window)) { els.forEach(e => e.classList.add("visible")); return; }
-  const io = new IntersectionObserver(entries => entries.forEach(en => {
-    if (en.isIntersecting) { en.target.classList.add("visible"); io.unobserve(en.target); }
-  }), { threshold: 0.12 });
-  els.forEach((e, i) => { e.style.transitionDelay = (i % 4) * 0.08 + "s"; io.observe(e); });
-})();
-// floating nav: hidden over the hero, slides in once the hero is scrolled past
-(function () {
-  const nav = document.getElementById("site-nav"), hero = document.querySelector(".intro");
-  const set = (on) => { nav.classList.toggle("show", on); nav.inert = !on; };
-  if (!("IntersectionObserver" in window)) { set(true); return; }
-  new IntersectionObserver(([e]) => set(!e.isIntersecting || e.intersectionRatio < 0.2), { threshold: [0, 0.2, 0.5, 1] }).observe(hero);
-})();
 // fit the glass wordmark to the screen width, whatever font the visitor's browser ends up using
 (function () {
   const svg = document.querySelector(".wordmark svg"); if (!svg) return;
@@ -641,80 +624,129 @@ const CONTACT_EMAIL = "";
   fit();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
 })();
-// split-text mask reveal
+// ---- Motion: GSAP core + ScrollTrigger ----
+// Every animation on the page lives here. If GSAP fails to load, or the visitor asked for reduced
+// motion, the page simply shows everything in place.
 (function () {
-  if (!window.matchMedia || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const ease = (t) => 1 - Math.pow(1 - t, 4);
+  const G = window.gsap, ST = window.ScrollTrigger;
+  const reduce = !window.matchMedia || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const nav = document.getElementById("site-nav"), hero = document.querySelector(".intro");
+  const setNav = (on) => { on = !!on; nav.classList.toggle("show", on); nav.inert = !on; };
+  const reveals = [...document.querySelectorAll(".reveal")];
+  const showAll = () => reveals.forEach((e) => e.classList.add("visible"));
 
-  // words: wrap each in a mask, stagger the rise
-  function split(el, step) {
+  if (!G || !ST) {   // no GSAP: plain fallbacks, nothing hidden
+    showAll();
+    if (!("IntersectionObserver" in window)) return setNav(true);
+    new IntersectionObserver(([e]) => setNav(!e.isIntersecting || e.intersectionRatio < 0.2), { threshold: [0, 0.2, 0.5, 1] }).observe(hero);
+    return;
+  }
+  G.registerPlugin(ST);
+
+  // floating nav: hidden over the hero, in once the hero is mostly scrolled past
+  const navST = ST.create({ trigger: hero, start: "bottom 20%", end: "max", onToggle: (self) => setNav(self.isActive) });
+  setNav(navST.progress > 0 || scrollY >= navST.start);   // isActive is still unset right after create()
+
+  if (reduce) { showAll(); return; }
+
+  // wrap each word in a mask so it can rise from behind its own baseline
+  const split = (el) => {
     const words = el.textContent.trim().split(/\s+/);
     el.textContent = "";
-    words.forEach((w, i) => {
+    return words.map((w, i) => {
       const m = document.createElement("span"); m.className = "split-w";
       const inner = document.createElement("span"); inner.textContent = w;
-      inner.style.transitionDelay = (i * step).toFixed(3) + "s";
       m.appendChild(inner); el.appendChild(m);
       if (i < words.length - 1) el.appendChild(document.createTextNode(" "));
+      return inner;
     });
-    el.classList.add("sr");
-  }
+  };
 
-  // the wordmark: each letter rises from behind the baseline, one after another
+  // 1. hero: letters of "Levi." rise one after another, then the tagline pill and its words
   const svg = document.querySelector(".wordmark svg");
   const word = svg && svg.querySelector(".lg-word"), base = svg && svg.querySelector(".lg-base");
   const sheen = svg && svg.querySelector(".sheen-wrap"), rect = svg && svg.querySelector(".lg-reveal-rect");
+  const tag = document.querySelector(".intro .tagline");
+  const tagWords = tag ? split(tag) : [];
   let tspans = [];
   if (word) {
     const txt = word.textContent; word.textContent = "";
     tspans = [...txt].map((ch) => { const t = document.createElementNS("http://www.w3.org/2000/svg", "tspan"); t.textContent = ch; if (ch === ".") t.setAttribute("fill", "#f59e0b"); word.appendChild(t); return t; });
     base.setAttribute("clip-path", "url(#lg-reveal-clip)");
-    sheen.style.opacity = "0";
+    G.set(sheen, { opacity: 0 });
     rect.setAttribute("height", "0");   // letters stay hidden behind the mask until the reveal starts
   }
-  const tag = document.querySelector(".intro .tagline");
-  if (tag) split(tag, 0.06);
+  if (tag) G.set(tag, { opacity: 0, y: 10, scale: 0.97 });
 
-  function playWordmark() {
-    if (!word) return;
-    if (window.__levFit) window.__levFit();   // measure with the final font, letters in place
-    // anchor the word at its left edge so letters animated one by one keep their spacing
-    try {
-      const b = word.getBBox(), clipText = svg.querySelector("#lg-clip text");
-      [word, clipText].forEach((t) => { if (t) { t.setAttribute("x", b.x.toFixed(2)); t.setAttribute("text-anchor", "start"); } });
-    } catch (_) {}
-    const vb = svg.viewBox.baseVal;
-    rect.setAttribute("x", vb.x - 50); rect.setAttribute("y", vb.y); rect.setAttribute("width", vb.width + 100); rect.setAttribute("height", vb.height);
-    const drop = vb.height * 1.02, dur = 1100, stagger = 110, t0 = performance.now();
-    tspans.forEach((t) => t.setAttribute("y", (320 + drop).toFixed(2)));
-    svg.dataset.anim = "1";
-    const tick = (now) => {
-      let done = true;
-      tspans.forEach((t, i) => {
-        const p = Math.min(1, Math.max(0, (now - t0 - i * stagger) / dur));
-        if (p < 1) done = false;
-        t.setAttribute("y", (320 + drop * (1 - ease(p))).toFixed(2));
+  function playHero() {
+    const tl = G.timeline();
+    if (word) {
+      if (window.__levFit) window.__levFit();   // measure with the final font, letters in place
+      try {   // anchor at the left edge so letters animated one by one keep their spacing
+        const b = word.getBBox(), clipText = svg.querySelector("#lg-clip text");
+        [word, clipText].forEach((t) => { if (t) { t.setAttribute("x", b.x.toFixed(2)); t.setAttribute("text-anchor", "start"); } });
+      } catch (_) {}
+      const vb = svg.viewBox.baseVal;
+      rect.setAttribute("x", vb.x - 50); rect.setAttribute("y", vb.y); rect.setAttribute("width", vb.width + 100); rect.setAttribute("height", vb.height);
+      svg.dataset.anim = "1";
+      tl.fromTo(tspans, { attr: { y: 320 + vb.height * 1.02 } }, {
+        attr: { y: 320 }, duration: 1.1, ease: "expo.out", stagger: 0.11,
+        onComplete: () => {
+          tspans.forEach((t) => t.removeAttribute("y"));
+          base.removeAttribute("clip-path");
+          G.to(sheen, { opacity: 1, duration: 0.8 });
+          delete svg.dataset.anim;
+          if (svg.dataset.refit) { delete svg.dataset.refit; window.__levFit && window.__levFit(); }
+        },
       });
-      if (!done) return requestAnimationFrame(tick);
-      tspans.forEach((t) => t.removeAttribute("y"));
-      base.removeAttribute("clip-path"); sheen.style.opacity = "";
-      delete svg.dataset.anim;
-      if (svg.dataset.refit) { delete svg.dataset.refit; window.__levFit && window.__levFit(); }
-    };
-    requestAnimationFrame(tick);
-    setTimeout(() => tag && tag.classList.add("in"), stagger * tspans.length + 350);
+    }
+    if (tag) {
+      tl.to(tag, { opacity: 1, y: 0, scale: 1, duration: 0.8, ease: "expo.out" }, word ? "-=0.75" : 0)
+        .from(tagWords, { yPercent: 110, duration: 0.9, ease: "expo.out", stagger: 0.06 }, "<");
+    }
   }
   let started = false;
-  const go = () => { if (!started) { started = true; setTimeout(playWordmark, 80); } };
+  const go = () => { if (!started) { started = true; G.delayedCall(0.08, playHero); } };
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(go);
-  setTimeout(go, 1500);   // never wait on a slow font
+  G.delayedCall(1.5, go);   // never wait on a slow font
 
-  // section headings: reveal word by word as they scroll in
-  const heads = [...document.querySelectorAll("main h2")];
-  heads.forEach((h) => split(h, 0.045));
-  if (!("IntersectionObserver" in window)) { heads.forEach((h) => h.classList.add("in")); return; }
-  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.3 });
-  heads.forEach((h) => io.observe(h));
+  // 2. hero drifts up and dims as you scroll away from it
+  const copy = document.querySelector(".intro .intro-copy");
+  if (copy) G.to(copy, { yPercent: -14, opacity: 0.25, ease: "none",
+    scrollTrigger: { trigger: hero, start: "top top", end: "bottom top", scrub: true } });
+
+  // 3. section headings: word by word as they scroll in
+  document.querySelectorAll("main h2").forEach((h) => {
+    G.from(split(h), { yPercent: 110, duration: 1, ease: "expo.out", stagger: 0.045,
+      scrollTrigger: { trigger: h, start: "top 85%", once: true } });
+  });
+
+  // 4. cards: settle into place in small groups as they enter
+  G.set(reveals, { opacity: 0, y: 40, transition: "none" });   // GSAP owns these; CSS transitions would fight it
+  ST.batch(reveals, {
+    start: "top 90%", once: true,
+    onEnter: (batch) => G.to(batch, { opacity: 1, y: 0, duration: 0.9, ease: "power3.out", stagger: 0.08, overwrite: true,
+      onStart: () => batch.forEach((e) => e.classList.add("visible")),
+      onComplete: () => G.set(batch, { clearProps: "opacity,transform,transition" }) }),
+  });
+
+  // 5. numbers count up: Alpha bars on the target board, scores in the sample dossier
+  const countUp = (el, value, decimals, bar) => {
+    const node = [...el.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!node) return;
+    const o = { v: 0 };
+    node.textContent = (0).toFixed(decimals);
+    if (bar) bar.style.setProperty("--w", "0%");
+    G.to(o, { v: value, duration: 1.4, ease: "power2.out",
+      scrollTrigger: { trigger: el, start: "top 90%", once: true },
+      onUpdate: () => { node.textContent = o.v.toFixed(decimals); if (bar) bar.style.setProperty("--w", o.v + "%"); } });
+  };
+  document.querySelectorAll(".alpha").forEach((el) => {
+    const v = parseFloat(el.textContent); if (!isNaN(v)) countUp(el, v, 1, el.querySelector("i"));
+  });
+  document.querySelectorAll(".score b").forEach((el) => {
+    const v = parseFloat(el.textContent); if (!isNaN(v)) countUp(el, v, 1, null);
+  });
 })();
 </script>
 
